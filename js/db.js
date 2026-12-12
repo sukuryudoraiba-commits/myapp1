@@ -56,6 +56,30 @@ function normCatalog(s) {
   return out;
 }
 
+// フォルダ（docs/design.md 5.2・6章）。この段階の選択肢：絵文字12種・単色6色・グラデ6種・ポケット9/4/2/1
+const FOLDER_EMOJIS = ['🎀', '⭐', '💖', '👑', '🌸', '🦄', '🍓', '🌙', '⚽', '🎵', '🐱', '💎'];
+const FOLDER_COLORS = ['#ffb3d1', '#ffd88a', '#a8e6cf', '#9fd3ff', '#c9b6ff', '#3a2a35'];
+const FOLDER_GRADS = 6;
+const FOLDER_POCKETS = [9, 4, 2, 1];
+
+function normFolder(f, i = 0) {
+  const icon = f.icon && f.icon.type === 'emoji' && FOLDER_EMOJIS.includes(f.icon.value) ? f.icon.value : FOLDER_EMOJIS[0];
+  const cv = f.cover || {};
+  const cover = cv.type === 'gradient'
+    ? { type: 'gradient', value: String(Math.min(FOLDER_GRADS - 1, toInt(cv.value, FOLDER_GRADS - 1))) }
+    : { type: 'color', value: FOLDER_COLORS.includes(cv.value) ? cv.value : FOLDER_COLORS[0] };
+  return {
+    id: String(f.id),
+    name: clip(f.name, LIMITS.name),
+    order: Number.isFinite(f.order) ? f.order : i,
+    icon: { type: 'emoji', value: icon },
+    cover,
+    pocketsPerPage: FOLDER_POCKETS.includes(Number(f.pocketsPerPage)) ? Number(f.pocketsPerPage) : 9,
+    catalogIds: [...new Set((Array.isArray(f.catalogIds) ? f.catalogIds : []).map(String))].slice(0, 100),
+    createdAt: Number(f.createdAt) || 0,
+  };
+}
+
 function normCardDef(c) {
   const tags = c.tags && typeof c.tags === 'object' ? c.tags : {};
   return {
@@ -192,14 +216,28 @@ const Store = {
 
   async open() { db = await openDB(); },
 
-  // 画面用の { sets, cards } を返す
+  FOLDER_EMOJIS, FOLDER_COLORS, FOLDER_GRADS, FOLDER_POCKETS,
+
+  // 画面用の { sets, cards, folders } を返す
   async load() {
-    const [catalogs, defs, owned] = await Promise.all([getAll('catalogs'), getAll('cards'), getAll('owned')]);
+    const [catalogs, defs, owned, folders] = await Promise.all([getAll('catalogs'), getAll('cards'), getAll('owned'), getAll('folders')]);
     const om = new Map(owned.map((o) => [o.cardId, o]));
     return {
       sets: catalogs.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).map(toSetView),
       cards: defs.map((d) => toView(d, om.get(d.id))),
+      folders: folders.map(normFolder).sort((a, b) => a.order - b.order || a.createdAt - b.createdAt),
     };
+  },
+
+  async saveFolder(f) {
+    const d = normFolder(f);
+    await tx('folders', 'readwrite', (s) => s.folders.put(d));
+    return d;
+  },
+
+  // フォルダだけ消す。カタログとカードはそのまま
+  async deleteFolder(id) {
+    await tx('folders', 'readwrite', (s) => s.folders.delete(id));
   },
 
   async saveSet(set) {
@@ -219,10 +257,14 @@ const Store = {
 
   // 弾を消す。中のカードは未分類に移す
   async deleteSet(id) {
-    await tx(['catalogs', 'cards'], 'readwrite', (s) => {
+    await tx(['catalogs', 'cards', 'folders'], 'readwrite', (s) => {
       const req = s.cards.getAll();
       req.onsuccess = () => {
         for (const d of req.result) if (d.catalogId === id) s.cards.put({ ...d, catalogId: '' });
+      };
+      const fReq = s.folders.getAll();
+      fReq.onsuccess = () => {
+        for (const f of fReq.result) if (f.catalogIds?.includes(id)) s.folders.put({ ...f, catalogIds: f.catalogIds.filter((x) => x !== id) });
       };
       return s.catalogs.delete(id);
     });
@@ -257,7 +299,7 @@ const Store = {
         catalogs: data.catalogs.filter((x) => x && x.id != null).map(normCatalog),
         cards: data.cards.filter((x) => x && x.id != null).map(normCardDef),
         owned: data.owned.filter((x) => x && x.cardId != null).map(normOwned),
-        folders: (Array.isArray(data.folders) ? data.folders : []).filter((f) => f && typeof f.id === 'string'),
+        folders: (Array.isArray(data.folders) ? data.folders : []).filter((f) => f && typeof f.id === 'string').map(normFolder),
       };
     }
     return null;

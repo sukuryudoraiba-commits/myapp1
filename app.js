@@ -19,6 +19,7 @@ const NO_SET = '__none';
 
 /* ---------- state ---------- */
 const state = {
+  folders: [],
   sets: [],
   cards: [],
   tab: 'home',
@@ -44,6 +45,32 @@ function setProgress(set) {
   const owned = state.cards.filter((c) => c.setId === set.id && c.qty > 0).length;
   const total = Math.max(set.total || 0, owned);
   return { owned, total, pct: total ? Math.round((owned / total) * 100) : 0 };
+}
+
+/* ---------- フォルダ（棚） ---------- */
+const GRADS = [
+  ['#ff8ac0', '#c08bff'], ['#ffd36e', '#ff8ac0'], ['#7ee8fa', '#80ff72'],
+  ['#a18cd1', '#fbc2eb'], ['#232526', '#5b4a6b'], ['#fddb92', '#d1fdff'],
+];
+const COLOR_NAMES = ['ピンク', 'きいろ', 'みどり', 'みずいろ', 'むらさき', 'くろ'];
+const folderById = (id) => state.folders.find((f) => f.id === id);
+
+function coverCss(cv) {
+  if (cv.type === 'gradient') { const [a, b] = GRADS[Number(cv.value)] || GRADS[0]; return `linear-gradient(135deg,${a},${b})`; }
+  return cv.value;
+}
+
+// コンプ率＝紐付けたカタログのカードのうち、持っている種類の割合
+function folderProgress(f) {
+  const ids = new Set(f.catalogIds);
+  const list = state.cards.filter((c) => ids.has(c.setId));
+  const owned = list.filter((c) => c.qty > 0).length;
+  return { owned, total: list.length, pct: list.length ? Math.round((owned / list.length) * 100) : 0 };
+}
+
+function coverHtml(f, p) {
+  return `<div class="cover" style="background:${esc(coverCss(f.cover))}"><div class="ic">${esc(f.icon.value)}</div>${
+    p ? `<div class="prog"><b style="width:${p.pct}%"></b></div>` : ''}</div>`;
 }
 
 /* ---------- UI helpers ---------- */
@@ -91,6 +118,16 @@ function viewHome() {
   const extra = state.cards.reduce((n, c) => n + Math.max(0, c.qty - 1), 0);
   const wish = state.cards.filter((c) => c.wish && c.qty === 0).length;
 
+  const shelf = state.folders.map((f) => {
+    const p = folderProgress(f);
+    return `
+      <div class="binder">
+        <button class="open" data-action="edit-folder" data-id="${f.id}" aria-label="フォルダ「${esc(f.name)}」を編集">${coverHtml(f, p)}</button>
+        <div class="nm">${esc(f.name)}</div>
+        <div class="pc">${p.total ? `${p.pct}%（${p.owned} / ${p.total}）${p.owned >= p.total ? ' 👑' : ''}` : 'カタログ未設定'}</div>
+      </div>`;
+  }).join('');
+
   const sets = state.sets.map((s) => {
     const p = setProgress(s);
     const done = p.total > 0 && p.owned >= p.total;
@@ -113,7 +150,12 @@ function viewHome() {
       <div class="stat"><b>${extra}</b><small>ダブり</small></div>
       <div class="stat"><b>${wish}</b><small>欲しい</small></div>
     </div>
-    <h2>弾ごとのコンプ率 <button class="btn small" data-action="new-set">＋ 弾を追加</button></h2>
+    <h2>フォルダ棚</h2>
+    <div class="shelf">
+      ${shelf}
+      <button class="binder add" data-action="new-folder" aria-label="フォルダを作る"><div class="cover">＋</div><div class="nm">新しいフォルダ</div></button>
+    </div>
+    <h2>カタログ（弾ごとのコンプ率） <button class="btn small" data-action="new-set">＋ 弾を追加</button></h2>
     ${sets || `
       <div class="empty"><span class="big">📦</span>
         まずは「弾」を追加しましょう。<br>弾の名前と、その弾のカードの全体枚数を入れるとコンプ率がわかります。
@@ -274,6 +316,60 @@ function setForm(set) {
   $('#modal input[name=name]').focus();
 }
 
+let folderDraft;
+
+function swatchHtml(kind, value, label, style, text = '') {
+  return `<button type="button" class="sw" data-action="pick-${kind}" data-v="${esc(value)}" style="${style}" aria-label="${esc(label)}" aria-pressed="false">${text}</button>`;
+}
+
+function folderForm(folder) {
+  const f = folder || { id: '', name: '', icon: { type: 'emoji', value: Store.FOLDER_EMOJIS[0] }, cover: { type: 'color', value: Store.FOLDER_COLORS[0] }, pocketsPerPage: 9, catalogIds: [] };
+  folderDraft = { icon: f.icon.value, cover: { ...f.cover } };
+  openModal(`
+    <h3>${folder ? 'フォルダを編集' : 'フォルダを作る'}</h3>
+    <form class="form" data-form="folder" data-id="${f.id}">
+      <div class="preview" id="folder-preview"></div>
+      <label>フォルダの名前<input name="name" required maxlength="40" value="${esc(f.name)}" placeholder="例：おきにいり"></label>
+      <div class="field"><span>アイコン</span>
+        <div class="swatches" id="icon-pane">${Store.FOLDER_EMOJIS.map((e) => swatchHtml('emoji', e, e, '', e)).join('')}</div>
+      </div>
+      <div class="field"><span>表紙の色</span>
+        <div class="swatches" id="color-pane">${Store.FOLDER_COLORS.map((c, i) => swatchHtml('color', c, '単色：' + COLOR_NAMES[i], `background:${c}`)).join('')}</div>
+      </div>
+      <div class="field"><span>表紙のグラデーション</span>
+        <div class="swatches" id="grad-pane">${GRADS.map(([a, b], i) => swatchHtml('grad', String(i), 'グラデーション' + (i + 1), `background:linear-gradient(135deg,${a},${b})`)).join('')}</div>
+      </div>
+      <div class="field"><span>1ページのポケット数</span>
+        <div class="pockets">${Store.FOLDER_POCKETS.map((n) => `<label class="chip"><input type="radio" name="pockets" value="${n}" ${n === f.pocketsPerPage ? 'checked' : ''}> ${n}</label>`).join('')}</div>
+      </div>
+      <div class="field"><span>入れるカタログ（いくつでも）</span>
+        ${state.sets.length ? `<div class="checks">${state.sets.map((s) => `<label class="check"><input type="checkbox" name="catalogIds" value="${esc(s.id)}" ${f.catalogIds.includes(s.id) ? 'checked' : ''}> ${esc(s.name)}</label>`).join('')}</div>`
+          : '<p class="muted">まだカタログ（弾）がありません。あとで紐付けられます。</p>'}
+      </div>
+      <div class="actions">
+        ${folder ? '<button type="button" class="btn danger" data-action="delete-folder">削除</button>' : ''}
+        <div class="right">
+          <button type="button" class="btn" data-action="close">キャンセル</button>
+          <button class="btn primary">保存</button>
+        </div>
+      </div>
+    </form>
+  `);
+  refreshFolderPreview();
+  $('#modal input[name=name]').focus();
+}
+
+// 選んだ内容を、上のプレビューと選択マークにすぐ反映する
+function refreshFolderPreview() {
+  const d = folderDraft;
+  const name = $('#modal input[name=name]')?.value.trim() || '';
+  $('#folder-preview').innerHTML = coverHtml({ icon: { value: d.icon }, cover: d.cover }, null) + `<div class="nm">${esc(name || 'なまえ')}</div>`;
+  const mark = (sel, on) => document.querySelectorAll(sel).forEach((b) => { const v = on(b); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); });
+  mark('#icon-pane .sw', (b) => b.dataset.v === d.icon);
+  mark('#color-pane .sw', (b) => d.cover.type === 'color' && b.dataset.v === d.cover.value);
+  mark('#grad-pane .sw', (b) => d.cover.type === 'gradient' && b.dataset.v === d.cover.value);
+}
+
 let pendingPhoto; // undefined = 変更なし, null = 削除, string = 新しい画像
 
 function cardForm(card) {
@@ -410,6 +506,19 @@ async function onClick(e) {
       state.tab = 'cards';
       render();
       break;
+    case 'new-folder': folderForm(); break;
+    case 'edit-folder': folderForm(folderById(id)); break;
+    case 'pick-emoji': folderDraft.icon = el.dataset.v; refreshFolderPreview(); break;
+    case 'pick-color': folderDraft.cover = { type: 'color', value: el.dataset.v }; refreshFolderPreview(); break;
+    case 'pick-grad': folderDraft.cover = { type: 'gradient', value: el.dataset.v }; refreshFolderPreview(); break;
+    case 'delete-folder': {
+      const f = folderById($('#modal form').dataset.id);
+      if (!confirm(`フォルダ「${f.name}」を削除しますか？\nカタログとカードは消えません。`)) return;
+      await Store.deleteFolder(f.id);
+      state.folders = state.folders.filter((x) => x.id !== f.id);
+      closeModal(); toast('フォルダを削除しました'); render();
+      break;
+    }
     case 'new-card': cardForm(); break;
     case 'edit-card': cardForm(cardById(id)); break;
     case 'inc': await changeQty(id, 1); break;
@@ -448,6 +557,7 @@ async function onClick(e) {
       await Store.deleteSet(s.id);
       state.cards = state.cards.map((c) => (c.setId === s.id ? { ...c, setId: '' } : c));
       state.sets = state.sets.filter((x) => x.id !== s.id);
+      state.folders = state.folders.map((f) => ({ ...f, catalogIds: f.catalogIds.filter((x) => x !== s.id) }));
       if (state.filter.setId === s.id) state.filter.setId = '';
       closeModal(); toast('削除しました'); render();
       break;
@@ -474,7 +584,7 @@ async function onClick(e) {
     case 'wipe':
       if (!confirm('すべての弾とカードを削除します。元に戻せません。よろしいですか？')) return;
       await Store.wipe();
-      state.sets = []; state.cards = [];
+      state.sets = []; state.cards = []; state.folders = [];
       toast('すべて削除しました'); render();
       break;
   }
@@ -511,6 +621,7 @@ async function onChange(e) {
 
 function onInput(e) {
   const t = e.target;
+  if (t.name === 'name' && t.closest('[data-form=folder]')) refreshFolderPreview();
   if (t.dataset.filter === 'q') {
     state.filter.q = t.value;
     $('#results').innerHTML = cardResults();
@@ -521,7 +632,21 @@ async function onSubmit(e) {
   e.preventDefault();
   const form = e.target;
   const fd = new FormData(form);
-  if (form.dataset.form === 'set') {
+  if (form.dataset.form === 'folder') {
+    const old = folderById(form.dataset.id);
+    const draft = {
+      ...(old || { id: uid(), createdAt: Date.now(), order: state.folders.length }),
+      name: fd.get('name').trim(),
+      icon: { type: 'emoji', value: folderDraft.icon },
+      cover: folderDraft.cover,
+      pocketsPerPage: Number(fd.get('pockets')) || 9,
+      catalogIds: fd.getAll('catalogIds'),
+    };
+    if (!draft.name) return;
+    const saved = await Store.saveFolder(draft);
+    if (old) Object.assign(old, saved); else state.folders.push(saved);
+    closeModal(); toast(old ? '保存しました' : 'フォルダを作りました'); render();
+  } else if (form.dataset.form === 'set') {
     const old = setById(form.dataset.id);
     const draft = { ...(old || { id: uid(), createdAt: Date.now() }), name: fd.get('name').trim(), total: parseInt(fd.get('total'), 10) || 0 };
     if (!draft.name) return;
