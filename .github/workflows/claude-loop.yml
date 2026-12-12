@@ -37,11 +37,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -211,6 +211,18 @@ jobs:
 
       - name: 失敗時の通知
         if: failure() || steps.claude1.outcome != 'success'
+        env:
+          EXEC_FILE: ${{ steps.claude1.outputs.execution_file }}
         run: |
-          gh issue comment "$ISSUE" --body "🤖 自動開発が途中で止まりました。[実行ログ]($RUN_URL) を確認してください。初回は、リポジトリの Secrets（CLAUDE_CODE_OAUTH_TOKEN または ANTHROPIC_API_KEY）と Claude GitHub App の設定を見直してください（docs/loop.md）。" || true
+          # Claude が返したエラー文（認証エラー・利用上限など）を取り出して Issue に書く。秘密情報は含まれない
+          DETAIL=""
+          if [ -n "$EXEC_FILE" ] && [ -f "$EXEC_FILE" ]; then
+            DETAIL=$(jq -r '[.[] | select(.type == "result")] | last | .result // empty' "$EXEC_FILE" 2>/dev/null | head -c 800)
+          fi
+          [ -n "$DETAIL" ] || DETAIL="（エラー文を取得できませんでした。実行ログを確認してください）"
+          printf '%s\n\n```\n%s\n```\n\n%s\n' \
+            "🤖 自動開発が途中で止まりました。[実行ログ]($RUN_URL)" \
+            "$DETAIL" \
+            "初回は、リポジトリの Secrets（CLAUDE_CODE_OAUTH_TOKEN または ANTHROPIC_API_KEY）と Claude GitHub App の設定を見直してください（docs/loop.md）。" > .loop-fail.md
+          gh issue comment "$ISSUE" --body-file .loop-fail.md || true
           gh issue edit "$ISSUE" --remove-label claude-loop --add-label needs-human || true
