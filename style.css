@@ -168,3 +168,30 @@ h2 { font-size: 16px; margin: 20px 0 10px; display: flex; align-items: center; j
 }
 .notice { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.7; }
 .stack { display: grid; gap: 10px; }
+
+/* フォルダ棚（docs/design.md 5.1・5.2） */
+.shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 14px; }
+.binder { min-width: 0; text-align: left; background: none; border: 0; padding: 0; color: var(--text); }
+.binder .open { display: block; width: 100%; border: 0; padding: 0; background: none; }
+.cover {
+  aspect-ratio: 3 / 4; border-radius: 6px 14px 14px 6px; position: relative; overflow: hidden;
+  box-shadow: inset 10px 0 0 rgba(0,0,0,.12), 0 4px 10px rgba(0,0,0,.12);
+  display: grid; place-items: center;
+}
+.cover .ic { font-size: 40px; filter: drop-shadow(0 2px 3px rgba(0,0,0,.2)); }
+.cover .prog { position: absolute; left: 14px; right: 8px; bottom: 8px; height: 6px; background: rgba(255,255,255,.55); border-radius: 99px; overflow: hidden; }
+.cover .prog b { display: block; height: 100%; background: #fff; }
+.binder .nm { font-size: 13px; font-weight: 700; margin-top: 6px; overflow-wrap: anywhere; }
+.binder .pc { font-size: 11px; color: var(--muted); }
+.binder.add .cover { background: transparent; border: 2px dashed var(--line); box-shadow: none; font-size: 32px; color: var(--muted); }
+.sheet .preview { display: grid; justify-items: center; gap: 4px; }
+.sheet .preview .cover { width: 120px; }
+.sheet .preview .nm { font-size: 13px; font-weight: 700; max-width: 100%; overflow-wrap: anywhere; text-align: center; }
+.field { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.sw { width: 40px; height: 40px; border-radius: 10px; border: 2px solid var(--line); padding: 0; font-size: 22px; background-color: var(--card); background-clip: padding-box; display: grid; place-items: center; }
+.sw.on { border-color: var(--pink-d); box-shadow: 0 0 0 2px var(--pink-d); }
+.pockets { display: flex; gap: 8px; }
+.form .chip { display: inline-flex; flex-direction: row; align-items: center; gap: 4px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--text); }
+.form .chip input { width: auto; }
+.checks { display: grid; gap: 6px; }
