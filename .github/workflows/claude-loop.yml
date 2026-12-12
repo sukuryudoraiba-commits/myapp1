@@ -193,6 +193,10 @@ jobs:
           TITLE: ${{ github.event.issue.title }}
           PASSED: ${{ steps.test1.outcome == 'success' || steps.test2.outcome == 'success' || steps.test3.outcome == 'success' }}
         run: |
+          # Claude の部品が終了時に自分用のトークンを無効にするため、ワークフローのトークンで接続し直す
+          git config --local --unset-all http.https://github.com/.extraheader || true
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+
           # Claude がコミットし忘れた変更を拾う（.loop/ は .gitignore 済み）
           git add -A
           git diff --cached --quiet || git commit -m "作業中の変更をまとめてコミット" -m "Refs #$ISSUE"
@@ -236,7 +240,14 @@ jobs:
         if: failure() || steps.claude1.outcome != 'success'
         env:
           EXEC_FILE: ${{ steps.claude1.outputs.execution_file }}
+          CLAUDE_OK: ${{ steps.claude1.outcome == 'success' }}
         run: |
+          if [ "$CLAUDE_OK" = "true" ]; then
+            # Claude の作業後（テスト・PR作成など）で止まった場合
+            gh issue comment "$ISSUE" --body "🤖 Claude の作業は終わりましたが、そのあとの処理（テストの記録・PRの作成など）で止まりました。[実行ログ]($RUN_URL) の赤くなっている手順を確認してください。" || true
+            gh issue edit "$ISSUE" --remove-label claude-loop --add-label needs-human || true
+            exit 0
+          fi
           # Claude が返したエラー文（認証エラー・利用上限など）を取り出して Issue に書く。秘密情報は含まれない
           DETAIL=""
           if [ -n "$EXEC_FILE" ] && [ -f "$EXEC_FILE" ]; then
