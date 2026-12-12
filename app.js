@@ -5,7 +5,8 @@
  * データはすべて端末内の IndexedDB に保存されます。
  * ============================================================ */
 
-const RARITIES = ['N', 'R', 'PR', 'CP', 'SR', 'その他'];
+const APP_VERSION = '0.1.0'; // package.json の version と同じ値にする
+const RARITIES =['N', 'R', 'PR', 'CP', 'SR', 'その他'];
 const CATEGORIES = ['トップス', 'ボトムス', 'ワンピース', 'シューズ', 'アクセサリー', 'その他'];
 const CAT_ICON = { 'トップス': '👚', 'ボトムス': '👖', 'ワンピース': '👗', 'シューズ': '👠', 'アクセサリー': '💍', 'その他': '✨' };
 const RAR_COLOR = {
@@ -275,6 +276,7 @@ function viewSettings() {
       データはこの端末の中だけに保存され、外部には送信されません。機種変更の前にはバックアップを保存してください。<br><br>
       本アプリは非公式のファンメイドツールであり、カードゲームの権利者とは関係ありません。
       カードの画像はご自身で撮影したものを、個人の記録の範囲でご利用ください。
+      <div id="app-version" style="font-size:12px;opacity:.7;margin-top:8px">バージョン ${APP_VERSION}</div>
     </div>
   `;
 }
