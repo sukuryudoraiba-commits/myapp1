@@ -15,34 +15,7 @@ const RAR_COLOR = {
 };
 const NO_SET = '__none';
 
-/* ---------- IndexedDB ---------- */
-const DB_NAME = 'card-closet';
-let db;
-
-function openDB() {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => {
-      const d = req.result;
-      if (!d.objectStoreNames.contains('sets')) d.createObjectStore('sets', { keyPath: 'id' });
-      if (!d.objectStoreNames.contains('cards')) d.createObjectStore('cards', { keyPath: 'id' });
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-function tx(store, mode, fn) {
-  return new Promise((resolve, reject) => {
-    const t = db.transaction(store, mode);
-    const r = fn(t.objectStore(store));
-    t.oncomplete = () => resolve(r ? r.result : undefined);
-    t.onerror = () => reject(t.error);
-  });
-}
-const dbAll = (s) => tx(s, 'readonly', (st) => st.getAll());
-const dbPut = (s, v) => tx(s, 'readwrite', (st) => st.put(v));
-const dbDel = (s, id) => tx(s, 'readwrite', (st) => st.delete(id));
-const dbClear = (s) => tx(s, 'readwrite', (st) => st.clear());
+/* 保存まわりは js/db.js（Store）にまとめています */
 
 /* ---------- state ---------- */
 const state = {
@@ -321,7 +294,7 @@ function cardForm(card) {
           <button type="button" class="linkbtn" data-action="clear-photo">写真を外す</button>
         </div>
       </div>
-      <label>カード名<input name="name" required maxlength="60" value="${esc(c.name)}" placeholder="例：ピンクリボンブラウス"></label>
+      <label>カード名<input name="name" required maxlength="40" value="${esc(c.name)}" placeholder="例：ピンクリボンブラウス"></label>
       <div class="two">
         <label>弾
           <select name="setId">
@@ -383,10 +356,10 @@ function resizeImage(file, max = 520) {
 
 /* ---------- actions ---------- */
 async function saveCard(card) {
-  card.updatedAt = Date.now();
-  await dbPut('cards', card);
-  const i = state.cards.findIndex((c) => c.id === card.id);
-  if (i >= 0) state.cards[i] = card; else state.cards.push(card);
+  const saved = await Store.saveCard({ ...card, updatedAt: Date.now() });
+  const i = state.cards.findIndex((c) => c.id === saved.id);
+  if (i >= 0) state.cards[i] = saved; else state.cards.push(saved);
+  return saved;
 }
 
 async function changeQty(id, d) {
@@ -462,7 +435,7 @@ async function onClick(e) {
       const form = $('#modal form');
       const c = cardById(form.dataset.id);
       if (!confirm(`「${c.name}」を削除しますか？`)) return;
-      await dbDel('cards', c.id);
+      await Store.deleteCard(c.id);
       state.cards = state.cards.filter((x) => x.id !== c.id);
       closeModal(); toast('削除しました'); render();
       break;
@@ -472,8 +445,8 @@ async function onClick(e) {
       const s = setById(form.dataset.id);
       const n = state.cards.filter((c) => c.setId === s.id).length;
       if (!confirm(`弾「${s.name}」を削除しますか？\n${n ? `この弾のカード ${n} 種類は「未分類」に移ります。` : ''}`)) return;
-      for (const c of state.cards.filter((x) => x.setId === s.id)) await saveCard({ ...c, setId: '' });
-      await dbDel('sets', s.id);
+      await Store.deleteSet(s.id);
+      state.cards = state.cards.map((c) => (c.setId === s.id ? { ...c, setId: '' } : c));
       state.sets = state.sets.filter((x) => x.id !== s.id);
       if (state.filter.setId === s.id) state.filter.setId = '';
       closeModal(); toast('削除しました'); render();
@@ -490,7 +463,7 @@ async function onClick(e) {
       break;
     }
     case 'export': {
-      const data = JSON.stringify({ app: 'card-closet', version: 1, exportedAt: new Date().toISOString(), sets: state.sets, cards: state.cards });
+      const data = JSON.stringify(await Store.exportData());
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
       a.download = `card-closet-${new Date().toISOString().slice(0, 10)}.json`;
@@ -500,7 +473,7 @@ async function onClick(e) {
     }
     case 'wipe':
       if (!confirm('すべての弾とカードを削除します。元に戻せません。よろしいですか？')) return;
-      await dbClear('sets'); await dbClear('cards');
+      await Store.wipe();
       state.sets = []; state.cards = [];
       toast('すべて削除しました'); render();
       break;
@@ -525,11 +498,10 @@ async function onChange(e) {
   if (t.dataset.action === 'import' && t.files[0]) {
     try {
       const data = JSON.parse(await t.files[0].text());
-      if (data.app !== 'card-closet' || !Array.isArray(data.sets) || !Array.isArray(data.cards)) throw new Error();
-      if (!confirm(`弾 ${data.sets.length} 件・カード ${data.cards.length} 種類を復元します。\n今のデータは置き換えられます。よろしいですか？`)) return;
-      await dbClear('sets'); await dbClear('cards');
-      for (const s of data.sets) await dbPut('sets', s);
-      for (const c of data.cards) await dbPut('cards', c);
+      const b = Store.parseBackup(data);
+      if (!b) throw new Error();
+      if (!confirm(`弾 ${b.catalogs.length} 件・カード ${b.cards.length} 種類を復元します。\n今のデータは置き換えられます。よろしいですか？`)) return;
+      await Store.replaceAll(b);
       await load();
       toast('復元しました'); render();
     } catch { toast('バックアップファイルを読み込めませんでした'); }
@@ -551,9 +523,9 @@ async function onSubmit(e) {
   const fd = new FormData(form);
   if (form.dataset.form === 'set') {
     const old = setById(form.dataset.id);
-    const s = { ...(old || { id: uid(), createdAt: Date.now() }), name: fd.get('name').trim(), total: parseInt(fd.get('total'), 10) || 0 };
-    if (!s.name) return;
-    await dbPut('sets', s);
+    const draft = { ...(old || { id: uid(), createdAt: Date.now() }), name: fd.get('name').trim(), total: parseInt(fd.get('total'), 10) || 0 };
+    if (!draft.name) return;
+    const s = await Store.saveSet(draft);
     if (old) Object.assign(old, s); else state.sets.push(s);
     closeModal(); toast(old ? '保存しました' : '弾を追加しました'); render();
   } else if (form.dataset.form === 'card') {
@@ -578,12 +550,11 @@ async function onSubmit(e) {
 }
 
 async function load() {
-  state.sets = (await dbAll('sets')).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-  state.cards = await dbAll('cards');
+  Object.assign(state, await Store.load());
 }
 
 async function init() {
-  db = await openDB();
+  await Store.open();
   await load();
   document.addEventListener('click', onClick);
   document.addEventListener('change', onChange);
