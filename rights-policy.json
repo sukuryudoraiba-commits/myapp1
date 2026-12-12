@@ -1,9 +1,40 @@
 {
   "_comment": "権利チェックの設定。docs/design.md の「権利配慮の設計原則」を機械的に確認するためのもの。変更は人間のレビューを経ること。",
-  "bannedTerms": ["アイカツ", "aikatsu", "バンダイ", "bandai", "サンライズ", "sunrise", "データカードダス"],
-  "allowedUrlPrefixes": ["https://www.google.com/search", "http://www.w3.org/2000/svg"],
-  "shippedFiles": ["index.html", "app.js", "style.css", "sw.js", "manifest.webmanifest", "mock/index.html"],
-  "allowedImageDirs": ["icons/"],
-  "ignoreDirs": [".git", "node_modules", ".github", "playwright-report", "test-results"],
-  "ignoreFiles": ["rights-policy.json", "package-lock.json"]
+  "bannedTerms": [
+    "アイカツ",
+    "aikatsu",
+    "バンダイ",
+    "bandai",
+    "サンライズ",
+    "sunrise",
+    "データカードダス"
+  ],
+  "allowedUrlPrefixes": [
+    "https://www.google.com/search",
+    "http://www.w3.org/2000/svg"
+  ],
+  "shippedFiles": [
+    "index.html",
+    "style.css",
+    "sw.js",
+    "manifest.webmanifest",
+    "mock/index.html",
+    "*.js",
+    "js/"
+  ],
+  "allowedImageDirs": [
+    "icons/"
+  ],
+  "ignoreDirs": [
+    ".git",
+    "node_modules",
+    ".github",
+    "playwright-report",
+    "test-results"
+  ],
+  "ignoreFiles": [
+    "rights-policy.json",
+    "package-lock.json"
+  ],
+  "_shippedFiles": "アプリとして配信するファイル。末尾が / はそのフォルダの中すべて、*.js はルート直下の .js すべて"
 }

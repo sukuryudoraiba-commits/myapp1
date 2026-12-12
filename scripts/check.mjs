@@ -35,7 +35,11 @@ for (const f of files.filter((f) => TEXT.has(extname(f)))) {
 }
 
 // 3. アプリ本体から外部のURLを読み込まない・埋め込まない（P3）
-for (const f of policy.shippedFiles) {
+const shipped = files.filter((f) => policy.shippedFiles.some((p) =>
+  p.endsWith('/') ? f.startsWith(p) && /\.(m?js|html|css)$/.test(f)
+    : p === '*.js' ? !f.includes('/') && f.endsWith('.js') && !f.endsWith('.config.js')
+      : f === p));
+for (const f of shipped) {
   const text = readFileSync(f, 'utf8');
   for (const m of text.matchAll(/https?:\/\/[^\s"'`)<>]+/g)) {
     if (!policy.allowedUrlPrefixes.some((p) => m[0].startsWith(p))) {
