@@ -178,3 +178,79 @@ test('古い形のバックアップファイルも読み込める', async ({ pa
   expect(d.cards).toHaveLength(4);
   expect(JSON.stringify(d)).not.toContain('example.invalid'); // 画像のURLは保存しない
 });
+
+// ---- 番号ルール（rules）・tagNames を保存のたびに消さない ----
+const RULES = [
+  { id: 'r1', label: '通常', prefix: 'S2', sep: '-', digits: 2, from: 1, to: 60 },
+  { id: 'r2', label: 'おまけ', prefix: 'PX', sep: ' ', digits: 3, from: 1, to: 12 },
+];
+
+test('カタログ名を変えても rules と tagNames が消えない', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate((rules) => new Promise((resolve, reject) => {
+    const req = indexedDB.open('card-closet');
+    req.onsuccess = () => {
+      const d = req.result;
+      const t = d.transaction('catalogs', 'readwrite');
+      t.objectStore('catalogs').put({ id: 'k1', name: 'ルール付き', rules, tagNames: ['種類', '色'], total: 0, createdAt: 1 });
+      t.oncomplete = () => { d.close(); resolve(); };
+      t.onerror = () => reject(t.error);
+    };
+  }), RULES);
+  await page.reload();
+  await page.locator('[data-action=edit-set]').first().click();
+  await page.fill('input[name=name]', '名前を変えた');
+  await page.locator('#modal button.primary').click();
+  await expect(page.locator('#modal')).toBeHidden();
+  const d = await dump(page);
+  const k = d.catalogs.find((c) => c.id === 'k1');
+  expect(k.name).toBe('名前を変えた');
+  expect(k.rules).toEqual(RULES);
+  expect(k.tagNames).toEqual(['種類', '色']);
+});
+
+test('バックアップで rules が残り、復元時に上限がかかる', async ({ page }, testInfo) => {
+  await page.goto('/');
+  const file = testInfo.outputPath('rules-backup.json');
+  const big = { id: 'r9', label: 'あ'.repeat(30), prefix: 'ABCDEFGHIJKL', sep: '----', digits: 9, from: 5, to: 5000 };
+  fs.writeFileSync(file, JSON.stringify({
+    app: 'card-closet', version: 2, folders: [], cards: [], owned: [], assets: [],
+    catalogs: [
+      { id: 'k1', name: 'A', rules: RULES, tagNames: ['種類'], total: 0, createdAt: 1 },
+      { id: 'k2', name: 'B', rules: [big], tagNames: ['x'.repeat(30)], total: 0, createdAt: 2 },
+    ],
+  }));
+  await page.click('[data-tab=settings]');
+  await page.setInputFiles('input[data-action=import]', file);
+  await page.click('[data-tab=home]');
+  let d = await dump(page);
+  expect(d.catalogs.find((c) => c.id === 'k1').rules).toEqual(RULES);
+  const r = d.catalogs.find((c) => c.id === 'k2').rules[0];
+  expect(r.label).toHaveLength(20);
+  expect(r.prefix).toHaveLength(8);
+  expect(r.sep).toHaveLength(2);
+  expect(r.digits).toBe(4);
+  expect(r.to - r.from + 1).toBe(500);
+  expect(d.catalogs.find((c) => c.id === 'k2').tagNames[0]).toHaveLength(20);
+
+  // 保存 → 復元でも残る
+  await page.click('[data-tab=settings]');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-action=export]')]);
+  const path = await dl.path();
+  const out = JSON.parse(fs.readFileSync(path, 'utf8'));
+  expect(out.catalogs.find((c) => c.id === 'k1').rules).toEqual(RULES);
+  await page.click('[data-action=wipe]');
+  await page.setInputFiles('input[data-action=import]', path);
+  await page.click('[data-tab=home]');
+  d = await dump(page);
+  expect(d.catalogs.find((c) => c.id === 'k1').rules).toEqual(RULES);
+});
+
+test('古いデータの変換でも、rules を持つ弾は残る', async ({ page }) => {
+  await seedLegacy(page, [{ id: 's1', name: '旧', total: 3, createdAt: 1, rules: RULES, tagNames: ['種類'] }], []);
+  await page.goto('/');
+  await expect(page.locator('.set .name').first()).toBeVisible();
+  const d = await dump(page);
+  expect(d.catalogs[0].rules).toEqual(RULES);
+  expect(d.catalogs[0].tagNames).toEqual(['種類']);
+});

@@ -11,7 +11,7 @@ const DB_NAME = 'card-closet';
 const DB_VERSION = 2;
 
 // 保存時の文字数の上限（長文が入り込まないようにする。P4）
-const LIMITS = { name: 40, no: 12, rarity: 12, tag: 40, memo: 200 };
+const LIMITS = { name: 40, no: 12, rarity: 12, tag: 40, memo: 200, ruleLabel: 20, rulePrefix: 8, ruleSep: 2, ruleCount: 500, tagName: 20 };
 // v0.1 の「ブランド」「部位」は、カードの tags に入れる
 const TAG_NAMES = ['ブランド', '部位'];
 
@@ -20,15 +20,40 @@ const toInt = (v, max = 999) => Math.min(max, Math.max(0, parseInt(v, 10) || 0))
 const isPhoto = (p) => typeof p === 'string' && p.startsWith('data:image/');
 
 /* ---------- 正規化（保存する形に整える。ここに無い項目は捨てる） ---------- */
+// 番号ルール（docs/design.md 5.5・6章）：label 20字・prefix 8字・sep 2字・digits 1〜4・1ルール500枚まで
+function normRule(r, i) {
+  if (!r || typeof r !== 'object') return null;
+  const from = Math.min(9999, Math.max(1, parseInt(r.from, 10) || 1));
+  const to = Math.min(from + LIMITS.ruleCount - 1, 9999, Math.max(from, parseInt(r.to, 10) || from));
+  const rule = {
+    id: r.id != null && String(r.id) ? clip(r.id, 40) : 'r' + (i + 1),
+    label: clip(r.label, LIMITS.ruleLabel),
+    prefix: clip(r.prefix, LIMITS.rulePrefix),
+    sep: String(r.sep ?? '').slice(0, LIMITS.ruleSep),
+    digits: Math.min(4, Math.max(1, parseInt(r.digits, 10) || 2)),
+    from,
+    to,
+  };
+  if (typeof r.format === 'string' && r.format.trim()) rule.format = clip(r.format, LIMITS.no * 2);
+  return rule;
+}
+
+function normTagNames(t) {
+  if (!Array.isArray(t)) return [...TAG_NAMES];
+  return t.map((x) => clip(x, LIMITS.tagName)).filter(Boolean).slice(0, 10);
+}
+
 function normCatalog(s) {
-  return {
+  const out = {
     id: String(s.id),
     name: clip(s.name, LIMITS.name),
-    rules: [],
-    tagNames: [...TAG_NAMES],
+    rules: (Array.isArray(s.rules) ? s.rules : []).map(normRule).filter(Boolean),
+    tagNames: normTagNames(s.tagNames),
     total: toInt(s.total),
     createdAt: Number(s.createdAt) || 0,
   };
+  if (typeof s.source === 'string' && s.source.trim()) out.source = clip(s.source, LIMITS.name);
+  return out;
 }
 
 function normCardDef(c) {
@@ -178,8 +203,17 @@ const Store = {
   },
 
   async saveSet(set) {
-    const c = normCatalog(set);
-    await tx('catalogs', 'readwrite', (s) => s.catalogs.put(c));
+    // 画面は rules などを持たないので、保存済みのカタログから引き継ぐ
+    let c;
+    await tx('catalogs', 'readwrite', (s) => {
+      const req = s.catalogs.get(String(set.id));
+      req.onsuccess = () => {
+        const old = req.result || {};
+        c = normCatalog({ ...old, ...set, rules: set.rules ?? old.rules, tagNames: set.tagNames ?? old.tagNames, source: set.source ?? old.source });
+        s.catalogs.put(c);
+      };
+      return req;
+    });
     return toSetView(c);
   },
 
