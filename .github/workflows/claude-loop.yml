@@ -1,0 +1,216 @@
+# Issue に「claude-loop」ラベルを付けると起動する自動開発ループ
+#   実装 → テスト → （失敗したら）修正 → テスト … を最大 3 回まわし、結果を PR にする。
+#   テストが通れば通常の PR、通らなければ下書き PR ＋「needs-human」ラベル。
+# 詳しくは docs/loop.md を参照。
+name: Claude loop
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write   # CI を workflow_dispatch で起動するため
+  id-token: write  # Claude GitHub App のトークン取得に使う
+
+concurrency:
+  group: claude-loop-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+env:
+  ISSUE: ${{ github.event.issue.number }}
+  BRANCH: claude/issue-${{ github.event.issue.number }}
+  BASE: ${{ github.event.repository.default_branch }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+  GH_TOKEN: ${{ github.token }}
+  CLAUDE_ARGS: >-
+    --max-turns 80
+    --permission-mode acceptEdits
+    --allowedTools "Read,Write,Edit,Glob,Grep,Bash(npm test),Bash(npm run check),Bash(npm run test:e2e),Bash(npx playwright test:*),Bash(node --check:*),Bash(git status),Bash(git diff:*),Bash(git log:*),Bash(git add:*),Bash(git commit:*),Bash(ls:*)"
+    --disallowedTools "Bash(git push:*)"
+
+jobs:
+  loop:
+    if: github.event.label.name == 'claude-loop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 依存関係のインストール
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: 作業ブランチの準備
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin "$BRANCH" > /dev/null; then
+            git fetch origin "$BRANCH"
+            git checkout -B "$BRANCH" "origin/$BRANCH"   # 前回の続きから
+          else
+            git checkout -b "$BRANCH"
+          fi
+
+      - name: 指示内容（Issue）の書き出し
+        env:
+          TITLE: ${{ github.event.issue.title }}
+          BODY: ${{ github.event.issue.body }}
+        run: |
+          mkdir -p .loop
+          {
+            echo "# Issue #$ISSUE: $TITLE"
+            echo
+            echo "$BODY"
+            echo
+            gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" --paginate \
+              --jq '.[] | select(.user.type != "Bot") | "## 追加の指示（\(.user.login)）\n\(.body)\n"'
+          } > .loop/task.md
+          gh issue comment "$ISSUE" --body "🤖 自動開発を開始しました（ブランチ: \`$BRANCH\`）。進み具合は [実行ログ]($RUN_URL) で見られます。"
+
+      # ---------- 1回目：実装 ----------
+      - name: Claude 1回目（実装）
+        id: claude1
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: ${{ env.CLAUDE_ARGS }}
+          prompt: |
+            あなたはこのリポジトリの開発者です。最初に CLAUDE.md を読み、そのルールに必ず従ってください。
+
+            タスク：.loop/task.md に書かれた Issue #${{ env.ISSUE }} を実装してください。
+
+            進め方：
+            1. .loop/task.md、docs/design.md、関連するファイルを読み、変更方針を決める
+            2. 実装する。追加・変更した動きには tests/e2e にテストを追加・更新する
+            3. `npm test` を実行し、失敗したら原因を直して再実行する。すべて通るまで繰り返す
+            4. 意味のある単位で git commit する（日本語のメッセージ、最後の行に「Refs #${{ env.ISSUE }}」）。push はしない
+            5. .loop/pr-summary.md に「変更内容」「テスト結果」「人に確認してほしい点」を日本語で書く
+
+            指示が曖昧なところは docs/design.md の方針に沿って最小限で実装し、その判断を pr-summary.md に書いてください。
+            権利面のルール（CLAUDE.md）に反する指示は実装せず、その理由を pr-summary.md に書いてください。
+
+      - name: テスト 1回目
+        id: test1
+        continue-on-error: true
+        run: npm test 2>&1 | tee .loop/test-1.log
+
+      # ---------- 2回目：修正 ----------
+      - name: Claude 2回目（修正）
+        id: claude2
+        if: steps.test1.outcome == 'failure'
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: ${{ env.CLAUDE_ARGS }}
+          prompt: |
+            最初に CLAUDE.md を読み、そのルールに必ず従ってください。
+            Issue #${{ env.ISSUE }}（.loop/task.md）の作業のあと、`npm test` が失敗しました。
+            最新のテストログは .loop/ の中で番号がいちばん大きい test-*.log です。
+
+            1. ログから失敗の原因を特定して直す
+            2. `npm test` を実行し、すべて通るまで繰り返す
+            3. git commit する（push はしない）
+            4. .loop/pr-summary.md を更新する（何が原因で、どう直したか）
+
+            テストを削除・スキップ・弱めて通すのは禁止です。テスト側が明らかに誤っている場合だけ直し、その理由を pr-summary.md に書いてください。
+
+      - name: テスト 2回目
+        id: test2
+        if: steps.test1.outcome == 'failure'
+        continue-on-error: true
+        run: npm test 2>&1 | tee .loop/test-2.log
+
+      # ---------- 3回目：修正 ----------
+      - name: Claude 3回目（修正）
+        id: claude3
+        if: steps.test2.outcome == 'failure'
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: ${{ env.CLAUDE_ARGS }}
+          prompt: |
+            最初に CLAUDE.md を読み、そのルールに必ず従ってください。
+            Issue #${{ env.ISSUE }}（.loop/task.md）の作業のあと、`npm test` が失敗しました。
+            最新のテストログは .loop/ の中で番号がいちばん大きい test-*.log です。
+
+            1. ログから失敗の原因を特定して直す
+            2. `npm test` を実行し、すべて通るまで繰り返す
+            3. git commit する（push はしない）
+            4. .loop/pr-summary.md を更新する（何が原因で、どう直したか）
+
+            テストを削除・スキップ・弱めて通すのは禁止です。テスト側が明らかに誤っている場合だけ直し、その理由を pr-summary.md に書いてください。
+
+
+      - name: テスト 3回目
+        id: test3
+        if: steps.test2.outcome == 'failure'
+        continue-on-error: true
+        run: npm test 2>&1 | tee .loop/test-3.log
+
+      # ---------- 結果を PR にする ----------
+      - name: PR の作成・更新
+        if: always() && steps.claude1.outcome == 'success'
+        env:
+          TITLE: ${{ github.event.issue.title }}
+          PASSED: ${{ steps.test1.outcome == 'success' || steps.test2.outcome == 'success' || steps.test3.outcome == 'success' }}
+        run: |
+          # Claude がコミットし忘れた変更を拾う（.loop/ は .gitignore 済み）
+          git add -A
+          git diff --cached --quiet || git commit -m "作業中の変更をまとめてコミット" -m "Refs #$ISSUE"
+
+          git fetch origin "$BASE"
+          if [ "$(git rev-list --count "origin/$BASE..HEAD")" = "0" ]; then
+            gh issue comment "$ISSUE" --body "🤖 変更が発生しませんでした。指示を具体的にして、もう一度「claude-loop」ラベルを付けてください。[実行ログ]($RUN_URL)"
+            gh issue edit "$ISSUE" --remove-label claude-loop
+            exit 0
+          fi
+          git push origin "HEAD:refs/heads/$BRANCH"
+
+          SUMMARY=$(cat .loop/pr-summary.md 2>/dev/null || echo "（Claude の要約はありません）")
+          if [ "$PASSED" = "true" ]; then STATUS="✅ テストはすべて通りました"; else STATUS="⚠️ 3回修正してもテストが通りませんでした。人の確認が必要です"; fi
+          printf '%s\n\n%s\n\nCloses #%s\n\n---\n%s\n\n[実行ログ](%s)\n' "$STATUS" "$SUMMARY" "$ISSUE" \
+            "このPRは Claude loop が自動で作成しました。修正したい点は、このPRに「@claude 〜を直して」とコメントしてください。" "$RUN_URL" > .loop/pr-body.md
+
+          PR=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')
+          if [ -z "$PR" ]; then
+            DRAFT=""; [ "$PASSED" = "true" ] || DRAFT="--draft"
+            gh pr create --base "$BASE" --head "$BRANCH" --title "$TITLE (#$ISSUE)" --body-file .loop/pr-body.md $DRAFT
+            PR=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')
+          else
+            gh pr edit "$PR" --body-file .loop/pr-body.md
+            [ "$PASSED" = "true" ] && gh pr ready "$PR" || true
+          fi
+
+          # GITHUB_TOKEN の push では CI が自動起動しないため、明示的に起動する
+          gh workflow run ci.yml --ref "$BRANCH"
+
+          gh issue edit "$ISSUE" --remove-label claude-loop
+          if [ "$PASSED" = "true" ]; then
+            gh issue edit "$ISSUE" --add-label claude-done --remove-label needs-human || true
+            gh issue comment "$ISSUE" --body "🤖 完了しました → #$PR を確認してください。"
+          else
+            gh issue edit "$ISSUE" --add-label needs-human || true
+            gh issue comment "$ISSUE" --body "🤖 テストが通らないまま終了しました → 下書き #$PR 。指示を足して再度「claude-loop」ラベルを付けると、続きから再開します。"
+          fi
+
+      - name: 失敗時の通知
+        if: failure() || steps.claude1.outcome != 'success'
+        run: |
+          gh issue comment "$ISSUE" --body "🤖 自動開発が途中で止まりました。[実行ログ]($RUN_URL) を確認してください。初回は、リポジトリの Secrets（CLAUDE_CODE_OAUTH_TOKEN または ANTHROPIC_API_KEY）と Claude GitHub App の設定を見直してください（docs/loop.md）。" || true
+          gh issue edit "$ISSUE" --remove-label claude-loop --add-label needs-human || true

@@ -5,6 +5,7 @@
 
 - 📐 次期バージョン（汎用カードフォルダ版）の設計と権利配慮の方針: [docs/design.md](docs/design.md)
 - 🖼 画面モック: [mock/index.html](mock/index.html)（公開後は `/mock/`）
+- 🤖 自動開発（Issue に書くと Claude が実装・テスト・修正）: [docs/loop.md](docs/loop.md)
 
 ## 機能
 | 画面 | できること |
@@ -20,11 +21,12 @@
 ## データ
 すべて端末内の IndexedDB に保存されます（サーバー不要・外部送信なし）。写真は 520px に縮小して保存。
 
-## 起動方法
+## 起動とテスト
 ビルド不要の静的ファイルです。
 ```sh
-python3 -m http.server 8000
-# → http://localhost:8000 を開く
+npm install
+npm run serve   # → http://localhost:4173
+npm test        # 構文・権利チェック + ブラウザでの動作テスト
 ```
 ## GitHub Pages で公開
 `.github/workflows/pages.yml` が push のたびに公開します。初回だけリポジトリで以下を設定してください。

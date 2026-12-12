@@ -1,0 +1,16 @@
+{
+  "name": "card-closet",
+  "version": "0.1.0",
+  "private": true,
+  "description": "カードコレクション管理アプリ（PWA）",
+  "license": "UNLICENSED",
+  "scripts": {
+    "serve": "node scripts/serve.mjs",
+    "check": "node scripts/check.mjs",
+    "test:e2e": "playwright test",
+    "test": "npm run check && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}
