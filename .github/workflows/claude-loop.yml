@@ -78,6 +78,29 @@ jobs:
           } > .loop/task.md
           gh issue comment "$ISSUE" --body "🤖 自動開発を開始しました（ブランチ: \`$BRANCH\`）。進み具合は [実行ログ]($RUN_URL) で見られます。"
 
+      - name: 認証情報の確認（中身は表示しない）
+        env:
+          OAUTH: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          APIKEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          problem=""
+          if [ -n "$OAUTH" ]; then
+            len=${#OAUTH}
+            case "$OAUTH" in sk-ant-oat01-*) ;; *) problem="CLAUDE_CODE_OAUTH_TOKEN が「sk-ant-oat01-」で始まっていません（ブラウザに出たログイン用のコードや、別の文字を貼っていないか確認してください）。";; esac
+            case "$OAUTH" in *[[:space:]]*) problem="$problem CLAUDE_CODE_OAUTH_TOKEN に空白か改行が入っています。";; esac
+            echo "CLAUDE_CODE_OAUTH_TOKEN: 登録あり（$len 文字）"
+          elif [ -n "$APIKEY" ]; then
+            case "$APIKEY" in sk-ant-api*) ;; *) problem="ANTHROPIC_API_KEY が「sk-ant-api」で始まっていません。";; esac
+            case "$APIKEY" in *[[:space:]]*) problem="$problem ANTHROPIC_API_KEY に空白か改行が入っています。";; esac
+            echo "ANTHROPIC_API_KEY: 登録あり（${#APIKEY} 文字）"
+          else
+            problem="Secrets に CLAUDE_CODE_OAUTH_TOKEN も ANTHROPIC_API_KEY も登録されていません。"
+          fi
+          if [ -n "$problem" ]; then
+            gh issue comment "$ISSUE" --body "🔑 認証情報に問題がありそうです：$problem 直し方は docs/loop.md の「初回のセットアップ」を見てください。"
+            exit 1
+          fi
+
       # ---------- 1回目：実装 ----------
       - name: Claude 1回目（実装）
         id: claude1
