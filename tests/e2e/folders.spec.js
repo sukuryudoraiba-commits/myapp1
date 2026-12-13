@@ -57,6 +57,7 @@ test('フォルダを作ると棚に並び、プレビューが選ぶとすぐ�
   await page.reload();
   await expect(page.locator('.shelf .binder:not(.add) .nm')).toHaveText('おきにいり');
   await page.click('.shelf .binder:not(.add) .open');
+  await page.click('[data-action=edit-folder]');
   await expect(page.locator('#icon-pane .sw.on')).toHaveText('👑');
   await expect(page.locator('#grad-pane .sw.on')).toHaveCount(1);
   await expect(page.locator('input[name=pockets][value="4"]')).toBeChecked();
@@ -112,13 +113,19 @@ test('フォルダを編集でき、削除してもカタログとカードは�
   await expect(page.locator('.binder .pc')).toHaveText('100%（1 / 1） 👑');
 
   await page.click('.binder .open');
+  await page.click('[data-action=edit-folder]');
   await page.fill('input[name=name]', 'あたらしい名前');
   await page.click('#color-pane .sw >> nth=0');
   await page.locator('#modal button.primary').click();
+  await expect(page.locator('.btitle')).toContainText('あたらしい名前');
+  await page.click('[data-action=close-folder]');
   await expect(page.locator('.shelf .binder:not(.add) .nm')).toHaveText('あたらしい名前');
 
   await page.click('.binder .open');
+  await page.click('[data-action=edit-folder]');
   await page.click('[data-action=delete-folder]');
+  await expect(page.locator('.binderview')).toHaveCount(0); // 削除後は棚にもどる
+  await expect(page.locator('.shelf')).toBeVisible();
   await expect(page.locator('.shelf .binder:not(.add)')).toHaveCount(0);
   await page.reload();
   await expect(page.locator('.shelf .binder:not(.add)')).toHaveCount(0);
