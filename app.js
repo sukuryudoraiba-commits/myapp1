@@ -71,9 +71,55 @@ const GRADS = [
 const COLOR_NAMES = ['ピンク', 'きいろ', 'みどり', 'みずいろ', 'むらさき', 'くろ'];
 const folderById = (id) => state.folders.find((f) => f.id === id);
 
-function coverCss(cv) {
-  if (cv.type === 'gradient') { const [a, b] = GRADS[Number(cv.value)] || GRADS[0]; return `linear-gradient(135deg,${a},${b})`; }
-  return cv.value;
+const PATTERN_NAMES = { dots: 'ドット', stripes: 'ストライプ', check: 'チェック', bubbles: 'バブル' };
+const SHAPE_NAMES = { circle: '丸', star: '星', heart: 'ハート', flower: '花' };
+const STAMP_COLOR_NAMES = ['ピンク', 'オレンジ', 'みどり', 'あお', 'むらさき', 'くろ'];
+const WH = 'rgba(255,255,255,.55)';
+// 自作の柄（CSS だけ。P1）。ベース色の上に白っぽい模様を重ねる
+const PATTERN_CSS = {
+  dots: `background-image:radial-gradient(${WH} 22%,transparent 24%);background-size:16px 16px`,
+  stripes: `background-image:repeating-linear-gradient(45deg,${WH} 0 8px,transparent 8px 16px)`,
+  check: `background-image:conic-gradient(${WH} 25%,transparent 0 50%,${WH} 0 75%,transparent 0);background-size:28px 28px`,
+  bubbles: `background-image:radial-gradient(circle at 22% 24%,${WH} 0 11%,transparent 12%),radial-gradient(circle at 72% 58%,${WH} 0 16%,transparent 17%),radial-gradient(circle at 34% 84%,${WH} 0 8%,transparent 9%),radial-gradient(circle at 84% 14%,${WH} 0 6%,transparent 7%)`,
+};
+
+// 自分の画像の表示用 URL。1枚につき1回だけ作り、使わなくなったら revoke する（描き直しのたびには作らない）
+const assetUrls = new Map();
+const pendingImages = {}; // フォルダ編集中に選んだ、まだ保存していない画像 { id: { id, kind, blob, url } }
+const assetUrl = (id) => pendingImages[id]?.url || assetUrls.get(id) || '';
+function syncAssets(list) {
+  const ids = new Set(list.map((a) => a.id));
+  for (const [id, url] of assetUrls) if (!ids.has(id)) { URL.revokeObjectURL(url); assetUrls.delete(id); }
+  for (const a of list) if (!assetUrls.has(a.id)) assetUrls.set(a.id, URL.createObjectURL(a.blob));
+}
+function releasePending() {
+  for (const id of Object.keys(pendingImages)) { URL.revokeObjectURL(pendingImages[id].url); delete pendingImages[id]; }
+}
+
+// 表紙の背景（style 属性に入れる宣言）。値はすべて決まった選択肢か、自分で作った URL だけ
+function coverStyle(cv) {
+  if (cv.type === 'gradient') { const [a, b] = GRADS[Number(cv.value)] || GRADS[0]; return `background:linear-gradient(135deg,${a},${b})`; }
+  if (cv.type === 'pattern') return `background-color:${cv.value};${PATTERN_CSS[cv.pattern] || PATTERN_CSS.dots}`;
+  if (cv.type === 'image') {
+    const u = assetUrl(cv.value);
+    return u ? `background:${Store.FOLDER_COLORS[0]} center/cover url(${u})` : `background:${Store.FOLDER_COLORS[0]}`;
+  }
+  return `background:${cv.value}`;
+}
+
+const STAMP_PATHS = {
+  circle: '<circle cx="50" cy="50" r="46"/>',
+  star: '<polygon points="50,4 62,36 96,38 69,59 79,93 50,73 21,93 31,59 4,38 38,36"/>',
+  heart: '<path d="M50 90C10 60 4 30 26 16 38 8 48 16 50 26 52 16 62 8 74 16 96 30 90 60 50 90Z"/>',
+  flower: '<circle cx="50" cy="22" r="20"/><circle cx="76.6" cy="41.3" r="20"/><circle cx="66.5" cy="72.7" r="20"/><circle cx="33.5" cy="72.7" r="20"/><circle cx="23.4" cy="41.3" r="20"/><circle cx="50" cy="50" r="18"/>',
+};
+function stampHtml(ic) {
+  return `<span class="stamp" aria-hidden="true"><svg viewBox="0 0 100 100" fill="${esc(ic.color)}">${STAMP_PATHS[ic.shape] || STAMP_PATHS.circle}</svg><b>${esc(ic.text)}</b></span>`;
+}
+function iconHtml(ic) {
+  if (ic.type === 'stamp') return stampHtml(ic);
+  if (ic.type === 'image') { const u = assetUrl(ic.value); return u ? `<img class="icimg" alt="" src="${esc(u)}">` : '🖼️'; }
+  return esc(ic.value);
 }
 
 // コンプ率＝紐付けたカタログのカードのうち、持っている種類の割合
@@ -90,7 +136,7 @@ function folderCards(f) {
 }
 
 function coverHtml(f, p) {
-  return `<div class="cover" style="background:${esc(coverCss(f.cover))}"><div class="ic">${esc(f.icon.value)}</div>${
+  return `<div class="cover" style="${esc(coverStyle(f.cover))}"><div class="ic">${iconHtml(f.icon)}</div>${
     p ? `<div class="prog"><b style="width:${p.pct}%"></b></div>` : ''}</div>`;
 }
 
@@ -120,6 +166,7 @@ function openModal(html) {
   document.body.style.overflow = 'hidden';
 }
 function closeModal() {
+  releasePending();
   $('#modal').hidden = true;
   document.body.style.overflow = '';
 }
@@ -219,13 +266,13 @@ function viewBinder() {
     `<button class="dot ${i === b.page ? 'on' : ''}" data-action="binder-page" data-p="${i}" aria-label="${i + 1}ページ目" aria-current="${i === b.page}"></button>`).join('');
   const msg = all.length ? 'この条件のカードはありません。' : f.catalogIds.length ? 'まだカードがありません。' : 'カタログがまだ入っていません。「フォルダを編集」で選べます。';
   return `
-    <div class="binderview" style="background:${esc(coverCss(f.cover))}">
+    <div class="binderview" style="${esc(coverStyle(f.cover))}">
       <div class="bhead">
         <div class="btop">
           <button class="btn small" data-action="close-folder">‹ 棚にもどる</button>
           <button class="btn small" data-action="edit-folder" data-id="${f.id}">✏️ フォルダを編集</button>
         </div>
-        <h2 class="btitle"><span>${esc(f.icon.value)}</span> ${esc(f.name)}</h2>
+        <h2 class="btitle"><span>${iconHtml(f.icon)}</span> ${esc(f.name)}</h2>
         <div class="bprog"><div class="bar"><i style="width:${p.pct}%"></i></div>
           <span id="binder-pct">${p.total ? `${p.pct}%（${p.owned} / ${p.total}）${p.owned >= p.total ? ' 👑' : ''}` : '0%（0 / 0）'}</span></div>
         <div class="bfilter" role="group" aria-label="絞り込み">${BINDER_SHOW.map(([v, l]) =>
@@ -709,6 +756,47 @@ async function runImport() {
 }
 
 let folderDraft;
+function useStamp() { folderDraft.icon = { type: 'stamp', value: '', ...folderDraft.stamp }; refreshFolderPreview(); }
+function usePattern() { folderDraft.cover = { type: 'pattern', ...folderDraft.pattern }; refreshFolderPreview(); }
+
+// 自分の画像を端末の中で加工する（P2：外には出さない）。アイコンは正方形に切り抜き、表紙は縮小
+function makeImageBlob(file, kind) {
+  return new Promise((resolve, reject) => {
+    if (!Store.ASSET_MIME.includes(file.type)) { reject(new Error('png・jpeg・webp・gif の画像を選んでください')); return; }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const cv = document.createElement('canvas');
+      const ctx = cv.getContext('2d');
+      if (kind === 'icon') {
+        const side = Math.min(img.width, img.height);
+        cv.width = cv.height = Math.min(160, side);
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, cv.width, cv.height);
+      } else {
+        const sc = Math.min(1, 720 / Math.max(img.width, img.height));
+        cv.width = Math.max(1, Math.round(img.width * sc));
+        cv.height = Math.max(1, Math.round(img.height * sc));
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.drawImage(img, 0, 0, cv.width, cv.height);
+      }
+      cv.toBlob((b) => (b ? resolve(b) : reject(new Error('画像を作れませんでした'))), 'image/jpeg', 0.85);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('画像を読み込めませんでした')); };
+    img.src = url;
+  });
+}
+
+async function pickOwnImage(file, kind) {
+  try {
+    const blob = await makeImageBlob(file, kind);
+    const id = 'img' + uid();
+    pendingImages[id] = { id, kind, blob, url: URL.createObjectURL(blob) };
+    folderDraft[kind] = { type: 'image', value: id };
+    refreshFolderPreview();
+  } catch (err) { toast(err.message); }
+}
 
 function swatchHtml(kind, value, label, style, text = '') {
   return `<button type="button" class="sw" data-action="pick-${kind}" data-v="${esc(value)}" style="${style}" aria-label="${esc(label)}" aria-pressed="false">${text}</button>`;
@@ -716,7 +804,12 @@ function swatchHtml(kind, value, label, style, text = '') {
 
 function folderForm(folder) {
   const f = folder || { id: '', name: '', icon: { type: 'emoji', value: Store.FOLDER_EMOJIS[0] }, cover: { type: 'color', value: Store.FOLDER_COLORS[0] }, pocketsPerPage: 9, catalogIds: [] };
-  folderDraft = { icon: f.icon.value, cover: { ...f.cover } };
+  releasePending();
+  folderDraft = {
+    icon: { ...f.icon }, cover: { ...f.cover },
+    stamp: f.icon.type === 'stamp' ? { shape: f.icon.shape, color: f.icon.color, text: f.icon.text } : { shape: 'circle', color: Store.STAMP_COLORS[0], text: '' },
+    pattern: f.cover.type === 'pattern' ? { pattern: f.cover.pattern, value: f.cover.value } : { pattern: 'dots', value: Store.FOLDER_COLORS[0] },
+  };
   openModal(`
     <h3>${folder ? 'フォルダを編集' : 'フォルダを作る'}</h3>
     <form class="form" data-form="folder" data-id="${f.id}">
@@ -725,11 +818,29 @@ function folderForm(folder) {
       <div class="field"><span>アイコン</span>
         <div class="swatches" id="icon-pane">${Store.FOLDER_EMOJIS.map((e) => swatchHtml('emoji', e, e, '', e)).join('')}</div>
       </div>
+      <div class="field"><span>スタンプを作る（形・色・文字）</span>
+        <div class="swatches" id="shape-pane">${Store.STAMP_SHAPES.map((sh) => swatchHtml('shape', sh, 'スタンプの形：' + SHAPE_NAMES[sh], '', stampHtml({ shape: sh, color: '#8a7b86', text: '' }))).join('')}</div>
+        <div class="swatches" id="stampcolor-pane">${Store.STAMP_COLORS.map((c, i) => swatchHtml('stampcolor', c, 'スタンプの色：' + STAMP_COLOR_NAMES[i], `background:${c}`)).join('')}</div>
+        <input name="stamptext" maxlength="2" autocomplete="off" placeholder="中の文字（1〜2字）" value="${esc(folderDraft.stamp.text)}" aria-label="スタンプの中の文字">
+      </div>
+      <div class="field"><span>アイコンに自分の画像を使う（正方形に切り抜きます）</span>
+        <label class="btn" style="text-align:center;color:var(--text)">画像を選ぶ<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-action="icon-image" hidden></label>
+        <p class="muted">この端末の中だけで使われ、共有されません。</p>
+      </div>
       <div class="field"><span>表紙の色</span>
         <div class="swatches" id="color-pane">${Store.FOLDER_COLORS.map((c, i) => swatchHtml('color', c, '単色：' + COLOR_NAMES[i], `background:${c}`)).join('')}</div>
       </div>
       <div class="field"><span>表紙のグラデーション</span>
         <div class="swatches" id="grad-pane">${GRADS.map(([a, b], i) => swatchHtml('grad', String(i), 'グラデーション' + (i + 1), `background:linear-gradient(135deg,${a},${b})`)).join('')}</div>
+      </div>
+      <div class="field"><span>表紙の柄</span>
+        <div class="swatches" id="pattern-pane">${Store.COVER_PATTERNS.map((pt) => swatchHtml('pattern', pt, '柄：' + PATTERN_NAMES[pt], coverStyle({ type: 'pattern', value: '#ffb3d1', pattern: pt }))).join('')}</div>
+        <span>柄のベースの色</span>
+        <div class="swatches" id="pbase-pane">${Store.FOLDER_COLORS.map((c, i) => swatchHtml('pbase', c, '柄のベースの色：' + COLOR_NAMES[i], `background:${c}`)).join('')}</div>
+      </div>
+      <div class="field"><span>表紙に自分の画像を使う（小さくして保存します）</span>
+        <label class="btn" style="text-align:center;color:var(--text)">画像を選ぶ<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-action="cover-image" hidden></label>
+        <p class="muted">この端末の中だけで使われ、共有されません。</p>
       </div>
       <div class="field"><span>1ページのポケット数</span>
         <div class="pockets">${Store.FOLDER_POCKETS.map((n) => `<label class="chip"><input type="radio" name="pockets" value="${n}" ${n === f.pocketsPerPage ? 'checked' : ''}> ${n}</label>`).join('')}</div>
@@ -755,9 +866,13 @@ function folderForm(folder) {
 function refreshFolderPreview() {
   const d = folderDraft;
   const name = $('#modal input[name=name]')?.value.trim() || '';
-  $('#folder-preview').innerHTML = coverHtml({ icon: { value: d.icon }, cover: d.cover }, null) + `<div class="nm">${esc(name || 'なまえ')}</div>`;
+  $('#folder-preview').innerHTML = coverHtml({ icon: d.icon, cover: d.cover }, null) + `<div class="nm">${esc(name || 'なまえ')}</div>`;
   const mark = (sel, on) => document.querySelectorAll(sel).forEach((b) => { const v = on(b); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); });
-  mark('#icon-pane .sw', (b) => b.dataset.v === d.icon);
+  mark('#icon-pane .sw', (b) => d.icon.type === 'emoji' && b.dataset.v === d.icon.value);
+  mark('#shape-pane .sw', (b) => d.icon.type === 'stamp' && b.dataset.v === d.stamp.shape);
+  mark('#stampcolor-pane .sw', (b) => d.icon.type === 'stamp' && b.dataset.v === d.stamp.color);
+  mark('#pattern-pane .sw', (b) => d.cover.type === 'pattern' && b.dataset.v === d.cover.pattern);
+  mark('#pbase-pane .sw', (b) => d.cover.type === 'pattern' && b.dataset.v === d.cover.value);
   mark('#color-pane .sw', (b) => d.cover.type === 'color' && b.dataset.v === d.cover.value);
   mark('#grad-pane .sw', (b) => d.cover.type === 'gradient' && b.dataset.v === d.cover.value);
 }
@@ -925,7 +1040,11 @@ async function onClick(e) {
     case 'binder-next': state.binder.page += 1; render(); break;
     case 'new-folder': folderForm(); break;
     case 'edit-folder': folderForm(folderById(id)); break;
-    case 'pick-emoji': folderDraft.icon = el.dataset.v; refreshFolderPreview(); break;
+    case 'pick-emoji': folderDraft.icon = { type: 'emoji', value: el.dataset.v }; refreshFolderPreview(); break;
+    case 'pick-shape': folderDraft.stamp.shape = el.dataset.v; useStamp(); break;
+    case 'pick-stampcolor': folderDraft.stamp.color = el.dataset.v; useStamp(); break;
+    case 'pick-pattern': folderDraft.pattern.pattern = el.dataset.v; usePattern(); break;
+    case 'pick-pbase': folderDraft.pattern.value = el.dataset.v; usePattern(); break;
     case 'pick-color': folderDraft.cover = { type: 'color', value: el.dataset.v }; refreshFolderPreview(); break;
     case 'pick-grad': folderDraft.cover = { type: 'gradient', value: el.dataset.v }; refreshFolderPreview(); break;
     case 'delete-folder': {
@@ -933,6 +1052,7 @@ async function onClick(e) {
       if (!confirm(`フォルダ「${f.name}」を削除しますか？\nカタログとカードは消えません。`)) return;
       await Store.deleteFolder(f.id);
       state.folders = state.folders.filter((x) => x.id !== f.id);
+      syncAssets(await Store.loadAssets());
       state.binder = null;
       closeModal(); toast('フォルダを削除しました'); render();
       break;
@@ -1009,6 +1129,7 @@ async function onClick(e) {
       if (!confirm('すべての弾とカードを削除します。元に戻せません。よろしいですか？')) return;
       await Store.wipe();
       state.sets = []; state.cards = []; state.folders = []; state.binder = null;
+      syncAssets([]);
       toast('すべて削除しました'); render();
       break;
   }
@@ -1040,6 +1161,11 @@ async function onChange(e) {
     return;
   }
   if (t.name === 'setId' && t.closest('[data-form=card]')) { refreshGroupHint(); return; }
+  if ((t.dataset.action === 'icon-image' || t.dataset.action === 'cover-image') && t.files[0]) {
+    await pickOwnImage(t.files[0], t.dataset.action === 'icon-image' ? 'icon' : 'cover');
+    t.value = '';
+    return;
+  }
   if (t.dataset.action === 'photo' && t.files[0]) {
     try {
       pendingPhoto = await resizeImage(t.files[0]);
@@ -1070,7 +1196,7 @@ async function onChange(e) {
       if (!confirm(`弾 ${b.catalogs.length} 件・カード ${b.cards.length} 種類を復元します。\n今のデータは置き換えられます。よろしいですか？`)) return;
       await Store.replaceAll(b);
       await load();
-      toast('復元しました'); render();
+      toast(b.skippedAssets ? `復元しました（読み込めない画像が ${b.skippedAssets} 枚ありました）` : '復元しました'); render();
     } catch { toast('バックアップファイルを読み込めませんでした'); }
     t.value = '';
   }
@@ -1079,6 +1205,7 @@ async function onChange(e) {
 function onInput(e) {
   const t = e.target;
   if (t.name === 'name' && t.closest('[data-form=folder]')) refreshFolderPreview();
+  if (t.name === 'stamptext') { folderDraft.stamp.text = Array.from(t.value.trim()).slice(0, 2).join(''); useStamp(); }
   if (t.name === 'no' && t.closest('[data-form=card]')) refreshGroupHint();
   if (t.dataset.rule !== undefined) refreshRuleBox();
   if (t.dataset.import !== undefined) refreshImport();
@@ -1105,14 +1232,17 @@ async function onSubmit(e) {
     const draft = {
       ...(old || { id: uid(), createdAt: Date.now(), order: state.folders.length }),
       name: fd.get('name').trim(),
-      icon: { type: 'emoji', value: folderDraft.icon },
+      icon: folderDraft.icon,
       cover: folderDraft.cover,
       pocketsPerPage: Number(fd.get('pockets')) || 9,
       catalogIds: fd.getAll('catalogIds'),
     };
     if (!draft.name) return;
-    const saved = await Store.saveFolder(draft);
+    // 選んだ自分の画像のうち、実際に使うものだけ一緒に保存する
+    const used = [draft.icon, draft.cover].filter((x) => x.type === 'image').map((x) => pendingImages[x.value]).filter(Boolean);
+    const saved = await Store.saveFolder(draft, used.map(({ id, kind, blob }) => ({ id, kind, blob })));
     if (old) Object.assign(old, saved); else state.folders.push(saved);
+    syncAssets(await Store.loadAssets());
     closeModal(); toast(old ? '保存しました' : 'フォルダを作りました'); render();
   } else if (form.dataset.form === 'set') {
     const old = setById(form.dataset.id);
@@ -1156,7 +1286,9 @@ async function onSubmit(e) {
 }
 
 async function load() {
-  Object.assign(state, await Store.load());
+  const { assets, ...rest } = await Store.load();
+  Object.assign(state, rest);
+  syncAssets(assets);
 }
 
 async function init() {
