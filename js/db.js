@@ -11,7 +11,7 @@ const DB_NAME = 'card-closet';
 const DB_VERSION = 2;
 
 // 保存時の文字数の上限（長文が入り込まないようにする。P4）
-const LIMITS = { name: 40, no: 12, rarity: 12, tag: 40, memo: 200, ruleLabel: 20, rulePrefix: 8, ruleSep: 2, ruleCount: 500, ruleDigits: 4, ruleNoMax: 9999, tagName: 20, source: 40, importRows: 1000, importChars: 100000 };
+const LIMITS = { name: 40, no: 12, rarity: 12, tag: 40, memo: 200, ruleLabel: 20, rulePrefix: 8, ruleSep: 2, ruleCount: 500, ruleDigits: 4, ruleNoMax: 9999, tagName: 20, source: 40, importRows: 1000, importChars: 100000, stampText: 2, assetBytes: 1500000, assetCount: 100 };
 // v0.1 の「ブランド」「部位」は、カードの tags に入れる
 const TAG_NAMES = ['ブランド', '部位'];
 
@@ -103,22 +103,78 @@ const FOLDER_COLORS = ['#ffb3d1', '#ffd88a', '#a8e6cf', '#9fd3ff', '#c9b6ff', '#
 const FOLDER_GRADS = 6;
 const FOLDER_POCKETS = [9, 4, 2, 1];
 
-function normFolder(f, i = 0) {
-  const icon = f.icon && f.icon.type === 'emoji' && FOLDER_EMOJIS.includes(f.icon.value) ? f.icon.value : FOLDER_EMOJIS[0];
+const STAMP_SHAPES = ['circle', 'star', 'heart', 'flower'];
+const STAMP_COLORS = ['#e0457b', '#f08a24', '#2e9e6b', '#2a7fd4', '#7a55d6', '#3a2a35'];
+const COVER_PATTERNS = ['dots', 'stripes', 'check', 'bubbles'];
+
+// assetIds を渡したときは、存在しない画像を指すフォルダを既定の見た目に戻す（バックアップの復元用）
+function normFolder(f, i = 0, assetIds = null) {
+  const ic = f.icon || {};
+  const has = (v) => typeof v === 'string' && v && (!assetIds || assetIds.has(v));
+  let icon = { type: 'emoji', value: FOLDER_EMOJIS[0] };
+  if (ic.type === 'emoji' && FOLDER_EMOJIS.includes(ic.value)) icon = { type: 'emoji', value: ic.value };
+  else if (ic.type === 'stamp') {
+    icon = {
+      type: 'stamp', value: '',
+      shape: STAMP_SHAPES.includes(ic.shape) ? ic.shape : STAMP_SHAPES[0],
+      color: STAMP_COLORS.includes(ic.color) ? ic.color : STAMP_COLORS[0],
+      text: Array.from(String(ic.text ?? '').trim()).slice(0, LIMITS.stampText).join(''),
+    };
+  } else if (ic.type === 'image' && has(ic.value)) icon = { type: 'image', value: clip(ic.value, 40) };
   const cv = f.cover || {};
-  const cover = cv.type === 'gradient'
-    ? { type: 'gradient', value: String(Math.min(FOLDER_GRADS - 1, toInt(cv.value, FOLDER_GRADS - 1))) }
-    : { type: 'color', value: FOLDER_COLORS.includes(cv.value) ? cv.value : FOLDER_COLORS[0] };
+  const base = FOLDER_COLORS.includes(cv.value) ? cv.value : FOLDER_COLORS[0];
+  let cover = { type: 'color', value: base };
+  if (cv.type === 'gradient') cover = { type: 'gradient', value: String(Math.min(FOLDER_GRADS - 1, toInt(cv.value, FOLDER_GRADS - 1))) };
+  else if (cv.type === 'pattern') cover = { type: 'pattern', value: base, pattern: COVER_PATTERNS.includes(cv.pattern) ? cv.pattern : COVER_PATTERNS[0] };
+  else if (cv.type === 'image' && has(cv.value)) cover = { type: 'image', value: clip(cv.value, 40) };
   return {
     id: String(f.id),
     name: clip(f.name, LIMITS.name),
     order: Number.isFinite(f.order) ? f.order : i,
-    icon: { type: 'emoji', value: icon },
+    icon,
     cover,
     pocketsPerPage: FOLDER_POCKETS.includes(Number(f.pocketsPerPage)) ? Number(f.pocketsPerPage) : 9,
     catalogIds: [...new Set((Array.isArray(f.catalogIds) ? f.catalogIds : []).map(String))].slice(0, 100),
     createdAt: Number(f.createdAt) || 0,
   };
+}
+
+/* ---------- 自分の画像（assets）：Blob で保存。種類は png / jpeg / webp / gif だけ（SVG は不可） ---------- */
+const ASSET_KINDS = ['icon', 'cover'];
+const ASSET_MIME = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+
+// 先頭のバイトが宣言した種類と合っているか（SVG などを画像のふりで入れられないように）
+function sniffMime(b) {
+  const at = (i, s) => s.every((x, k) => b[i + k] === x);
+  if (b.length < 12) return '';
+  if (at(0, [0x89, 0x50, 0x4e, 0x47])) return 'image/png';
+  if (at(0, [0xff, 0xd8, 0xff])) return 'image/jpeg';
+  if (at(0, [0x47, 0x49, 0x46, 0x38])) return 'image/gif';
+  if (at(0, [0x52, 0x49, 0x46, 0x46]) && at(8, [0x57, 0x45, 0x42, 0x50])) return 'image/webp';
+  return '';
+}
+
+// バックアップの画像（{id, kind, data: dataURL}）を確かめて Blob にする。合わなければ null
+function assetFromBackup(a) {
+  if (!a || typeof a.id !== 'string' || !a.id || a.id.length > 40 || !ASSET_KINDS.includes(a.kind)) return null;
+  if (!isPhoto(a.data)) return null;
+  const mime = a.data.slice(5, a.data.indexOf(';'));
+  const b64 = a.data.slice(a.data.indexOf(',') + 1);
+  if (Math.floor(b64.length * 3 / 4) > LIMITS.assetBytes) return null;
+  try {
+    const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+    if (sniffMime(bytes) !== mime) return null;
+    return { id: a.id, kind: a.kind, blob: new Blob([bytes], { type: mime }) };
+  } catch { return null; }
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
 }
 
 function normCardDef(c) {
@@ -259,6 +315,20 @@ function tx(names, mode, fn) {
   });
 }
 
+// どのフォルダからも使われていない画像を消す（同じトランザクションの中で呼ぶ）
+function pruneAssets(s) {
+  const fReq = s.folders.getAll();
+  fReq.onsuccess = () => {
+    const used = new Set();
+    for (const f of fReq.result) {
+      if (f.icon?.type === 'image') used.add(f.icon.value);
+      if (f.cover?.type === 'image') used.add(f.cover.value);
+    }
+    const kReq = s.assets.getAllKeys();
+    kReq.onsuccess = () => { for (const k of kReq.result) if (!used.has(k)) s.assets.delete(k); };
+  };
+}
+
 const getAll = (name) => tx(name, 'readonly', (s) => s[name].getAll());
 
 const Store = {
@@ -273,28 +343,44 @@ const Store = {
 
   async open() { db = await openDB(); },
 
-  FOLDER_EMOJIS, FOLDER_COLORS, FOLDER_GRADS, FOLDER_POCKETS,
+  FOLDER_EMOJIS, FOLDER_COLORS, FOLDER_GRADS, FOLDER_POCKETS, STAMP_SHAPES, STAMP_COLORS, COVER_PATTERNS, ASSET_MIME,
 
   // 画面用の { sets, cards, folders } を返す
   async load() {
-    const [catalogs, defs, owned, folders] = await Promise.all([getAll('catalogs'), getAll('cards'), getAll('owned'), getAll('folders')]);
+    const [catalogs, defs, owned, folders, assets] = await Promise.all([getAll('catalogs'), getAll('cards'), getAll('owned'), getAll('folders'), getAll('assets')]);
     const om = new Map(owned.map((o) => [o.cardId, o]));
     return {
       sets: catalogs.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).map(toSetView),
       cards: defs.map((d) => toView(d, om.get(d.id))),
-      folders: folders.map(normFolder).sort((a, b) => a.order - b.order || a.createdAt - b.createdAt),
+      folders: folders.map((f, i) => normFolder(f, i)).sort((a, b) => a.order - b.order || a.createdAt - b.createdAt),
+      assets,
     };
   },
 
-  async saveFolder(f) {
+  async loadAssets() { return getAll('assets'); },
+
+  // newAssets＝このフォルダで新しく選んだ自分の画像（{id, kind, blob}）。フォルダと一緒に1回で保存し、
+  // どのフォルダからも使われなくなった画像は消す
+  async saveFolder(f, newAssets = []) {
     const d = normFolder(f);
-    await tx('folders', 'readwrite', (s) => s.folders.put(d));
+    await tx(['folders', 'assets'], 'readwrite', (s) => {
+      for (const a of newAssets) {
+        if (ASSET_KINDS.includes(a.kind) && a.blob instanceof Blob && ASSET_MIME.includes(a.blob.type) && a.blob.size <= LIMITS.assetBytes) {
+          s.assets.put({ id: String(a.id), kind: a.kind, blob: a.blob });
+        }
+      }
+      s.folders.put(d);
+      pruneAssets(s);
+    });
     return d;
   },
 
-  // フォルダだけ消す。カタログとカードはそのまま
+  // フォルダだけ消す。カタログとカードはそのまま。使われなくなった画像は消す
   async deleteFolder(id) {
-    await tx('folders', 'readwrite', (s) => s.folders.delete(id));
+    await tx(['folders', 'assets'], 'readwrite', (s) => {
+      s.folders.delete(id);
+      pruneAssets(s);
+    });
   },
 
   async saveSet(set) {
@@ -353,22 +439,33 @@ const Store = {
     await tx(Object.keys(STORES), 'readwrite', (s) => { for (const st of Object.values(s)) st.clear(); });
   },
 
-  // バックアップ用。写真（所持データ）を含む本人用の全データ。assets は今は空
+  // バックアップ用。写真（所持データ）と自分の画像を含む本人用の全データ。画像は dataURL にして入れる
   async exportData() {
     const [folders, catalogs, cards, owned, assets] = await Promise.all(Object.keys(STORES).map(getAll));
-    return { app: 'card-closet', version: 2, exportedAt: new Date().toISOString(), folders, catalogs, cards, owned, assets };
+    const imgs = await Promise.all(assets.map(async (a) => ({ id: a.id, kind: a.kind, data: await blobToDataUrl(a.blob) })));
+    return { app: 'card-closet', version: 2, exportedAt: new Date().toISOString(), folders, catalogs, cards, owned, assets: imgs };
   },
 
   // バックアップを読み込める形に直す（新旧どちらも）。読めなければ null
   parseBackup(data) {
     if (!data || data.app !== 'card-closet') return null;
-    if (Array.isArray(data.sets) && Array.isArray(data.cards)) return { ...convertLegacy(data.sets, data.cards), folders: [] };
+    if (Array.isArray(data.sets) && Array.isArray(data.cards)) return { ...convertLegacy(data.sets, data.cards), folders: [], assets: [], skippedAssets: 0 };
     if (Array.isArray(data.catalogs) && Array.isArray(data.cards) && Array.isArray(data.owned)) {
+      // 画像は1枚ずつ確かめる。合わないもの（種類・大きさ・中身）は読み込まずに捨て、数だけ知らせる
+      const rawAssets = Array.isArray(data.assets) ? data.assets : [];
+      const assets = [];
+      for (const a of rawAssets.slice(0, LIMITS.assetCount)) {
+        const ok = assetFromBackup(a);
+        if (ok && !assets.some((x) => x.id === ok.id)) assets.push(ok);
+      }
+      const ids = new Set(assets.map((a) => a.id));
       return {
+        assets,
+        skippedAssets: rawAssets.length - assets.length,
         catalogs: data.catalogs.filter((x) => x && x.id != null).map(normCatalog),
         cards: data.cards.filter((x) => x && x.id != null).map(normCardDef),
         owned: data.owned.filter((x) => x && x.cardId != null).map(normOwned),
-        folders: (Array.isArray(data.folders) ? data.folders : []).filter((f) => f && typeof f.id === 'string').map(normFolder),
+        folders: (Array.isArray(data.folders) ? data.folders : []).filter((f) => f && typeof f.id === 'string').map((f, i) => normFolder(f, i, ids)),
       };
     }
     return null;
@@ -382,6 +479,7 @@ const Store = {
       for (const c of b.catalogs) s.catalogs.put(c);
       for (const c of b.cards) s.cards.put(c);
       for (const o of b.owned) s.owned.put(o);
+      for (const a of b.assets || []) s.assets.put(a);
     });
   },
 };
