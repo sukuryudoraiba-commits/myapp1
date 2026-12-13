@@ -4,14 +4,14 @@
  * 保存まわり（IndexedDB）— docs/design.md 6章のデータ設計
  *   folders / catalogs / cards(CardDef) / owned / assets
  * 画面側（app.js）は Store だけを使う。
- * 画像のURLを保存する項目は作らない（P3）。写真は端末内の dataURL のまま（P2）。
+ * 画像のURLを保存する項目は作らない（P3）。カードの写真も自分の画像と同じく assets に Blob で保存する（P2）。
  * ============================================================ */
 
 const DB_NAME = 'card-closet';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 // 保存時の文字数の上限（長文が入り込まないようにする。P4）
-const LIMITS = { name: 40, no: 12, rarity: 12, tag: 40, memo: 200, ruleLabel: 20, rulePrefix: 8, ruleSep: 2, ruleCount: 500, ruleDigits: 4, ruleNoMax: 9999, tagName: 20, source: 40, importRows: 1000, importChars: 100000, stampText: 2, assetBytes: 1500000, assetCount: 100 };
+const LIMITS = { name: 40, no: 12, rarity: 12, tag: 40, memo: 200, ruleLabel: 20, rulePrefix: 8, ruleSep: 2, ruleCount: 500, ruleDigits: 4, ruleNoMax: 9999, tagName: 20, source: 40, importRows: 1000, importChars: 100000, stampText: 2, assetBytes: 1500000, assetCount: 100, photoCount: 3000 };
 // v0.1 の「ブランド」「部位」は、カードの tags に入れる
 const TAG_NAMES = ['ブランド', '部位'];
 
@@ -140,7 +140,7 @@ function normFolder(f, i = 0, assetIds = null) {
 }
 
 /* ---------- 自分の画像（assets）：Blob で保存。種類は png / jpeg / webp / gif だけ（SVG は不可） ---------- */
-const ASSET_KINDS = ['icon', 'cover'];
+const ASSET_KINDS = ['icon', 'cover', 'photo'];
 const ASSET_MIME = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
 // 先頭のバイトが宣言した種類と合っているか（SVG などを画像のふりで入れられないように）
@@ -202,13 +202,15 @@ function toShareCard(def) {
   return { no: d.no, name: d.name, rarity: d.rarity, tags: d.tags };
 }
 
-function normOwned(o) {
+// 写真は assets の id（文字列）で持つ。古い形（dataURL）は keepLegacy のときだけ通す（Blob への変換の前段階）
+const photoId = (p) => (typeof p === 'string' && p.length > 0 && p.length <= 40 && !p.includes(':') ? p : null);
+function normOwned(o, keepLegacy = false) {
   return {
     cardId: String(o.cardId),
     qty: toInt(o.qty),
     wish: !!o.wish,
     trade: !!o.trade,
-    photo: isPhoto(o.photo) ? o.photo : null,
+    photo: photoId(o.photo) || (keepLegacy && isPhoto(o.photo) ? o.photo : null),
     memo: clip(o.memo, LIMITS.memo),
     updatedAt: Number(o.updatedAt) || 0,
   };
@@ -226,7 +228,7 @@ function convertLegacy(sets, cards) {
     }));
     owned.push(normOwned({
       cardId: c.id, qty: c.qty, wish: c.wish, photo: c.photo, memo: c.memo, updatedAt: c.updatedAt,
-    }));
+    }, true));
   }
   return { catalogs, cards: defs, owned };
 }
@@ -291,13 +293,31 @@ function openDB() {
             for (const c of conv.catalogs) t.objectStore('catalogs').put(c);
             for (const o of conv.owned) t.objectStore('owned').put(o);
             d.deleteObjectStore('sets');
+            migratePhotos(t);
           };
         };
-      }
+      } else if (ev.oldVersion === 2) migratePhotos(t);
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
+}
+
+// v2 までの写真（dataURL）を assets の Blob に変える。1枚ずつ確かめ、変換できない写真は「写真なし」にするだけで、
+// ほかのデータには触らない。アップグレードの途中で行うので、全部か無しで終わる
+function migratePhotos(t) {
+  const os = t.objectStore('owned');
+  const as = t.objectStore('assets');
+  const req = os.getAll();
+  req.onsuccess = () => {
+    let n = 0;
+    for (const o of req.result) {
+      if (typeof o.photo !== 'string' || !o.photo.includes(':')) continue;
+      const a = assetFromBackup({ id: 'pm' + ++n, kind: 'photo', data: o.photo });
+      if (a) as.put(a);
+      os.put({ ...o, photo: a ? a.id : null });
+    }
+  };
 }
 
 let db;
@@ -315,7 +335,7 @@ function tx(names, mode, fn) {
   });
 }
 
-// どのフォルダからも使われていない画像を消す（同じトランザクションの中で呼ぶ）
+// どのフォルダ・どのカードからも使われていない画像を消す（folders・owned・assets を含むトランザクションの中で呼ぶ）
 function pruneAssets(s) {
   const fReq = s.folders.getAll();
   fReq.onsuccess = () => {
@@ -324,12 +344,38 @@ function pruneAssets(s) {
       if (f.icon?.type === 'image') used.add(f.icon.value);
       if (f.cover?.type === 'image') used.add(f.cover.value);
     }
-    const kReq = s.assets.getAllKeys();
-    kReq.onsuccess = () => { for (const k of kReq.result) if (!used.has(k)) s.assets.delete(k); };
+    const oReq = s.owned.getAll();
+    oReq.onsuccess = () => {
+      for (const o of oReq.result) if (o.photo) used.add(o.photo);
+      const kReq = s.assets.getAllKeys();
+      kReq.onsuccess = () => { for (const k of kReq.result) if (!used.has(k)) s.assets.delete(k); };
+    };
   };
 }
 
+// 画面から渡された Blob が、保存してよい画像か（種類・大きさ）
+const okBlob = (a) => a && ASSET_KINDS.includes(a.kind) && a.blob instanceof Blob && ASSET_MIME.includes(a.blob.type) && a.blob.size <= LIMITS.assetBytes;
+
 const getAll = (name) => tx(name, 'readonly', (s) => s[name].getAll());
+
+// バックアップの所持データの写真をそろえる。確かめ済みの assets にある id はそのまま使い、
+// 古い形（dataURL）はここで確かめて Blob にする。合わないものは写真なしにする
+function resolvePhotos(owned, assets) {
+  const all = [...assets];
+  const photoIds = new Set(assets.filter((a) => a.kind === 'photo').map((a) => a.id));
+  let skipped = 0;
+  let n = 0;
+  const out = owned.map((o) => {
+    if (!o.photo || photoIds.has(o.photo)) return o;
+    if (isPhoto(o.photo)) {
+      const a = photoIds.size < LIMITS.photoCount ? assetFromBackup({ id: 'pb' + ++n, kind: 'photo', data: o.photo }) : null;
+      if (a) { all.push(a); photoIds.add(a.id); return { ...o, photo: a.id }; }
+      skipped++;
+    }
+    return { ...o, photo: null };
+  });
+  return { owned: out, assets: all, skipped };
+}
 
 const Store = {
   LIMITS,
@@ -363,12 +409,8 @@ const Store = {
   // どのフォルダからも使われなくなった画像は消す
   async saveFolder(f, newAssets = []) {
     const d = normFolder(f);
-    await tx(['folders', 'assets'], 'readwrite', (s) => {
-      for (const a of newAssets) {
-        if (ASSET_KINDS.includes(a.kind) && a.blob instanceof Blob && ASSET_MIME.includes(a.blob.type) && a.blob.size <= LIMITS.assetBytes) {
-          s.assets.put({ id: String(a.id), kind: a.kind, blob: a.blob });
-        }
-      }
+    await tx(['folders', 'assets', 'owned'], 'readwrite', (s) => {
+      for (const a of newAssets) if (okBlob(a)) s.assets.put({ id: String(a.id), kind: a.kind, blob: a.blob });
       s.folders.put(d);
       pruneAssets(s);
     });
@@ -377,7 +419,7 @@ const Store = {
 
   // フォルダだけ消す。カタログとカードはそのまま。使われなくなった画像は消す
   async deleteFolder(id) {
-    await tx(['folders', 'assets'], 'readwrite', (s) => {
+    await tx(['folders', 'assets', 'owned'], 'readwrite', (s) => {
       s.folders.delete(id);
       pruneAssets(s);
     });
@@ -425,14 +467,26 @@ const Store = {
     });
   },
 
-  async saveCard(view) {
+  // newPhoto＝新しく選んだ写真（{id, blob}）。保存と同時に assets へ入れ、使われなくなった写真は消す
+  async saveCard(view, newPhoto = null) {
     const { def, owned } = fromView(view);
-    await tx(['cards', 'owned'], 'readwrite', (s) => { s.owned.put(owned); return s.cards.put(def); });
+    const photo = newPhoto ? { id: String(newPhoto.id), kind: 'photo', blob: newPhoto.blob } : null;
+    if (photo && !okBlob(photo)) throw new Error('写真を保存できませんでした');
+    if (photo) owned.photo = photo.id;
+    await tx(['cards', 'owned', 'assets', 'folders'], 'readwrite', (s) => {
+      if (photo) s.assets.put(photo);
+      s.owned.put(owned);
+      s.cards.put(def);
+      pruneAssets(s);
+    });
     return toView(def, owned);
   },
 
   async deleteCard(id) {
-    await tx(['cards', 'owned'], 'readwrite', (s) => { s.owned.delete(id); return s.cards.delete(id); });
+    await tx(['cards', 'owned', 'assets', 'folders'], 'readwrite', (s) => {
+      s.owned.delete(id); s.cards.delete(id);
+      pruneAssets(s);
+    });
   },
 
   async wipe() {
@@ -443,28 +497,36 @@ const Store = {
   async exportData() {
     const [folders, catalogs, cards, owned, assets] = await Promise.all(Object.keys(STORES).map(getAll));
     const imgs = await Promise.all(assets.map(async (a) => ({ id: a.id, kind: a.kind, data: await blobToDataUrl(a.blob) })));
-    return { app: 'card-closet', version: 2, exportedAt: new Date().toISOString(), folders, catalogs, cards, owned, assets: imgs };
+    return { app: 'card-closet', version: 3, exportedAt: new Date().toISOString(), folders, catalogs, cards, owned, assets: imgs };
   },
 
   // バックアップを読み込める形に直す（新旧どちらも）。読めなければ null
   parseBackup(data) {
     if (!data || data.app !== 'card-closet') return null;
-    if (Array.isArray(data.sets) && Array.isArray(data.cards)) return { ...convertLegacy(data.sets, data.cards), folders: [], assets: [], skippedAssets: 0 };
+    if (Array.isArray(data.sets) && Array.isArray(data.cards)) {
+      const conv = convertLegacy(data.sets, data.cards);
+      const r = resolvePhotos(conv.owned, []);
+      return { ...conv, owned: r.owned, folders: [], assets: r.assets, skippedAssets: r.skipped };
+    }
     if (Array.isArray(data.catalogs) && Array.isArray(data.cards) && Array.isArray(data.owned)) {
       // 画像は1枚ずつ確かめる。合わないもの（種類・大きさ・中身）は読み込まずに捨て、数だけ知らせる
       const rawAssets = Array.isArray(data.assets) ? data.assets : [];
       const assets = [];
-      for (const a of rawAssets.slice(0, LIMITS.assetCount)) {
+      const count = { photo: 0, other: 0 };
+      for (const a of rawAssets) {
+        const group = a && a.kind === 'photo' ? 'photo' : 'other';
+        if (count[group] >= (group === 'photo' ? LIMITS.photoCount : LIMITS.assetCount)) continue;
         const ok = assetFromBackup(a);
-        if (ok && !assets.some((x) => x.id === ok.id)) assets.push(ok);
+        if (ok && !assets.some((x) => x.id === ok.id)) { assets.push(ok); count[group]++; }
       }
-      const ids = new Set(assets.map((a) => a.id));
+      const r = resolvePhotos(data.owned.filter((x) => x && x.cardId != null).map((o) => normOwned(o, true)), assets);
+      const ids = new Set(r.assets.filter((a) => a.kind !== 'photo').map((a) => a.id));
       return {
-        assets,
-        skippedAssets: rawAssets.length - assets.length,
+        assets: r.assets,
+        skippedAssets: rawAssets.length - assets.length + r.skipped,
         catalogs: data.catalogs.filter((x) => x && x.id != null).map(normCatalog),
         cards: data.cards.filter((x) => x && x.id != null).map(normCardDef),
-        owned: data.owned.filter((x) => x && x.cardId != null).map(normOwned),
+        owned: r.owned,
         folders: (Array.isArray(data.folders) ? data.folders : []).filter((f) => f && typeof f.id === 'string').map((f, i) => normFolder(f, i, ids)),
       };
     }

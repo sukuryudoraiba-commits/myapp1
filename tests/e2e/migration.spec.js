@@ -46,7 +46,11 @@ function dump(page) {
       const names = [...d.objectStoreNames];
       const t = d.transaction(names, 'readonly');
       const out = { version: d.version, names };
-      const reqs = names.map((n) => { const r = t.objectStore(n).getAll(); r.onsuccess = () => { out[n] = r.result; }; });
+      // Blob はそのままでは受け取れないので、種類と大きさに直す
+      const reqs = names.map((n) => {
+        const r = t.objectStore(n).getAll();
+        r.onsuccess = () => { out[n] = n === 'assets' ? r.result.map((a) => ({ id: a.id, kind: a.kind, isBlob: a.blob instanceof Blob, type: a.blob.type, size: a.blob.size })) : r.result; };
+      });
       t.oncomplete = () => { d.close(); resolve(out); };
       t.onerror = () => reject(t.error);
       return reqs;
@@ -69,18 +73,20 @@ test('古いデータが初回起動で変換され、画面では同じよう�
 
   // 保存場所が新しい形になっている
   const d = await dump(page);
-  expect(d.version).toBe(2);
+  expect(d.version).toBe(3);
   expect(d.names).toEqual(expect.arrayContaining(['folders', 'catalogs', 'cards', 'owned', 'assets']));
   expect(d.names).not.toContain('sets');
   expect(d.folders).toEqual([]);
-  expect(d.assets).toEqual([]);
+  expect(d.assets).toHaveLength(1); // c1 の写真だけが Blob になる
+  expect(d.assets[0]).toMatchObject({ kind: 'photo' });
+  expect(d.assets[0]).toMatchObject({ isBlob: true, type: 'image/jpeg' });
   expect(d.catalogs).toHaveLength(2);
   expect(d.cards).toHaveLength(4);
   expect(d.owned).toHaveLength(4);
   const def = d.cards.find((c) => c.id === 'c1');
   expect(def).toMatchObject({ catalogId: 's1', no: '01', name: 'リボンブラウス', rarity: 'PR' });
   expect(def.qty).toBeUndefined(); // 所持データは cards ではなく owned に入る
-  expect(d.owned.find((o) => o.cardId === 'c1')).toMatchObject({ qty: 2, memo: 'メモあり', photo: PHOTO });
+  expect(d.owned.find((o) => o.cardId === 'c1')).toMatchObject({ qty: 2, memo: 'メモあり', photo: d.assets[0].id });
   // 画像のURLを持つ項目がない
   expect(JSON.stringify(d)).not.toMatch(/imageurl|imgurl|refimage/i);
 
@@ -146,9 +152,11 @@ test('新しい形のバックアップを保存して復元できる。写真�
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-action=export]')]);
   const file = await dl.path();
   const backup = JSON.parse(fs.readFileSync(file, 'utf8'));
-  expect(backup.version).toBe(2);
+  expect(backup.version).toBe(3);
   expect(backup.catalogs).toHaveLength(2);
-  expect(backup.owned.find((o) => o.cardId === 'c1').photo).toBe(PHOTO);
+  // 所持データは写真の id を持ち、画像は assets に入る
+  const pid = backup.owned.find((o) => o.cardId === 'c1').photo;
+  expect(backup.assets.find((a) => a.id === pid)).toMatchObject({ kind: 'photo', data: PHOTO });
 
   await page.click('[data-action=wipe]');
   await page.click('[data-tab=home]');
@@ -159,7 +167,8 @@ test('新しい形のバックアップを保存して復元できる。写真�
   await page.click('[data-tab=home]');
   await expect(page.locator('.stat b')).toHaveText(['3', '6', '3', '1']);
   const d = await dump(page);
-  expect(d.owned.find((o) => o.cardId === 'c1').photo).toBe(PHOTO);
+  const id = d.owned.find((o) => o.cardId === 'c1').photo;
+  expect(d.assets.find((a) => a.id === id)).toMatchObject({ kind: 'photo' });
 });
 
 test('古い形のバックアップファイルも読み込める', async ({ page }, testInfo) => {
@@ -282,7 +291,8 @@ test('写真データが安全な形でないバックアップは、エラー�
   await expect(page.locator('#toast')).toHaveText('復元しました');
   const d = await dump(page);
   expect(d.owned).toHaveLength(bad.length + 1);
-  expect(d.owned.find((o) => o.cardId === 'g0').photo).toBe(PHOTO);
+  expect(d.assets.some((a) => a.id === d.owned.find((o) => o.cardId === 'g0').photo && a.kind === 'photo')).toBe(true);
+  expect(d.assets).toHaveLength(1);
   for (let i = 1; i <= bad.length; i++) expect(d.owned.find((o) => o.cardId === 'g' + i).photo || null).toBeNull();
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);

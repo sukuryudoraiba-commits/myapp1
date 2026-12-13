@@ -93,7 +93,8 @@ h2 { font-size: 16px; margin: 20px 0 10px; display: flex; align-items: center; j
 }
 .btn.primary { background: var(--pink); border-color: var(--pink); color: #fff; font-weight: 700; }
 .btn.danger { color: var(--danger); border-color: var(--danger); background: transparent; }
-.btn.small { padding: 4px 10px; font-size: 13px; }
+.btn.small { padding: 4px 10px; font-size: 13px; white-space: nowrap; }
+.h2-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: -2px 0 10px; }
 .btn.block { width: 100%; }
 a.btn { color: var(--text); text-decoration: none; }
 .linkbtn { border: 0; background: none; color: var(--pink-d); font-size: 13px; padding: 4px; }

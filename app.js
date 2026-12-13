@@ -150,13 +150,17 @@ function toast(msg) {
   toastTimer = setTimeout(() => (el.hidden = true), 1800);
 }
 
+// カードの写真の表示用 URL（なければ ''）。写真は assets の Blob で、URL は assetUrl が使い回す
+const photoUrl = (card) => (card.photo ? assetUrl(card.photo) : '');
+
 function thumbStyle(card) {
-  if (card.photo) return `background-image:url(${card.photo})`;
+  const u = photoUrl(card);
+  if (u) return `background-image:url(${esc(u)})`;
   const [a, b] = RAR_COLOR[card.rarity] || ['#f3e6ee', '#e6d3df'];
   return `background:linear-gradient(135deg,${a},${b})`;
 }
 function thumbIcon(card) {
-  return card.photo ? '' : CAT_ICON[card.category] || '✨';
+  return photoUrl(card) ? '' : CAT_ICON[card.category] || '✨';
 }
 
 function openModal(html) {
@@ -167,6 +171,7 @@ function openModal(html) {
 }
 function closeModal() {
   releasePending();
+  setPendingPhoto(undefined);
   $('#modal').hidden = true;
   document.body.style.overflow = '';
 }
@@ -226,7 +231,8 @@ function viewHome() {
       ${shelf}
       <button class="binder add" data-action="new-folder" aria-label="フォルダを作る"><div class="cover">＋</div><div class="nm">新しいフォルダ</div></button>
     </div>
-    <h2>カタログ（弾ごとのコンプ率） <button class="btn small" data-action="new-set">＋ 弾を追加</button> <button class="btn small" data-action="open-import">📋 リストから取り込む</button></h2>
+    <h2>カタログ（弾ごとのコンプ率）</h2>
+    <div class="h2-actions"><button class="btn small" data-action="new-set">＋ 弾を追加</button> <button class="btn small" data-action="open-import">📋 リストから取り込む</button></div>
     ${sets || `
       <div class="empty"><span class="big">📦</span>
         まずは「弾」を追加しましょう。<br>弾の名前と、その弾のカードの全体枚数を入れるとコンプ率がわかります。
@@ -245,8 +251,9 @@ function pocketHtml(c) {
     return `<button class="pocket empty" data-action="open-card" data-id="${c.id}" aria-label="${esc(c.no)} ${esc(c.name)}（未所持）を開く">
       ${no}<span class="pnm">${esc(c.name)}</span><span class="pmiss">未所持</span></button>`;
   }
-  return `<button class="pocket own ${c.photo ? 'photo' : ''}" style="${thumbStyle(c)}" data-action="open-card" data-id="${c.id}" aria-label="${esc(c.no)} ${esc(c.name)}を開く">
-    ${no}${c.photo ? '' : `<span class="pnm">${esc(c.name)}</span>`}${c.qty >= 2 ? `<span class="pqty">×${c.qty}</span>` : ''}</button>`;
+  const hasPhoto = !!photoUrl(c);
+  return `<button class="pocket own ${hasPhoto ? 'photo' : ''}" style="${thumbStyle(c)}" data-action="open-card" data-id="${c.id}" aria-label="${esc(c.no)} ${esc(c.name)}を開く">
+    ${no}${hasPhoto ? '' : `<span class="pnm">${esc(c.name)}</span>`}${c.qty >= 2 ? `<span class="pqty">×${c.qty}</span>` : ''}</button>`;
 }
 
 function viewBinder() {
@@ -323,9 +330,9 @@ function cardDetail(id) {
     openModal(`${head}
       <div class="dbody">
         <div class="photo">
-          <div class="preview" id="dphoto" style="${c.photo ? `background-image:url(${c.photo})` : ''}">${c.photo ? '' : '📷'}</div>
+          <div class="preview" id="dphoto" style="${photoUrl(c) ? `background-image:url(${esc(photoUrl(c))})` : ''}">${photoUrl(c) ? '' : '📷'}</div>
           <div class="stack">
-            <label class="btn" style="text-align:center;color:var(--text)">${c.photo ? '写真を変える' : '写真を撮る / 選ぶ'}
+            <label class="btn" style="text-align:center;color:var(--text)">${photoUrl(c) ? '写真を変える' : '写真を撮る / 選ぶ'}
               <input type="file" accept="image/*" data-action="detail-photo" hidden>
             </label>
             <small class="muted">写真はこの端末の中だけに保存されます。</small>
@@ -358,10 +365,10 @@ function cardDetail(id) {
 }
 
 // 詳細の中での変更を保存して、後ろの画面と詳細を作り直す
-async function detailUpdate(patch, toastMsg) {
+async function detailUpdate(patch, toastMsg, newPhoto) {
   const c = cardById(detailId);
   if (!c) return;
-  await saveCard({ ...c, ...patch });
+  await saveCard({ ...c, ...patch }, newPhoto);
   render();
   cardDetail(detailId);
   if (toastMsg) toast(toastMsg);
@@ -775,7 +782,7 @@ function makeImageBlob(file, kind) {
         ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
         ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, cv.width, cv.height);
       } else {
-        const sc = Math.min(1, 720 / Math.max(img.width, img.height));
+        const sc = Math.min(1, (kind === 'photo' ? 520 : 720) / Math.max(img.width, img.height));
         cv.width = Math.max(1, Math.round(img.width * sc));
         cv.height = Math.max(1, Math.round(img.height * sc));
         ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
@@ -885,12 +892,16 @@ function refreshGroupHint() {
   hint.textContent = g ? `グループ：${g}` : '';
 }
 
-let pendingPhoto; // undefined = 変更なし, null = 削除, string = 新しい画像
+let pendingPhoto; // undefined = 変更なし, null = 削除, { id, blob, url } = 新しい写真（保存するまで assets には入れない）
+function setPendingPhoto(v) {
+  if (pendingPhoto?.url) URL.revokeObjectURL(pendingPhoto.url);
+  pendingPhoto = v;
+}
 
 function cardForm(card) {
   const defaultSet = state.filter.setId && state.filter.setId !== NO_SET ? state.filter.setId : (state.sets.at(-1)?.id || '');
   const c = card || { id: '', setId: defaultSet, no: '', name: '', rarity: '', brand: '', category: '', qty: 1, wish: false, memo: '', photo: null };
-  pendingPhoto = undefined;
+  setPendingPhoto(undefined);
   setTimeout(refreshGroupHint);
   const brands = [...new Set(state.cards.map((x) => x.brand).filter(Boolean))];
   const rarities = [...new Set([...RARITIES, ...state.cards.map((x) => x.rarity).filter(Boolean)])];
@@ -898,7 +909,7 @@ function cardForm(card) {
     <h3>${card ? 'カードを編集' : 'カードを登録'}</h3>
     <form class="form" data-form="card" data-id="${c.id}">
       <div class="photo">
-        <div class="preview" id="preview" style="${c.photo ? `background-image:url(${c.photo})` : ''}">${c.photo ? '' : '📷'}</div>
+        <div class="preview" id="preview" style="${photoUrl(c) ? `background-image:url(${esc(photoUrl(c))})` : ''}">${photoUrl(c) ? '' : '📷'}</div>
         <div class="stack">
           <label class="btn" style="text-align:center;color:var(--text)">写真を選ぶ / 撮る
             <input type="file" accept="image/*" data-action="photo" hidden>
@@ -949,27 +960,12 @@ function cardForm(card) {
   `);
 }
 
-function resizeImage(file, max = 520) {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const scale = Math.min(1, max / Math.max(img.width, img.height));
-      const cv = document.createElement('canvas');
-      cv.width = Math.round(img.width * scale);
-      cv.height = Math.round(img.height * scale);
-      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-      URL.revokeObjectURL(url);
-      resolve(cv.toDataURL('image/jpeg', 0.82));
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('画像を読み込めませんでした')); };
-    img.src = url;
-  });
-}
-
 /* ---------- actions ---------- */
-async function saveCard(card) {
-  const saved = await Store.saveCard({ ...card, updatedAt: Date.now() });
+// newPhoto＝新しく選んだ写真 {id, blob}。null（写真を外す）は card.photo = null で渡す
+async function saveCard(card, newPhoto = null) {
+  const before = cardById(card.id)?.photo ?? null;
+  const saved = await Store.saveCard({ ...card, updatedAt: Date.now() }, newPhoto);
+  if (saved.photo !== before) syncAssets(await Store.loadAssets()); // 写真が変わったときだけ、表示用 URL を作り直す
   const i = state.cards.findIndex((c) => c.id === saved.id);
   if (i >= 0) state.cards[i] = saved; else state.cards.push(saved);
   return saved;
@@ -1080,7 +1076,7 @@ async function onClick(e) {
       break;
     }
     case 'clear-photo':
-      pendingPhoto = null;
+      setPendingPhoto(null);
       $('#preview').style.backgroundImage = '';
       $('#preview').textContent = '📷';
       break;
@@ -1090,6 +1086,7 @@ async function onClick(e) {
       if (!confirm(`「${c.name}」を削除しますか？`)) return;
       await Store.deleteCard(c.id);
       state.cards = state.cards.filter((x) => x.id !== c.id);
+      if (c.photo) syncAssets(await Store.loadAssets());
       closeModal(); toast('削除しました'); render();
       break;
     }
@@ -1168,15 +1165,18 @@ async function onChange(e) {
   }
   if (t.dataset.action === 'photo' && t.files[0]) {
     try {
-      pendingPhoto = await resizeImage(t.files[0]);
-      $('#preview').style.backgroundImage = `url(${pendingPhoto})`;
+      const blob = await makeImageBlob(t.files[0], 'photo');
+      setPendingPhoto({ id: 'ph' + uid(), blob, url: URL.createObjectURL(blob) });
+      $('#preview').style.backgroundImage = `url(${pendingPhoto.url})`;
       $('#preview').textContent = '';
     } catch (err) { toast(err.message); }
+    t.value = '';
     return;
   }
   if (t.dataset.action === 'detail-photo' && t.files[0]) {
     try {
-      await detailUpdate({ photo: await resizeImage(t.files[0]) });
+      const blob = await makeImageBlob(t.files[0], 'photo');
+      await detailUpdate({}, null, { id: 'ph' + uid(), blob });
     } catch (err) { toast(err.message); }
     return;
   }
@@ -1279,8 +1279,10 @@ async function onSubmit(e) {
       memo: fd.get('memo').trim(),
     };
     if (!c.name) return;
-    if (pendingPhoto !== undefined) c.photo = pendingPhoto;
-    await saveCard(c);
+    const np = pendingPhoto?.blob ? { id: pendingPhoto.id, blob: pendingPhoto.blob } : null;
+    if (pendingPhoto === null) c.photo = null;
+    try { await saveCard(c, np); } catch (err) { toast(err.message); return; }
+    setPendingPhoto(undefined);
     closeModal(); toast(old ? '保存しました' : `「${c.name}」を登録しました`); render();
   }
 }
