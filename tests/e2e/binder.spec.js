@@ -156,10 +156,11 @@ test('絞り込み：すべて／未所持だけ／ダブり。コンプ率は�
   await expect(page.locator('.pocket')).toHaveCount(9);
 });
 
-test('ポケットをタップするとカードの編集画面が開き、保存するとバインダーに反映される', async ({ page }) => {
+test('ポケットをタップするとカード詳細が開き、編集画面から保存するとバインダーに反映される', async ({ page }) => {
   await setup(page, 9);
   await page.click('.shelf .binder:not(.add) .open');
   await page.locator('.pocket.empty').first().click();
+  await page.locator('#modal [data-action=edit-card]').click(); // カード詳細 → 編集フォーム
   await expect(page.locator('#modal input[name=name]')).toHaveValue('カード04');
   await page.fill('input[name=qty]', '1');
   await page.locator('#modal button.primary').click();

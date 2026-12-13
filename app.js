@@ -113,7 +113,8 @@ function closeModal() {
 function render() {
   document.querySelectorAll('.tabbar button').forEach((b) =>
     b.classList.toggle('active', b.dataset.tab === state.tab));
-  $('#fab').hidden = state.tab === 'settings';
+  // 設定画面と、バインダー表示中（ページ送りに重なるため）は「＋」を隠す
+  $('#fab').hidden = state.tab === 'settings' || (state.tab === 'home' && !!state.binder);
   const view = $('#view');
   const fn = state.tab === 'home' && state.binder ? viewBinder
     : { home: viewHome, cards: viewCards, wish: viewWish, dupes: viewDupes, settings: viewSettings }[state.tab];
@@ -179,10 +180,10 @@ function pocketHtml(c) {
   const no = c.no ? `<span class="pno">${esc(c.no)}</span>` : '';
   if (c.qty <= 0) {
     // 未所持：画像は使わず、番号と名前だけ（P1・P3）
-    return `<button class="pocket empty" data-action="edit-card" data-id="${c.id}" aria-label="${esc(c.no)} ${esc(c.name)}（未所持）を編集">
+    return `<button class="pocket empty" data-action="open-card" data-id="${c.id}" aria-label="${esc(c.no)} ${esc(c.name)}（未所持）を開く">
       ${no}<span class="pnm">${esc(c.name)}</span><span class="pmiss">未所持</span></button>`;
   }
-  return `<button class="pocket own ${c.photo ? 'photo' : ''}" style="${thumbStyle(c)}" data-action="edit-card" data-id="${c.id}" aria-label="${esc(c.no)} ${esc(c.name)}を編集">
+  return `<button class="pocket own ${c.photo ? 'photo' : ''}" style="${thumbStyle(c)}" data-action="open-card" data-id="${c.id}" aria-label="${esc(c.no)} ${esc(c.name)}を開く">
     ${no}${c.photo ? '' : `<span class="pnm">${esc(c.name)}</span>`}${c.qty >= 2 ? `<span class="pqty">×${c.qty}</span>` : ''}</button>`;
 }
 
@@ -221,6 +222,84 @@ function viewBinder() {
       </div>
       <div class="bpage" id="binder-pageno">${b.page + 1} / ${pages} ページ</div>
     </div>`;
+}
+
+/* ---------- カード詳細（docs/design.md 5.4） ---------- */
+// 「ネットで調べる」：検索ページを新しいタブで開くリンクを作るだけ。結果は取得・表示しない（P3）
+function searchUrl(c) {
+  const q = [setById(c.setId)?.name, c.no, c.name].filter(Boolean).join(' ');
+  return 'https://www.google.com/search?q=' + encodeURIComponent(q);
+}
+
+let detailId = '';
+
+function cardDetail(id) {
+  const c = cardById(id);
+  if (!c) return;
+  detailId = id;
+  const head = `
+    <h3>${esc(c.name || '（名前なし）')}</h3>
+    <p class="muted dmeta">${esc(setName(c.setId))}${c.no ? ` · No.${esc(c.no)}` : ''}${c.rarity ? ` · ${esc(c.rarity)}` : ''}</p>`;
+  const ref = `
+    <div class="field dref"><span>参考ページ</span>
+      ${c.refPageUrl ? `<a class="btn block" id="ref-link" href="${esc(c.refPageUrl)}" target="_blank" rel="noopener noreferrer">🔗 参考ページを開く</a>
+        <p class="muted urltext">${esc(c.refPageUrl)}</p>` : '<p class="muted small">まだ登録していません。</p>'}
+      <form class="refform" data-form="refurl">
+        <input name="url" type="text" inputmode="url" maxlength="300" placeholder="URLをはりつけ（http / https）" aria-label="参考ページのURL" value="${esc(c.refPageUrl)}">
+        <button class="btn small">${c.refPageUrl ? '変更' : '登録'}</button>
+        ${c.refPageUrl ? '<button type="button" class="btn small" data-action="clear-ref">消す</button>' : ''}
+      </form>
+      <p class="muted small">開くだけです。ページの中身や画像は、このアプリに取りこみません。</p>
+    </div>`;
+  const foot = `
+    <div class="actions"><button class="btn" data-action="edit-card" data-id="${c.id}">✏️ 編集</button>
+      <div class="right"><button class="btn" data-action="close">閉じる</button></div></div>`;
+  if (c.qty > 0) {
+    openModal(`${head}
+      <div class="dbody">
+        <div class="photo">
+          <div class="preview" id="dphoto" style="${c.photo ? `background-image:url(${c.photo})` : ''}">${c.photo ? '' : '📷'}</div>
+          <div class="stack">
+            <label class="btn" style="text-align:center;color:var(--text)">${c.photo ? '写真を変える' : '写真を撮る / 選ぶ'}
+              <input type="file" accept="image/*" data-action="detail-photo" hidden>
+            </label>
+            <small class="muted">写真はこの端末の中だけに保存されます。</small>
+          </div>
+        </div>
+        <div class="field"><span>持っている枚数</span>
+          <div class="stepper">
+            <button type="button" data-action="detail-dec" aria-label="1枚減らす">−</button>
+            <b id="dqty">×${c.qty}</b>
+            <button type="button" data-action="detail-inc" aria-label="1枚増やす">＋</button>
+          </div>
+        </div>
+        <label class="check"><input type="checkbox" data-detail="trade" ${c.trade ? 'checked' : ''}> 🔁 交換に出す</label>
+        <label>メモ<textarea data-detail="memo" rows="2" maxlength="200" placeholder="交換の約束、入手した場所など">${esc(c.memo)}</textarea></label>
+        ${ref}
+      </div>${foot}`);
+  } else {
+    openModal(`${head}
+      <div class="dbody">
+        <div class="notice">まだ持っていません。</div>
+        <a class="btn block" id="search-link" href="${esc(searchUrl(c))}" target="_blank" rel="noopener noreferrer">🔍 ネットで調べる</a>
+        <p class="muted small">検索ページを新しいタブで開きます。</p>
+        ${ref}
+        <div class="stack">
+          <button class="btn block" data-action="detail-wish" aria-pressed="${c.wish}">${c.wish ? '💖 欲しいに入っています（はずす）' : '💖 欲しいに入れる'}</button>
+          <button class="btn block primary" data-action="detail-got">🎉 手に入れた！</button>
+        </div>
+      </div>${foot}`);
+  }
+}
+
+// 詳細の中での変更を保存して、後ろの画面と詳細を作り直す
+async function detailUpdate(patch, toastMsg) {
+  const c = cardById(detailId);
+  if (!c) return;
+  await saveCard({ ...c, ...patch });
+  render();
+  cardDetail(detailId);
+  if (toastMsg) toast(toastMsg);
 }
 
 function filteredCards() {
@@ -301,7 +380,7 @@ function listItem(c, right) {
   return `
     <div class="item">
       <div class="mini" style="${thumbStyle(c)}">${thumbIcon(c)}</div>
-      <button style="border:0;background:none;text-align:left;padding:0" data-action="edit-card" data-id="${c.id}">
+      <button style="border:0;background:none;text-align:left;padding:0" data-action="open-card" data-id="${c.id}">
         <div class="t">${esc(c.name)}</div>
         <div class="s">${esc(setName(c.setId))}${c.no ? ` · No.${esc(c.no)}` : ''}${c.rarity ? ` · ${esc(c.rarity)}` : ''}${c.brand ? ` · ${esc(c.brand)}` : ''}</div>
       </button>
@@ -587,7 +666,13 @@ async function onClick(e) {
       break;
     }
     case 'new-card': cardForm(); break;
+    case 'open-card': cardDetail(id); break;
     case 'edit-card': cardForm(cardById(id)); break;
+    case 'detail-inc': await detailUpdate({ qty: Math.min(999, cardById(detailId).qty + 1) }); break;
+    case 'detail-dec': await detailUpdate({ qty: Math.max(0, cardById(detailId).qty - 1) }); break;
+    case 'detail-wish': await detailUpdate({ wish: !cardById(detailId).wish }); break;
+    case 'detail-got': { const c = cardById(detailId); await detailUpdate({ qty: Math.max(1, c.qty), wish: false }, `🎉 ${c.name} をゲット！`); break; }
+    case 'clear-ref': await detailUpdate({ refPageUrl: '' }, '参考ページを消しました'); break;
     case 'inc': await changeQty(id, 1); break;
     case 'dec': await changeQty(id, -1); break;
     case 'got': {
@@ -672,6 +757,20 @@ async function onChange(e) {
     } catch (err) { toast(err.message); }
     return;
   }
+  if (t.dataset.action === 'detail-photo' && t.files[0]) {
+    try {
+      await detailUpdate({ photo: await resizeImage(t.files[0]) });
+    } catch (err) { toast(err.message); }
+    return;
+  }
+  if (t.dataset.detail === 'memo' || t.dataset.detail === 'trade') {
+    const c = cardById(detailId);
+    if (!c) return;
+    await saveCard(t.dataset.detail === 'memo' ? { ...c, memo: t.value.trim() } : { ...c, trade: t.checked });
+    render();
+    toast('保存しました');
+    return;
+  }
   if (t.dataset.action === 'import' && t.files[0]) {
     try {
       const data = JSON.parse(await t.files[0].text());
@@ -699,6 +798,13 @@ async function onSubmit(e) {
   e.preventDefault();
   const form = e.target;
   const fd = new FormData(form);
+  if (form.dataset.form === 'refurl') {
+    const raw = String(fd.get('url') ?? '').trim();
+    const url = Store.safeUrl(raw);
+    if (raw && !url) { toast('http:// か https:// で始まるURLを入れてください'); return; }
+    await detailUpdate({ refPageUrl: url }, url ? '参考ページを登録しました' : '参考ページを消しました');
+    return;
+  }
   if (form.dataset.form === 'folder') {
     const old = folderById(form.dataset.id);
     const draft = {

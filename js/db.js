@@ -17,6 +17,16 @@ const TAG_NAMES = ['ブランド', '部位'];
 
 const clip = (v, n) => String(v ?? '').trim().slice(0, n);
 const toInt = (v, max = 999) => Math.min(max, Math.max(0, parseInt(v, 10) || 0));
+// 参考ページのURL：http / https だけ。文字として保存するだけで、アプリは中身を取得しない（P3）
+const URL_MAX = 300;
+function safeUrl(v) {
+  const t = String(v ?? '').trim();
+  if (!t || t.length > URL_MAX) return '';
+  try {
+    const u = new URL(t);
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : '';
+  } catch { return ''; }
+}
 const isPhoto = (p) => typeof p === 'string' && p.startsWith('data:image/');
 
 /* ---------- 正規化（保存する形に整える。ここに無い項目は捨てる） ---------- */
@@ -82,7 +92,8 @@ function normFolder(f, i = 0) {
 
 function normCardDef(c) {
   const tags = c.tags && typeof c.tags === 'object' ? c.tags : {};
-  return {
+  const refPageUrl = safeUrl(c.refPageUrl);
+  const def = {
     id: String(c.id),
     catalogId: String(c.catalogId ?? ''),
     no: clip(c.no, LIMITS.no),
@@ -94,6 +105,14 @@ function normCardDef(c) {
     },
     createdAt: Number(c.createdAt) || 0,
   };
+  if (refPageUrl) def.refPageUrl = refPageUrl;
+  return def;
+}
+
+// 共有ファイル用の形：番号・名前・レアリティ・タグだけ。参考ページのURL・写真・メモは入れない（docs/design.md 6章）
+function toShareCard(def) {
+  const d = normCardDef(def);
+  return { no: d.no, name: d.name, rarity: d.rarity, tags: d.tags };
 }
 
 function normOwned(o) {
@@ -141,6 +160,7 @@ function toView(def, o) {
     trade: !!o.trade,
     memo: o.memo || '',
     photo: o.photo || null,
+    refPageUrl: def.refPageUrl || '',
     createdAt: def.createdAt,
     updatedAt: o.updatedAt || 0,
   };
@@ -150,7 +170,7 @@ function fromView(v) {
   return {
     def: normCardDef({
       id: v.id, catalogId: v.setId, no: v.no, name: v.name, rarity: v.rarity,
-      tags: { [TAG_NAMES[0]]: v.brand, [TAG_NAMES[1]]: v.category }, createdAt: v.createdAt,
+      tags: { [TAG_NAMES[0]]: v.brand, [TAG_NAMES[1]]: v.category }, createdAt: v.createdAt, refPageUrl: v.refPageUrl,
     }),
     owned: normOwned({
       cardId: v.id, qty: v.qty, wish: v.wish, trade: v.trade, photo: v.photo, memo: v.memo, updatedAt: v.updatedAt,
@@ -213,6 +233,8 @@ const getAll = (name) => tx(name, 'readonly', (s) => s[name].getAll());
 const Store = {
   LIMITS,
   convertLegacy,
+  safeUrl,
+  toShareCard,
 
   async open() { db = await openDB(); },
 
