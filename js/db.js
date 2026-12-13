@@ -11,7 +11,7 @@ const DB_NAME = 'card-closet';
 const DB_VERSION = 2;
 
 // 保存時の文字数の上限（長文が入り込まないようにする。P4）
-const LIMITS = { name: 40, no: 12, rarity: 12, tag: 40, memo: 200, ruleLabel: 20, rulePrefix: 8, ruleSep: 2, ruleCount: 500, tagName: 20 };
+const LIMITS = { name: 40, no: 12, rarity: 12, tag: 40, memo: 200, ruleLabel: 20, rulePrefix: 8, ruleSep: 2, ruleCount: 500, ruleDigits: 4, ruleNoMax: 9999, tagName: 20 };
 // v0.1 の「ブランド」「部位」は、カードの tags に入れる
 const TAG_NAMES = ['ブランド', '部位'];
 
@@ -33,19 +33,48 @@ const isPhoto = (p) => typeof p === 'string' && p.startsWith('data:image/');
 // 番号ルール（docs/design.md 5.5・6章）：label 20字・prefix 8字・sep 2字・digits 1〜4・1ルール500枚まで
 function normRule(r, i) {
   if (!r || typeof r !== 'object') return null;
-  const from = Math.min(9999, Math.max(1, parseInt(r.from, 10) || 1));
-  const to = Math.min(from + LIMITS.ruleCount - 1, 9999, Math.max(from, parseInt(r.to, 10) || from));
+  const from = Math.min(LIMITS.ruleNoMax, Math.max(1, parseInt(r.from, 10) || 1));
+  const to = Math.min(from + LIMITS.ruleCount - 1, LIMITS.ruleNoMax, Math.max(from, parseInt(r.to, 10) || from));
   const rule = {
     id: r.id != null && String(r.id) ? clip(r.id, 40) : 'r' + (i + 1),
     label: clip(r.label, LIMITS.ruleLabel),
     prefix: clip(r.prefix, LIMITS.rulePrefix),
     sep: String(r.sep ?? '').slice(0, LIMITS.ruleSep),
-    digits: Math.min(4, Math.max(1, parseInt(r.digits, 10) || 2)),
+    digits: Math.min(LIMITS.ruleDigits, Math.max(1, parseInt(r.digits, 10) || 2)),
     from,
     to,
   };
   if (typeof r.format === 'string' && r.format.trim()) rule.format = clip(r.format, LIMITS.no * 2);
   return rule;
+}
+
+// ルールから作る番号。プレビューも保存も、必ずこの関数を使う（頭の文字＋区切り＋ゼロ埋め）
+function ruleNo(rule, n) {
+  const num = String(n).padStart(rule.digits, '0');
+  return rule.prefix ? rule.prefix + rule.sep + num : num;
+}
+
+function ruleNos(rule) {
+  const out = [];
+  for (let n = rule.from; n <= rule.to; n++) out.push(ruleNo(rule, n));
+  return out;
+}
+
+// 番号の頭の文字から、当てはまるルールを探す（範囲に入るルールを優先、次に頭の文字が長いもの）
+function matchRule(rules, no) {
+  no = String(no ?? '').trim();
+  let best = null;
+  let bestScore = -1;
+  for (const r of rules || []) {
+    const head = r.prefix ? r.prefix + r.sep : '';
+    if (!no.startsWith(head)) continue;
+    const rest = no.slice(head.length);
+    if (!/^\d+$/.test(rest) || rest.length > LIMITS.ruleDigits) continue;
+    const n = parseInt(rest, 10);
+    const score = (n >= r.from && n <= r.to ? 1000 : 0) + head.length;
+    if (score > bestScore) { best = r; bestScore = score; }
+  }
+  return best;
 }
 
 function normTagNames(t) {
@@ -178,7 +207,7 @@ function fromView(v) {
   };
 }
 
-const toSetView = (c) => ({ id: c.id, name: c.name, total: c.total || 0, createdAt: c.createdAt });
+const toSetView = (c) => ({ id: c.id, name: c.name, total: c.total || 0, createdAt: c.createdAt, rules: c.rules || [] });
 
 /* ---------- IndexedDB ---------- */
 const STORES = { folders: 'id', catalogs: 'id', cards: 'id', owned: 'cardId', assets: 'id' };
@@ -235,6 +264,10 @@ const Store = {
   convertLegacy,
   safeUrl,
   toShareCard,
+  normRule,
+  ruleNo,
+  ruleNos,
+  matchRule,
 
   async open() { db = await openDB(); },
 
@@ -263,18 +296,30 @@ const Store = {
   },
 
   async saveSet(set) {
-    // 画面は rules などを持たないので、保存済みのカタログから引き継ぐ
+    return (await this.saveSetWithCards(set, [])).set;
+  },
+
+  // カタログと、ルールから作ったカード（画面用の形）を1回で保存する。全部か無しで終わる
+  async saveSetWithCards(set, views) {
+    // 画面は tagNames などを持たないので、保存済みのカタログから引き継ぐ
     let c;
-    await tx('catalogs', 'readwrite', (s) => {
+    const saved = [];
+    await tx(['catalogs', 'cards', 'owned'], 'readwrite', (s) => {
       const req = s.catalogs.get(String(set.id));
       req.onsuccess = () => {
         const old = req.result || {};
         c = normCatalog({ ...old, ...set, rules: set.rules ?? old.rules, tagNames: set.tagNames ?? old.tagNames, source: set.source ?? old.source });
         s.catalogs.put(c);
+        for (const v of views) {
+          const { def, owned } = fromView(v);
+          s.cards.put(def);
+          s.owned.put(owned);
+          saved.push(toView(def, owned));
+        }
       };
       return req;
     });
-    return toSetView(c);
+    return { set: toSetView(c), cards: saved };
   },
 
   // 弾を消す。中のカードは未分類に移す
