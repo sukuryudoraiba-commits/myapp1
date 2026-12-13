@@ -27,7 +27,9 @@ function safeUrl(v) {
     return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : '';
   } catch { return ''; }
 }
-const isPhoto = (p) => typeof p === 'string' && p.startsWith('data:image/');
+// 写真は画面で style の url(...) に入るので、画像の種類と base64 の文字だけで構成されたものに限る（P2・安全のため）
+const PHOTO_RE = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/;
+const isPhoto = (p) => typeof p === 'string' && PHOTO_RE.test(p);
 
 /* ---------- 正規化（保存する形に整える。ここに無い項目は捨てる） ---------- */
 // 番号ルール（docs/design.md 5.5・6章）：label 20字・prefix 8字・sep 2字・digits 1〜4・1ルール500枚まで
