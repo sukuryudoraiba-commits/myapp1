@@ -303,6 +303,14 @@ function searchUrl(c) {
   return 'https://www.google.com/search?q=' + encodeURIComponent(q);
 }
 
+// 「カメラで撮る」（すぐ背面カメラ）と「写真を選ぶ」の2つ。input は見えないだけで押せる形（.vh）
+function photoButtons(action) {
+  return `<div class="photobtns">
+    <label class="btn filebtn">📷 カメラで撮る<input type="file" accept="image/*" capture="environment" data-action="${action}-camera" class="vh"></label>
+    <label class="btn filebtn">🖼 写真を選ぶ<input type="file" accept="image/*" data-action="${action}" class="vh"></label>
+  </div>`;
+}
+
 let detailId = '';
 
 function cardDetail(id) {
@@ -332,9 +340,7 @@ function cardDetail(id) {
         <div class="photo">
           <div class="preview" id="dphoto" style="${photoUrl(c) ? `background-image:url(${esc(photoUrl(c))})` : ''}">${photoUrl(c) ? '' : '📷'}</div>
           <div class="stack">
-            <label class="btn" style="text-align:center;color:var(--text)">${photoUrl(c) ? '写真を変える' : '写真を撮る / 選ぶ'}
-              <input type="file" accept="image/*" data-action="detail-photo" hidden>
-            </label>
+            ${photoButtons('detail-photo')}
             <small class="muted">写真はこの端末の中だけに保存されます。</small>
           </div>
         </div>
@@ -353,6 +359,13 @@ function cardDetail(id) {
     openModal(`${head}
       <div class="dbody">
         <div class="notice">まだ持っていません。</div>
+        <div class="photo">
+          <div class="preview" id="dphoto" style="${photoUrl(c) ? `background-image:url(${esc(photoUrl(c))})` : ''}">${photoUrl(c) ? '' : '📷'}</div>
+          <div class="stack">
+            ${photoButtons('detail-photo')}
+            <small class="muted">写真はこの端末の中だけに保存されます。持っている枚数は変わりません。</small>
+          </div>
+        </div>
         <a class="btn block" id="search-link" href="${esc(searchUrl(c))}" target="_blank" rel="noopener noreferrer">🔍 ネットで調べる</a>
         <p class="muted small">検索ページを新しいタブで開きます。</p>
         ${ref}
@@ -497,11 +510,11 @@ function viewSettings() {
     <h2>データの管理</h2>
     <div class="stack">
       <button class="btn block" data-action="export">⬇️ バックアップを保存（JSON）</button>
-      <label class="btn block" style="text-align:center">⬆️ バックアップから復元
-        <input type="file" accept="application/json,.json" data-action="import" hidden>
+      <label class="btn block filebtn">⬆️ バックアップから復元
+        <input type="file" accept="application/json,.json" data-action="import" class="vh">
       </label>
-      <label class="btn block" style="text-align:center">📥 カタログの共有ファイルを読み込む
-        <input type="file" accept="application/json,.json" data-action="import-share" hidden>
+      <label class="btn block filebtn">📥 カタログの共有ファイルを読み込む
+        <input type="file" accept="application/json,.json" data-action="import-share" class="vh">
       </label>
       <p class="muted small">友だちの共有ファイルは、新しいカタログとして追加されます（持っているカードの記録は空です）。</p>
       <button class="btn block danger" data-action="wipe">🗑 すべてのデータを削除</button>
@@ -515,7 +528,7 @@ function viewSettings() {
     <div class="notice" id="rights">
       <ul class="rights-list">
         <li>このアプリは、個人がつくった<b>非公式</b>の整理ツールです。どの作品や会社とも、関係はありません。</li>
-        <li>データも写真も、この端末の中だけに入っています。ネットの外には送られません。</li>
+        <li>データも写真も、この端末の中だけに入っています。この端末の外には送られません。</li>
         <li>このアプリは、ネットから画像や情報を取ってきません。参考のページは、新しいタブで開くだけです。</li>
         <li>入れた内容は、使う人の責任です。自分ひとりで楽しむ範囲で使ってください。</li>
         <li>他のサイトのカードリストを、そのまま人に配らないでください。共有ファイルには、自分でつくったリストだけを入れてください。</li>
@@ -695,8 +708,8 @@ function importDialog() {
       <label>リストを貼り付け（1行に1枚：番号、名前、レアリティ）
         <textarea data-import="text" rows="6" placeholder="例：&#10;QX-001, ためしカード, R&#10;QX-002, もうひとつ, N"></textarea>
       </label>
-      <label class="btn" style="text-align:center;color:var(--text)">📄 CSVファイルを選ぶ
-        <input type="file" accept=".csv,.txt,text/csv,text/plain" data-action="import-csv" hidden>
+      <label class="btn filebtn">📄 CSVファイルを選ぶ
+        <input type="file" accept=".csv,.txt,text/csv,text/plain" data-action="import-csv" class="vh">
       </label>
       <label>出典メモ（任意。この端末だけに保存し、共有ファイルには入れません）
         <input data-import="source" maxlength="${Store.LIMITS.source}" placeholder="例：自分で作ったリスト">
@@ -847,7 +860,7 @@ function folderForm(folder) {
         <input name="stamptext" maxlength="2" autocomplete="off" placeholder="中の文字（1〜2字）" value="${esc(folderDraft.stamp.text)}" aria-label="スタンプの中の文字">
       </div>
       <div class="field"><span>アイコンに自分の画像を使う（正方形に切り抜きます）</span>
-        <label class="btn" style="text-align:center;color:var(--text)">画像を選ぶ<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-action="icon-image" hidden></label>
+        <label class="btn filebtn">画像を選ぶ<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-action="icon-image" class="vh"></label>
         <p class="muted">この端末の中だけで使われ、共有されません。</p>
       </div>
       <div class="field"><span>表紙の色</span>
@@ -862,7 +875,7 @@ function folderForm(folder) {
         <div class="swatches" id="pbase-pane">${Store.FOLDER_COLORS.map((c, i) => swatchHtml('pbase', c, '柄のベースの色：' + COLOR_NAMES[i], `background:${c}`)).join('')}</div>
       </div>
       <div class="field"><span>表紙に自分の画像を使う（小さくして保存します）</span>
-        <label class="btn" style="text-align:center;color:var(--text)">画像を選ぶ<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-action="cover-image" hidden></label>
+        <label class="btn filebtn">画像を選ぶ<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-action="cover-image" class="vh"></label>
         <p class="muted">この端末の中だけで使われ、共有されません。</p>
       </div>
       <div class="field"><span>1ページのポケット数</span>
@@ -927,9 +940,7 @@ function cardForm(card) {
       <div class="photo">
         <div class="preview" id="preview" style="${photoUrl(c) ? `background-image:url(${esc(photoUrl(c))})` : ''}">${photoUrl(c) ? '' : '📷'}</div>
         <div class="stack">
-          <label class="btn" style="text-align:center;color:var(--text)">写真を選ぶ / 撮る
-            <input type="file" accept="image/*" data-action="photo" hidden>
-          </label>
+          ${photoButtons('photo')}
           <button type="button" class="linkbtn" data-action="clear-photo">写真を外す</button>
         </div>
       </div>
@@ -1193,21 +1204,21 @@ async function onChange(e) {
     t.value = '';
     return;
   }
-  if (t.dataset.action === 'photo' && t.files[0]) {
+  if ((t.dataset.action === 'photo' || t.dataset.action === 'photo-camera') && t.files[0]) {
     try {
       const blob = await makeImageBlob(t.files[0], 'photo');
       setPendingPhoto({ id: 'ph' + uid(), blob, url: URL.createObjectURL(blob) });
       $('#preview').style.backgroundImage = `url(${pendingPhoto.url})`;
       $('#preview').textContent = '';
-    } catch (err) { toast(err.message); }
+    } catch (err) { toast(err.message || '写真を読み込めませんでした。もう一度ためしてください'); }
     t.value = '';
     return;
   }
-  if (t.dataset.action === 'detail-photo' && t.files[0]) {
+  if ((t.dataset.action === 'detail-photo' || t.dataset.action === 'detail-photo-camera') && t.files[0]) {
     try {
       const blob = await makeImageBlob(t.files[0], 'photo');
       await detailUpdate({}, null, { id: 'ph' + uid(), blob });
-    } catch (err) { toast(err.message); }
+    } catch (err) { toast(err.message || '写真を保存できませんでした。もう一度ためしてください'); }
     return;
   }
   if (t.dataset.detail === 'memo' || t.dataset.detail === 'trade') {
