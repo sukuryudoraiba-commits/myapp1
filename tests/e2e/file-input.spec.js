@@ -1,0 +1,159 @@
+// 写真・ファイルを選ぶボタンが、実機でも確実に開く形になっていること（Issue #26）
+const { test, expect } = require('@playwright/test');
+const { watch } = require('./helpers');
+
+test.beforeEach(async ({ page }) => {
+  page.on('dialog', (d) => d.accept());
+});
+
+async function makeImg(page) {
+  const b64 = await page.evaluate(() => {
+    const cv = document.createElement('canvas');
+    cv.width = 40; cv.height = 20;
+    const x = cv.getContext('2d');
+    x.fillStyle = '#d33'; x.fillRect(0, 0, 40, 20);
+    return cv.toDataURL('image/png').split(',')[1];
+  });
+  return Buffer.from(b64, 'base64');
+}
+
+async function seed(page, qty) {
+  await page.goto('/');
+  await page.getByRole('button', { name: /最初の弾を追加/ }).click();
+  await page.fill('input[name=name]', 'テスト弾');
+  await page.fill('input[name=total]', '2');
+  await page.locator('#modal button.primary').click();
+  await page.click('#fab');
+  await page.fill('input[name=name]', 'テストカード');
+  await page.selectOption('select[name=setId]', { label: 'テスト弾' });
+  await page.fill('input[name=no]', '01');
+  await page.fill('input[name=qty]', String(qty));
+  await page.locator('#modal button.primary').click();
+  await expect(page.locator('#modal')).toBeHidden();
+}
+
+// どの file input も display:none ではなく、見えないだけで押せる形
+async function expectNoDisplayNone(page) {
+  const bad = await page.evaluate(() => [...document.querySelectorAll('input[type=file]')]
+    .filter((i) => getComputedStyle(i).display === 'none' || i.hidden).length);
+  expect(bad).toBe(0);
+}
+
+test('カード登録画面：2つのボタンで選択画面が開き、カメラ側には capture がある', async ({ page }) => {
+  const w = watch(page);
+  await seed(page, 1);
+  await page.click('#fab');
+  await expectNoDisplayNone(page);
+  const cam = page.locator('#modal input[data-action=photo-camera]');
+  const pick = page.locator('#modal input[data-action=photo]');
+  await expect(cam).toHaveAttribute('capture', 'environment');
+  expect(await pick.getAttribute('capture')).toBeNull();
+
+  for (const [name, input] of [['カメラで撮る', cam], ['写真を選ぶ', pick]]) {
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.locator('#modal label.filebtn', { hasText: name }).click(),
+    ]);
+    expect(chooser.isMultiple()).toBe(false);
+    await chooser.setFiles({ name: 'a.png', mimeType: 'image/png', buffer: await makeImg(page) });
+    await expect(page.locator('#preview')).toHaveCSS('background-image', /blob:/);
+    await page.click('[data-action=clear-photo]');
+    await expect(input).toHaveCount(1);
+  }
+  expect(w.errors).toEqual([]);
+  expect(w.external).toEqual([]);
+});
+
+for (const qty of [1, 0]) {
+  test(`カード詳細（${qty}枚）：2つのボタンで選択画面が開き、選んだ写真が保存される。枚数は変わらない`, async ({ page }) => {
+    const w = watch(page);
+    await seed(page, qty);
+    await page.click('[data-tab=cards]');
+    await page.locator('[data-action=open-card]').first().click();
+    await expectNoDisplayNone(page);
+    await expect(page.locator('#modal input[data-action=detail-photo-camera]')).toHaveAttribute('capture', 'environment');
+    expect(await page.locator('#modal input[data-action=detail-photo]').getAttribute('capture')).toBeNull();
+
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.locator('#modal label.filebtn', { hasText: '写真を選ぶ' }).click(),
+    ]);
+    await chooser.setFiles({ name: 'a.png', mimeType: 'image/png', buffer: await makeImg(page) });
+    await expect(page.locator('#dphoto')).toHaveCSS('background-image', /blob:/);
+
+    const [chooser2] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.locator('#modal label.filebtn', { hasText: 'カメラで撮る' }).click(),
+    ]);
+    await chooser2.setFiles({ name: 'b.png', mimeType: 'image/png', buffer: await makeImg(page) });
+    await expect(page.locator('#dphoto')).toHaveCSS('background-image', /blob:/);
+
+    // 閉じて再読み込みしても写真が残り、枚数は変わらない
+    await page.click('#modal [data-action=close]');
+    await page.reload();
+    await page.click('[data-tab=cards]');
+    await expect(page.locator('.tile .thumb').first()).toHaveCSS('background-image', /blob:/);
+    await expect(page.locator('.tile .qty b').first()).toHaveText(`×${qty}`);
+    expect(w.errors).toEqual([]);
+    expect(w.external).toEqual([]);
+  });
+}
+
+test('読み込めない写真を選ぶと、やさしいメッセージが出る', async ({ page }) => {
+  await seed(page, 1);
+  await page.click('[data-tab=cards]');
+  await page.locator('[data-action=open-card]').first().click();
+  await page.locator('input[data-action=detail-photo-camera]').setInputFiles({ name: 'x.heic', mimeType: 'image/heic', buffer: Buffer.from('broken') });
+  await expect(page.locator('#toast')).toContainText('この写真は読み込めませんでした');
+});
+
+test('設定・フォルダ・CSV の読み込みボタンも、押せる形で選択画面が開く', async ({ page }) => {
+  const w = watch(page);
+  await seed(page, 1);
+  await page.click('[data-tab=settings]');
+  await expectNoDisplayNone(page);
+  for (const name of ['バックアップから復元', '共有ファイルを読み込む']) {
+    const [c] = await Promise.all([page.waitForEvent('filechooser'), page.locator('label.filebtn', { hasText: name }).click()]);
+    expect(c).toBeTruthy();
+  }
+  await expect(page.locator('#view')).toContainText('この端末の外には送られません');
+
+  // フォルダの「画像を選ぶ」（アイコン・表紙）
+  await page.click('[data-tab=home]');
+  await page.click('[data-action=new-folder]');
+  await expectNoDisplayNone(page);
+  for (const action of ['icon-image', 'cover-image']) {
+    const label = page.locator(`#modal label.filebtn:has(input[data-action=${action}])`);
+    await label.scrollIntoViewIfNeeded();
+    const [c] = await Promise.all([page.waitForEvent('filechooser'), label.click()]);
+    expect(c).toBeTruthy();
+  }
+  await page.click('#modal [data-action=close]');
+
+  // 取り込み（CSV）
+  await page.click('[data-tab=home]');
+  await page.locator('[data-action=open-import]').first().click();
+  await expectNoDisplayNone(page);
+  const [csv] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#modal label.filebtn', { hasText: 'CSV' }).click()]);
+  expect(csv).toBeTruthy();
+  expect(w.errors).toEqual([]);
+  expect(w.external).toEqual([]);
+});
+
+test('360px 幅・ダークモードで、2つのボタンが折り返さず、横スクロールも出ない', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await seed(page, 0);
+  await page.click('[data-tab=cards]');
+  await page.locator('[data-action=open-card]').first().click();
+  for (const name of ['カメラで撮る', '写真を選ぶ']) {
+    const b = page.locator('#modal label.filebtn', { hasText: name });
+    const box = await b.boundingBox();
+    expect(box.height).toBeLessThan(44); // 1行
+    const fits = await b.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
+    expect(fits).toBe(true);
+    await expect(b).toBeVisible();
+  }
+  const noScroll = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  expect(noScroll).toBe(true);
+});
