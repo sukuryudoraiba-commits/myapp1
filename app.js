@@ -24,7 +24,7 @@ const state = {
   cards: [],
   tab: 'home',
   binder: null, // 開いているフォルダ { id, page, show: 'all' | 'missing' | 'dupes' }
-  filter: { setId: '', rarity: '', category: '', own: 'all', q: '' },
+  filter: { setId: '', group: '', rarity: '', category: '', own: 'all', q: '' },
 };
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -34,10 +34,25 @@ const setById = (id) => state.sets.find((s) => s.id === id);
 const cardById = (id) => state.cards.find((c) => c.id === id);
 const setName = (id) => setById(id)?.name || '未分類';
 
+/* ---------- 番号ルールのグループ（docs/design.md 5.5） ---------- */
+const ruleName = (r) => r.label || r.prefix || '番号だけ';
+// カードの番号の頭の文字から、グループ（ルール）を決める。保存はせず、いつもルールから求める
+function groupOf(c) {
+  const s = setById(c.setId);
+  return s?.rules?.length ? Store.matchRule(s.rules, c.no) : null;
+}
+const groupNameOf = (c) => { const r = groupOf(c); return r ? ruleName(r) : ''; };
+const groupIndex = (c) => { const r = groupOf(c); return r ? setById(c.setId).rules.indexOf(r) : 1e6; };
+// 絞り込みの選択肢：対象のカードにあるグループ名
+function groupNames(cards) {
+  return [...new Set(cards.map(groupNameOf).filter(Boolean))];
+}
+
 function sortCards(list) {
   const order = new Map(state.sets.map((s, i) => [s.id, i]));
   return [...list].sort((a, b) =>
     (order.get(a.setId) ?? 1e9) - (order.get(b.setId) ?? 1e9) ||
+    groupIndex(a) - groupIndex(b) ||
     String(a.no).localeCompare(String(b.no), 'ja', { numeric: true }) ||
     a.name.localeCompare(b.name, 'ja'));
 }
@@ -193,7 +208,9 @@ function viewBinder() {
   if (!f) { state.binder = null; return viewHome(); }
   const p = folderProgress(f);
   const all = folderCards(f);
-  const list = all.filter((c) => b.show === 'missing' ? c.qty <= 0 : b.show === 'dupes' ? c.qty >= 2 : true);
+  const groups = groupNames(all);
+  if (b.group && !groups.includes(b.group)) b.group = '';
+  const list = all.filter((c) => (b.show === 'missing' ? c.qty <= 0 : b.show === 'dupes' ? c.qty >= 2 : true) && (!b.group || groupNameOf(c) === b.group));
   const per = f.pocketsPerPage;
   const pages = Math.max(1, Math.ceil(list.length / per));
   b.page = Math.min(Math.max(0, b.page), pages - 1);
@@ -213,6 +230,7 @@ function viewBinder() {
           <span id="binder-pct">${p.total ? `${p.pct}%（${p.owned} / ${p.total}）${p.owned >= p.total ? ' 👑' : ''}` : '0%（0 / 0）'}</span></div>
         <div class="bfilter" role="group" aria-label="絞り込み">${BINDER_SHOW.map(([v, l]) =>
           `<button class="chipbtn" data-action="binder-show" data-v="${v}" aria-pressed="${b.show === v}">${l}</button>`).join('')}</div>
+        ${groups.length ? `<select class="bgroup" data-bgroup aria-label="グループで絞り込み">${option('', 'すべてのグループ', b.group || '')}${groups.map((g) => option(g, g, b.group)).join('')}</select>` : ''}
       </div>
       ${list.length ? `<div class="pockets-grid n${per}" id="binder-pages" data-page="${b.page}">${pockets}</div>` : `<div class="empty bempty">${msg}</div>`}
       <div class="bnav">
@@ -307,6 +325,7 @@ function filteredCards() {
   const q = f.q.trim().toLowerCase();
   return sortCards(state.cards.filter((c) => {
     if (f.setId === NO_SET ? c.setId : f.setId && c.setId !== f.setId) return false;
+    if (f.group && groupNameOf(c) !== f.group) return false;
     if (f.rarity && c.rarity !== f.rarity) return false;
     if (f.category && c.category !== f.category) return false;
     if (f.own === 'owned' && c.qty === 0) return false;
@@ -331,6 +350,7 @@ function cardResults() {
       </button>
       <div class="info">
         <div class="no">${esc(setName(c.setId))}${c.no ? ` · No.${esc(c.no)}` : ''}</div>
+        ${groupNameOf(c) ? `<div class="grp">${esc(groupNameOf(c))}</div>` : ''}
         <div class="nm">${esc(c.name)}</div>
       </div>
       <div class="qty">
@@ -350,6 +370,7 @@ function cardResults() {
 function viewCards() {
   const f = state.filter;
   const rarities = [...new Set([...RARITIES, ...state.cards.map((c) => c.rarity).filter(Boolean)])];
+  const groups = groupNames(state.cards.filter((c) => !f.setId || (f.setId === NO_SET ? !c.setId : c.setId === f.setId)));
   return `
     <div class="filters">
       <input type="search" data-filter="q" placeholder="🔍 名前・ブランド・No.で検索" value="${esc(f.q)}">
@@ -358,6 +379,10 @@ function viewCards() {
         ${state.sets.map((s) => option(s.id, s.name, f.setId)).join('')}
         ${option(NO_SET, '未分類', f.setId)}
       </select>
+      ${groups.length ? `<select data-filter="group" aria-label="グループ">
+        ${option('', '全グループ', f.group)}
+        ${groups.map((g) => option(g, g, f.group)).join('')}
+      </select>` : ''}
       <select data-filter="own">
         ${option('all', '所持：すべて', f.own)}
         ${option('owned', '持っている', f.own)}
@@ -435,13 +460,94 @@ function viewSettings() {
 }
 
 /* ---------- forms ---------- */
+/* ---------- 番号ルール（カタログ作成画面） ---------- */
+let ruleDraft = { rules: [], added: new Set() }; // added = この画面で足したルールの id（カードを作る対象）
+const SEPS = [['', 'なし'], ['-', '「-」'], [' ', '空白']];
+
+// 入力欄の値からルールを作る。作れないときは理由を返す。上限の数字は Store.LIMITS のものを使う
+function readRuleInput() {
+  const L = Store.LIMITS;
+  const v = (k) => $(`#modal [data-rule=${k}]`).value;
+  const raw = { prefix: v('prefix').trim(), sep: v('sep'), digits: parseInt(v('digits'), 10), from: parseInt(v('from'), 10), to: parseInt(v('to'), 10), label: v('label').trim() };
+  if (raw.prefix.length > L.rulePrefix) return { error: `頭の文字は${L.rulePrefix}字までです。` };
+  if (raw.label.length > L.ruleLabel) return { error: `グループ名は${L.ruleLabel}字までです。` };
+  if (!(raw.digits >= 1 && raw.digits <= L.ruleDigits)) return { error: `桁数は1〜${L.ruleDigits}にしてください。` };
+  if (!Number.isInteger(raw.from) || !Number.isInteger(raw.to)) return { error: 'はじめとおわりの数字を入れてください。' };
+  if (raw.from < 1 || raw.to > L.ruleNoMax) return { error: `数字は1〜${L.ruleNoMax}にしてください。` };
+  if (raw.to < raw.from) return { error: 'おわりは、はじめより大きくしてください。' };
+  const count = raw.to - raw.from + 1;
+  if (count > L.ruleCount) return { error: `1つのルールは${L.ruleCount}枚までです（いまは${count}枚）。` };
+  if (String(raw.to).length > raw.digits) return { error: `${raw.digits}桁に入りきらない数字があります。桁数をふやしてください。` };
+  const rule = Store.normRule({ ...raw, id: 'r' + uid() }, 0);
+  if (Store.ruleNo(rule, rule.to).length > L.no) return { error: `番号が${L.no}字より長くなります。頭の文字か桁数を短くしてください。` };
+  const mine = new Set(Store.ruleNos(rule));
+  const hit = ruleDraft.rules.find((r) => Store.ruleNos(r).some((n) => mine.has(n)));
+  if (hit) return { error: `「${ruleName(hit)}」のルールと番号が重なります。` };
+  return { rule };
+}
+
+function rulePreviewText(r) {
+  const n = r.to - r.from + 1;
+  const no = (i) => Store.ruleNo(r, i);
+  const body = n <= 3 ? Array.from({ length: n }, (_, i) => no(r.from + i)).join('、') : `${no(r.from)}、${no(r.from + 1)}、… ${no(r.to)}`;
+  return `${body}（${n}枚）`;
+}
+
+function ruleListHtml() {
+  if (!ruleDraft.rules.length) return '<p class="muted small">まだルールがありません。</p>';
+  return `<ul class="rules">${ruleDraft.rules.map((r) => `
+    <li><div><b>${esc(ruleName(r))}</b><div class="muted small">${esc(rulePreviewText(r))}</div></div>
+      <button type="button" class="btn small" data-action="delete-rule" data-id="${esc(r.id)}" aria-label="ルール「${esc(ruleName(r))}」を削除">削除</button></li>`).join('')}</ul>`;
+}
+
+// 入力中のプレビューと、追加できない理由を出す
+function refreshRuleBox() {
+  const box = $('#rule-preview');
+  if (!box) return;
+  const empty = ['from', 'to'].every((k) => !$(`#modal [data-rule=${k}]`).value);
+  const res = readRuleInput();
+  box.classList.toggle('bad', !!res.error && !empty);
+  box.textContent = empty ? '' : res.error || `できる番号：${rulePreviewText(res.rule)}`;
+  $('#rule-add').disabled = !!res.error;
+}
+
+function addRule() {
+  const res = readRuleInput();
+  if (res.error) return;
+  ruleDraft.rules.push(res.rule);
+  ruleDraft.added.add(res.rule.id);
+  $('#rule-list').innerHTML = ruleListHtml();
+  for (const k of ['from', 'to', 'label']) $(`#modal [data-rule=${k}]`).value = '';
+  refreshRuleBox();
+  $('#modal [data-rule=from]').focus();
+}
+
+function ruleBoxHtml() {
+  const L = Store.LIMITS;
+  return `
+    <div class="field rulebox"><span>番号のルール（あとから足せます）</span>
+      <div id="rule-list">${ruleListHtml()}</div>
+      <div class="two"><label>頭の文字<input data-rule="prefix" maxlength="${L.rulePrefix}" placeholder="例：QX"></label>
+        <label>区切り<select data-rule="sep">${SEPS.map(([v, l]) => `<option value="${esc(v)}" ${v === '-' ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+      <div class="two"><label>桁数<select data-rule="digits">${Array.from({ length: L.ruleDigits }, (_, i) => `<option ${i === 2 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
+        <label>グループ名（任意）<input data-rule="label" maxlength="${L.ruleLabel}" placeholder="例：ふつうの番号"></label></div>
+      <div class="two"><label>はじめ<input data-rule="from" type="number" inputmode="numeric" min="1" max="${L.ruleNoMax}" placeholder="1"></label>
+        <label>おわり<input data-rule="to" type="number" inputmode="numeric" min="1" max="${L.ruleNoMax}" placeholder="30"></label></div>
+      <p id="rule-preview" class="rule-preview" aria-live="polite"></p>
+      <button type="button" class="btn" id="rule-add" data-action="add-rule" disabled>＋ このルールを追加</button>
+      <p class="muted small">1つのルールは${L.ruleCount}枚までです。保存すると、名前が空のカードがまとめてできます。すでにある番号は、そのまま残ります。</p>
+    </div>`;
+}
+
 function setForm(set) {
   const s = set || { id: '', name: '', total: '' };
+  ruleDraft = { rules: (set?.rules || []).map((r) => ({ ...r })), added: new Set() };
   openModal(`
     <h3>${set ? '弾を編集' : '弾を追加'}</h3>
     <form class="form" data-form="set" data-id="${s.id}">
       <label>弾の名前<input name="name" required maxlength="40" value="${esc(s.name)}" placeholder="例：2026 第1弾"></label>
       <label>この弾のカードの全体枚数<input name="total" type="number" min="0" max="999" inputmode="numeric" value="${esc(s.total)}" placeholder="例：60"></label>
+      ${ruleBoxHtml()}
       <div class="actions">
         ${set ? '<button type="button" class="btn danger" data-action="delete-set">削除</button>' : ''}
         <div class="right">
@@ -508,12 +614,21 @@ function refreshFolderPreview() {
   mark('#grad-pane .sw', (b) => d.cover.type === 'gradient' && b.dataset.v === d.cover.value);
 }
 
+// 番号を打つと、番号の頭の文字から決まるグループを見せる
+function refreshGroupHint() {
+  const hint = $('#group-hint');
+  if (!hint) return;
+  const g = groupNameOf({ setId: $('#modal select[name=setId]').value, no: $('#modal input[name=no]').value });
+  hint.textContent = g ? `グループ：${g}` : '';
+}
+
 let pendingPhoto; // undefined = 変更なし, null = 削除, string = 新しい画像
 
 function cardForm(card) {
   const defaultSet = state.filter.setId && state.filter.setId !== NO_SET ? state.filter.setId : (state.sets.at(-1)?.id || '');
   const c = card || { id: '', setId: defaultSet, no: '', name: '', rarity: '', brand: '', category: '', qty: 1, wish: false, memo: '', photo: null };
   pendingPhoto = undefined;
+  setTimeout(refreshGroupHint);
   const brands = [...new Set(state.cards.map((x) => x.brand).filter(Boolean))];
   const rarities = [...new Set([...RARITIES, ...state.cards.map((x) => x.rarity).filter(Boolean)])];
   openModal(`
@@ -536,8 +651,9 @@ function cardForm(card) {
             ${state.sets.map((s) => option(s.id, s.name, c.setId)).join('')}
           </select>
         </label>
-        <label>カードNo.<input name="no" maxlength="12" value="${esc(c.no)}" placeholder="例：01"></label>
+        <label>カードNo.<input name="no" maxlength="${Store.LIMITS.no}" value="${esc(c.no)}" placeholder="例：01"></label>
       </div>
+      <p class="muted small" id="group-hint" aria-live="polite"></p>
       <div class="two">
         <label>レアリティ<input name="rarity" list="dl-rarity" maxlength="12" value="${esc(c.rarity)}" placeholder="例：PR"></label>
         <label>部位
@@ -639,13 +755,20 @@ async function onClick(e) {
   switch (action) {
     case 'close': closeModal(); break;
     case 'new-set': setForm(); break;
+    case 'add-rule': addRule(); break;
+    case 'delete-rule':
+      ruleDraft.rules = ruleDraft.rules.filter((r) => r.id !== el.dataset.id);
+      ruleDraft.added.delete(el.dataset.id);
+      $('#rule-list').innerHTML = ruleListHtml();
+      refreshRuleBox();
+      break;
     case 'edit-set': setForm(setById(id)); break;
     case 'open-set':
       state.filter = { ...state.filter, setId: id, own: 'all' };
       state.tab = 'cards';
       render();
       break;
-    case 'open-folder': state.binder = { id, page: 0, show: 'all' }; render(); window.scrollTo(0, 0); break;
+    case 'open-folder': state.binder = { id, page: 0, show: 'all', group: '' }; render(); window.scrollTo(0, 0); break;
     case 'close-folder': state.binder = null; render(); break;
     case 'binder-show': state.binder.show = el.dataset.v; state.binder.page = 0; render(); break;
     case 'binder-page': state.binder.page = Number(el.dataset.p); render(); break;
@@ -746,9 +869,17 @@ async function onChange(e) {
   const t = e.target;
   if (t.dataset.filter && t.tagName === 'SELECT') {
     state.filter[t.dataset.filter] = t.value;
+    if (t.dataset.filter === 'setId') state.filter.group = '';
     render();
     return;
   }
+  if (t.dataset.bgroup !== undefined && state.binder) {
+    state.binder.group = t.value;
+    state.binder.page = 0;
+    render();
+    return;
+  }
+  if (t.name === 'setId' && t.closest('[data-form=card]')) { refreshGroupHint(); return; }
   if (t.dataset.action === 'photo' && t.files[0]) {
     try {
       pendingPhoto = await resizeImage(t.files[0]);
@@ -788,6 +919,8 @@ async function onChange(e) {
 function onInput(e) {
   const t = e.target;
   if (t.name === 'name' && t.closest('[data-form=folder]')) refreshFolderPreview();
+  if (t.name === 'no' && t.closest('[data-form=card]')) refreshGroupHint();
+  if (t.dataset.rule !== undefined) refreshRuleBox();
   if (t.dataset.filter === 'q') {
     state.filter.q = t.value;
     $('#results').innerHTML = cardResults();
@@ -821,11 +954,24 @@ async function onSubmit(e) {
     closeModal(); toast(old ? '保存しました' : 'フォルダを作りました'); render();
   } else if (form.dataset.form === 'set') {
     const old = setById(form.dataset.id);
-    const draft = { ...(old || { id: uid(), createdAt: Date.now() }), name: fd.get('name').trim(), total: parseInt(fd.get('total'), 10) || 0 };
+    const draft = { ...(old || { id: uid(), createdAt: Date.now() }), name: fd.get('name').trim(), total: parseInt(fd.get('total'), 10) || 0, rules: ruleDraft.rules };
     if (!draft.name) return;
-    const s = await Store.saveSet(draft);
-    if (old) Object.assign(old, s); else state.sets.push(s);
-    closeModal(); toast(old ? '保存しました' : '弾を追加しました'); render();
+    // この画面で足したルールの番号のうち、まだ無いものだけ空のカードを作る（既存のカードは消さない・二重に作らない）
+    const have = new Set(state.cards.filter((c) => c.setId === draft.id).map((c) => c.no));
+    const fresh = [];
+    for (const r of ruleDraft.rules.filter((x) => ruleDraft.added.has(x.id))) {
+      for (const no of Store.ruleNos(r)) {
+        if (have.has(no)) continue;
+        have.add(no);
+        fresh.push({ id: uid() + fresh.length, setId: draft.id, no, name: '', rarity: '', brand: '', category: '', qty: 0, wish: false, trade: false, memo: '', photo: null, createdAt: Date.now(), updatedAt: Date.now() });
+      }
+    }
+    const total = ruleDraft.rules.reduce((n, r) => n + r.to - r.from + 1, 0);
+    draft.total = Math.max(draft.total, total);
+    const res = await Store.saveSetWithCards(draft, fresh);
+    if (old) Object.assign(old, res.set); else state.sets.push(res.set);
+    state.cards.push(...res.cards);
+    closeModal(); toast(res.cards.length ? `${res.cards.length}枚の空きポケットを作りました` : old ? '保存しました' : '弾を追加しました'); render();
   } else if (form.dataset.form === 'card') {
     const old = cardById(form.dataset.id);
     const c = {
@@ -873,7 +1019,11 @@ async function init() {
     state.binder.page += dx < 0 ? 1 : -1;
     render();
   }, { passive: true });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').hidden) closeModal(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('#modal').hidden) closeModal();
+    // ルール欄で Enter：カタログを保存せず、ルールの追加にする
+    if (e.key === 'Enter' && e.target.dataset?.rule !== undefined) { e.preventDefault(); addRule(); }
+  });
   render();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
