@@ -174,7 +174,7 @@ test('360px幅で設定画面・カタログ編集に横スクロールが出な
   await page.click('[data-tab=settings]');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.click('[data-tab=home]');
-  await page.locator('[data-action=edit-set]').first().dispatchEvent('click'); // 右下の「＋」と重なるため
+  await page.locator('[data-action=edit-set]').first().click();
   await expect(page.locator('#modal [data-action=export-share]')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

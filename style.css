@@ -39,7 +39,10 @@ button { cursor: pointer; }
 }
 .topbar h1 { margin: 0; font-size: 18px; letter-spacing: .05em; }
 
-main { max-width: 760px; margin: 0 auto; padding: 16px; }
+main { max-width: 760px; margin: 0 auto; padding: 16px 16px 88px; } /* 下の余白は右下の「＋」ボタン（56px）が内容に重ならないため */
+.rights-list { margin: 0 0 8px; padding-left: 20px; }
+.rights-list li { margin-bottom: 6px; }
+.rights-contact { margin: 8px 0 0; }
 h2 { font-size: 16px; margin: 20px 0 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .muted { color: var(--muted); font-size: 13px; }
 
