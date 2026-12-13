@@ -226,3 +226,14 @@ h2 { font-size: 16px; margin: 20px 0 10px; display: flex; align-items: center; j
 .dot::after { content: ''; position: absolute; inset: 8px; border-radius: 50%; background: var(--muted); opacity: .45; }
 .dot.on::after { background: var(--pink-d); opacity: 1; inset: 6px; }
 .bpage { text-align: center; font-size: 12px; margin-top: 6px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+
+/* カード詳細 */
+.dmeta { margin: -6px 0 10px; overflow-wrap: anywhere; }
+.dbody { display: grid; gap: 12px; }
+.dbody a.btn { display: block; text-align: center; text-decoration: none; }
+.small { font-size: 12px; margin: 0; }
+.dref { display: grid; gap: 6px; }
+.urltext { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.refform { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.refform input { flex: 1 1 140px; min-width: 0; }
+.stepper b { min-width: 48px; text-align: center; font-size: 18px; }
