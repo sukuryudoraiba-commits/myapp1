@@ -242,11 +242,11 @@ CardDef {                       // 共有: ○（事実情報のみ）
 
 Owned {                         // 共有: ×（すべて個人のデータ）
   cardId, qty, wish, trade,
-  photo?: Blob,                 // 自分で撮った写真
+  photo?: string,               // 自分で撮った写真（assets の id）
   memo?: string,
 }
 
-Asset { id, blob, kind: 'icon' | 'cover' }   // 利用者の画像。共有: ×
+Asset { id, blob, kind: 'icon' | 'cover' | 'photo' }   // 利用者の画像。共有: ×
 ```
 
 - 画像URLを持つ項目は**存在しない**（v0.2 の `refImageUrl` は削除）。
@@ -258,8 +258,9 @@ Asset { id, blob, kind: 'icon' | 'cover' }   // 利用者の画像。共有: ×
 - カタログの `rules` / `tagNames` / `source` は、名前の変更・バックアップの復元・古いデータの変換のどれでも残す。保存のたびに `rules` は上限つきで正規化する（label 20字・prefix 8字・sep 2字・digits 1〜4・from〜to は500枚まで、tagNames は各20字）。
 - フォルダは保存時に正規化する：アイコンは絵文字12種・スタンプ（形4・色6・文字1〜2字）・自分の画像（assets の id）、表紙は単色6色・グラデーション6種・柄4種（`cover.pattern`、ベース色は `cover.value`）・自分の画像、ポケット数は9・4・2・1のどれか、名前は40字まで。範囲外の値は既定値にする（バックアップの復元時も同じ）。
 - 自分の画像は `assets` に Blob（png/jpeg/webp/gif。SVG は不可）で保存する。1枚 `LIMITS.assetBytes`（1.5MB）まで、100枚まで。どのフォルダからも使われなくなった画像は、フォルダの保存・削除のときに消す。画面に出す URL は1枚につき1回だけ作り、使わなくなったら revoke する。
-- カードの写真は当面 dataURL のまま Owned に保存する（Blob 化と古い写真の変換は #21）。
-- バックアップ JSON は `version: 2`（`folders` / `catalogs` / `cards` / `owned` / `assets`）。`assets` は `{ id, kind, data }`（data は dataURL）で、本人用のため画像を含む。復元時は写真と同じ基準（png/jpeg/webp/gif の base64 だけ）に加え、大きさの上限と先頭バイトの種類確認をして、合わない画像は読み込まずに捨てる（エラーにはせず、捨てた枚数を知らせる）。その画像を使うフォルダは既定の見た目に戻る。
+- カードの写真も `assets`（`kind: 'photo'`）に Blob で保存し、`Owned.photo` はその id を持つ（DB v3）。長辺520pxのJPEGに端末内で縮小して入れる。どこからも使われなくなった写真は、カードの保存・削除のときに消す。写真は最大3000枚（`LIMITS.photoCount`）。
+- **DB v2 → v3 の変換**：アップグレード処理の中で、`owned.photo` の dataURL を1枚ずつ確かめ（自分の画像と同じ `assetFromBackup`：形式・大きさ・先頭バイト）、Blob にして `assets` へ移す。変換できない写真は「写真なし」にするだけで、ほかのデータには触らない。v1 からの変換でも同じ処理を通る。
+- バックアップ JSON は `version: 3`（`folders` / `catalogs` / `cards` / `owned` / `assets`）。`assets` は `{ id, kind, data }`（data は dataURL）で、本人用のため写真・自分の画像を含む。復元時は png/jpeg/webp/gif の base64 だけを受け付け、大きさの上限（`LIMITS.assetBytes`）と先頭バイトの種類確認をして、合わない画像は読み込まずに捨てる（エラーにはせず、捨てた枚数を知らせる）。合わない写真のカードは写真なしで読み込む。その画像を使うフォルダは既定の見た目に戻る。古い形（`owned.photo` が dataURL の v2 や v0.1 のバックアップ）も、同じ確認を通して Blob にして読み込む。共有ファイル（`toShareCard`）には写真を入れない。
 
 ### 通信について
 アプリは外部サーバーと一切通信しない（アプリ本体の読み込みを除く）。
