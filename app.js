@@ -343,7 +343,7 @@ function cardResults() {
   const list = filteredCards();
   const tiles = list.map((c) => `
     <div class="tile ${c.qty === 0 ? 'unowned' : ''}">
-      <button class="thumb" style="${thumbStyle(c)};border:0" data-action="edit-card" data-id="${c.id}" aria-label="${esc(c.name)}を編集">
+      <button class="thumb" style="${thumbStyle(c)};border:0" data-action="open-card" data-id="${c.id}" aria-label="${esc(c.name)}を開く">
         ${c.rarity ? `<span class="rar">${esc(c.rarity)}</span>` : ''}
         ${c.wish && c.qty === 0 ? '<span class="wish">💖</span>' : ''}
         ${thumbIcon(c)}
@@ -480,8 +480,8 @@ function readRuleInput() {
   if (String(raw.to).length > raw.digits) return { error: `${raw.digits}桁に入りきらない数字があります。桁数をふやしてください。` };
   const rule = Store.normRule({ ...raw, id: 'r' + uid() }, 0);
   if (Store.ruleNo(rule, rule.to).length > L.no) return { error: `番号が${L.no}字より長くなります。頭の文字か桁数を短くしてください。` };
-  const mine = new Set(Store.ruleNos(rule));
-  const hit = ruleDraft.rules.find((r) => Store.ruleNos(r).some((n) => mine.has(n)));
+  // 同じ頭の文字・区切りで数字の範囲が重なるものは、桁数が違っても重なりとみなす
+  const hit = ruleDraft.rules.find((r) => r.prefix === rule.prefix && r.sep === rule.sep && r.from <= rule.to && rule.from <= r.to);
   if (hit) return { error: `「${ruleName(hit)}」のルールと番号が重なります。` };
   return { rule };
 }

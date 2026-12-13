@@ -95,6 +95,7 @@ h2 { font-size: 16px; margin: 20px 0 10px; display: flex; align-items: center; j
 .btn.danger { color: var(--danger); border-color: var(--danger); background: transparent; }
 .btn.small { padding: 4px 10px; font-size: 13px; }
 .btn.block { width: 100%; }
+a.btn { color: var(--text); text-decoration: none; }
 .linkbtn { border: 0; background: none; color: var(--pink-d); font-size: 13px; padding: 4px; }
 
 /* filters */
@@ -235,7 +236,9 @@ h2 { font-size: 16px; margin: 20px 0 10px; display: flex; align-items: center; j
 .dref { display: grid; gap: 6px; }
 .urltext { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
 .refform { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.refform input { flex: 1 1 140px; min-width: 0; }
+.refform input {
+  flex: 1 1 140px; min-width: 0; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card);
+}
 .stepper b { min-width: 48px; text-align: center; font-size: 18px; }
 
 /* 番号ルール（カタログ作成画面）と、グループの絞り込み */

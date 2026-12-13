@@ -93,7 +93,8 @@ test('古いデータが初回起動で変換され、画面では同じよう�
   await page.click('[data-tab=dupes]');
   await expect(page.locator('.item .t')).toHaveText(['リボンブラウス', '未分類のくつ']);
   await page.click('[data-tab=cards]');
-  await page.locator('[data-action=edit-card][data-id=c1]').click();
+  await page.locator('[data-action=open-card][data-id=c1]').click();
+  await page.locator('#modal [data-action=edit-card]').click();
   await expect(page.locator('textarea[name=memo]')).toHaveValue('メモあり');
   await expect(page.locator('input[name=brand]')).toHaveValue('テスト店');
   await expect(page.locator('#preview')).toHaveAttribute('style', /background-image/);
@@ -222,6 +223,7 @@ test('バックアップで rules が残り、復元時に上限がかかる', a
   }));
   await page.click('[data-tab=settings]');
   await page.setInputFiles('input[data-action=import]', file);
+  await expect(page.locator('#toast')).toHaveText('復元しました'); // 保存の完了を待つ
   await page.click('[data-tab=home]');
   let d = await dump(page);
   expect(d.catalogs.find((c) => c.id === 'k1').rules).toEqual(RULES);
@@ -241,6 +243,7 @@ test('バックアップで rules が残り、復元時に上限がかかる', a
   expect(out.catalogs.find((c) => c.id === 'k1').rules).toEqual(RULES);
   await page.click('[data-action=wipe]');
   await page.setInputFiles('input[data-action=import]', path);
+  await expect(page.locator('#toast')).toHaveText('復元しました');
   await page.click('[data-tab=home]');
   d = await dump(page);
   expect(d.catalogs.find((c) => c.id === 'k1').rules).toEqual(RULES);
@@ -253,4 +256,34 @@ test('古いデータの変換でも、rules を持つ弾は残る', async ({ pa
   const d = await dump(page);
   expect(d.catalogs[0].rules).toEqual(RULES);
   expect(d.catalogs[0].tagNames).toEqual(['種類']);
+});
+
+test('写真データが安全な形でないバックアップは、エラーにならず写真なしで読み込まれる', async ({ page }, testInfo) => {
+  const w = watch(page);
+  await page.goto('/');
+  const bad = [
+    'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
+    'data:image/png;base64,AAAA);background:url(https://example.invalid/x.png',
+    'data:image/png;base64,AA AA',
+    'data:image/jpeg;base64,',
+    'data:image/png,AAAA',
+    'https://example.invalid/x.png',
+  ];
+  const owned = [{ cardId: 'g0', qty: 1, memo: '', photo: PHOTO }, ...bad.map((photo, i) => ({ cardId: 'g' + (i + 1), qty: 1, memo: '', photo }))];
+  const file = testInfo.outputPath('bad-photo.json');
+  fs.writeFileSync(file, JSON.stringify({
+    app: 'card-closet', version: 2, folders: [], assets: [],
+    catalogs: [{ id: 'k1', name: 'A', rules: [], tagNames: [], total: 0, createdAt: 1 }],
+    cards: owned.map((o, i) => ({ id: o.cardId, catalogId: 'k1', no: String(i + 1), name: 'カード' + i, rarity: '', createdAt: 1, updatedAt: 1 })),
+    owned,
+  }));
+  await page.click('[data-tab=settings]');
+  await page.setInputFiles('input[data-action=import]', file);
+  await expect(page.locator('#toast')).toHaveText('復元しました');
+  const d = await dump(page);
+  expect(d.owned).toHaveLength(bad.length + 1);
+  expect(d.owned.find((o) => o.cardId === 'g0').photo).toBe(PHOTO);
+  for (let i = 1; i <= bad.length; i++) expect(d.owned.find((o) => o.cardId === 'g' + i).photo || null).toBeNull();
+  expect(w.errors).toEqual([]);
+  expect(w.external).toEqual([]);
 });

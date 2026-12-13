@@ -196,3 +196,23 @@ test('バインダー表示では「＋」を隠し、360px幅で「つぎ ›�
   await page.click('[data-action=close-folder]');
   await expect(page.locator('#fab')).toBeVisible();
 });
+
+test('カード一覧から開いても、まず詳細画面が開き、「編集」から編集画面へ進める', async ({ page }) => {
+  await setup(page);
+  await page.click('[data-tab=cards]');
+  await page.locator('.tile', { hasText: 'No.01' }).locator('.thumb').click();
+  await expect(page.locator('#modal [data-action=edit-card]')).toBeVisible();
+  await expect(page.locator('#modal input[name=name]')).toHaveCount(0);
+  await page.locator('#modal [data-action=edit-card]').click();
+  await expect(page.locator('#modal input[name=name]')).toBeVisible();
+});
+
+test('詳細画面のリンクは文字色がそろい、URL入力欄は他の入力欄と同じ枠になる', async ({ page }) => {
+  await setup(page);
+  await page.click('[data-tab=cards]');
+  await page.locator('.tile', { hasText: 'No.02' }).locator('.thumb').click();
+  const text = await page.evaluate(() => getComputedStyle(document.body).color);
+  expect(await page.locator('#search-link').evaluate((e) => getComputedStyle(e).color)).toBe(text);
+  const input = page.locator('.refform input');
+  expect(await input.evaluate((e) => getComputedStyle(e).borderRadius)).toBe('10px');
+});

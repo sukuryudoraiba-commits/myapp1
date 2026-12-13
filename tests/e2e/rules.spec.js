@@ -101,6 +101,7 @@ test('既存のカタログにルールを足すと、足りない番号だけ�
   // 1枚に名前をつけて持っていることにする
   await page.click('[data-tab=cards]');
   await page.locator('.tile', { hasText: 'No.QX-003' }).locator('.thumb').click();
+  await page.locator('#modal [data-action=edit-card]').click();
   await page.fill('input[name=name]', 'ひとつめ');
   await page.fill('input[name=qty]', '2');
   await page.locator('#modal button.primary').click();
@@ -201,4 +202,26 @@ test('バインダー表示でもグループで絞り込める（360px幅で横
   expect(over).toBe(false);
   expect(w.external).toEqual([]);
   expect(w.errors).toEqual([]);
+});
+
+test('桁数だけ違うルールでも、数字の範囲が重なれば追加できない。重ならなければ追加できる', async ({ page }) => {
+  await page.goto('/');
+  await newSet(page, 'ためし弾');
+  await addRule(page, { prefix: 'QX', digits: '2', from: 1, to: 30 });
+
+  await fillRule(page, { prefix: 'QX', digits: '3', from: 20, to: 40 });
+  await expect(page.locator('#rule-preview')).toContainText('重なります');
+  await expect(page.locator('#rule-add')).toBeDisabled();
+
+  await fillRule(page, { prefix: 'QX', digits: '3', from: 1, to: 30 });
+  await expect(page.locator('#rule-preview')).toContainText('重なります');
+  await expect(page.locator('#rule-add')).toBeDisabled();
+
+  // 重ならない範囲・別の頭の文字は、桁数が違っても追加できる
+  await fillRule(page, { prefix: 'QX', digits: '3', from: 31, to: 60 });
+  await expect(page.locator('#rule-add')).toBeEnabled();
+  await fillRule(page, { prefix: 'ZZ', digits: '3', from: 1, to: 30 });
+  await expect(page.locator('#rule-add')).toBeEnabled();
+  await page.click('#rule-add');
+  await expect(page.locator('#rule-list li')).toHaveCount(2);
 });
