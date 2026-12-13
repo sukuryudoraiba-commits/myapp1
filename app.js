@@ -500,6 +500,10 @@ function viewSettings() {
       <label class="btn block" style="text-align:center">⬆️ バックアップから復元
         <input type="file" accept="application/json,.json" data-action="import" hidden>
       </label>
+      <label class="btn block" style="text-align:center">📥 カタログの共有ファイルを読み込む
+        <input type="file" accept="application/json,.json" data-action="import-share" hidden>
+      </label>
+      <p class="muted small">友だちの共有ファイルは、新しいカタログとして追加されます（持っているカードの記録は空です）。</p>
       <button class="btn block danger" data-action="wipe">🗑 すべてのデータを削除</button>
     </div>
     <h2>このアプリについて</h2>
@@ -604,6 +608,7 @@ function setForm(set) {
       ${ruleBoxHtml()}
       <div class="actions">
         ${set ? '<button type="button" class="btn danger" data-action="delete-set">削除</button>' : ''}
+        ${set ? `<button type="button" class="btn" data-action="export-share" data-id="${esc(s.id)}">📤 共有ファイルを書き出す</button>` : ''}
         <div class="right">
           <button type="button" class="btn" data-action="close">キャンセル</button>
           <button class="btn primary">保存</button>
@@ -769,7 +774,9 @@ function usePattern() { folderDraft.cover = { type: 'pattern', ...folderDraft.pa
 // 自分の画像を端末の中で加工する（P2：外には出さない）。アイコンは正方形に切り抜き、表紙は縮小
 function makeImageBlob(file, kind) {
   return new Promise((resolve, reject) => {
-    if (!Store.ASSET_MIME.includes(file.type)) { reject(new Error('png・jpeg・webp・gif の画像を選んでください')); return; }
+    // カードの写真は JPEG に作り直して保存するので、元の種類は SVG 以外の画像なら受け付ける（HEIC など）。フォルダの画像は従来どおり
+    const okType = kind === 'photo' ? /^image\//.test(file.type) && file.type !== 'image/svg+xml' : Store.ASSET_MIME.includes(file.type);
+    if (!okType) { reject(new Error(kind === 'photo' ? '写真（画像のファイル）を選んでください' : 'png・jpeg・webp・gif の画像を選んでください')); return; }
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
@@ -790,7 +797,7 @@ function makeImageBlob(file, kind) {
       }
       cv.toBlob((b) => (b ? resolve(b) : reject(new Error('画像を作れませんでした'))), 'image/jpeg', 0.85);
     };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('画像を読み込めませんでした')); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error(kind === 'photo' ? 'この写真は読み込めませんでした。ほかの写真を選んでみてください' : '画像を読み込めませんでした')); };
     img.src = url;
   });
 }
@@ -1122,6 +1129,20 @@ async function onClick(e) {
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       break;
     }
+    case 'export-share': {
+      const set = setById(id);
+      if (!set) break;
+      if (!confirm('共有ファイルには、番号・名前・レアリティ・タグだけが入ります（写真・メモ・持っている枚数は入りません）。\n\nこのリストは、自分で作成したものですか？')) break;
+      const share = await Store.exportShare(set.id);
+      if (!share) break;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(share)], { type: 'application/json' }));
+      a.download = `catalog-share-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      toast('共有ファイルを書き出しました');
+      break;
+    }
     case 'wipe':
       if (!confirm('すべての弾とカードを削除します。元に戻せません。よろしいですか？')) return;
       await Store.wipe();
@@ -1188,9 +1209,26 @@ async function onChange(e) {
     toast('保存しました');
     return;
   }
+  if (t.dataset.action === 'import-share' && t.files[0]) {
+    const file = t.files[0];
+    t.value = '';
+    if (file.size > Store.LIMITS.shareBytes) { toast('ファイルが大きすぎます'); return; }
+    try {
+      let data;
+      try { data = JSON.parse(await file.text()); } catch { toast('共有ファイルを読み込めませんでした'); return; }
+      const p = Store.parseShare(data, uid);
+      if (p.error === 'backup') { toast('これはバックアップのファイルです。「バックアップから復元」から読み込んでください'); return; }
+      if (p.error) { toast('共有ファイルを読み込めませんでした'); return; }
+      await Store.addShared(p);
+      await load();
+      toast(`「${p.catalog.name}」を追加しました（${p.cards.length}枚）`); render();
+    } catch { toast('共有ファイルを読み込めませんでした'); }
+    return;
+  }
   if (t.dataset.action === 'import' && t.files[0]) {
     try {
       const data = JSON.parse(await t.files[0].text());
+      if (data && data.kind === 'catalog-share') { toast('これは共有ファイルです。「カタログの共有ファイルを読み込む」から読み込んでください'); t.value = ''; return; }
       const b = Store.parseBackup(data);
       if (!b) throw new Error();
       if (!confirm(`弾 ${b.catalogs.length} 件・カード ${b.cards.length} 種類を復元します。\n今のデータは置き換えられます。よろしいですか？`)) return;

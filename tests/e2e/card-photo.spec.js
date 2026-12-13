@@ -94,8 +94,15 @@ test('写真は Blob で assets に入り、置き換え・外すと古い写真
 
   // 画像以外は選べない
   await page.locator('input[data-action=detail-photo]').setInputFiles({ name: 'x.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') });
-  await expect(page.locator('#toast')).toContainText('png・jpeg・webp・gif');
+  await expect(page.locator('#toast')).toContainText('写真（画像のファイル）');
   expect((await dump(page)).assets).toHaveLength(1);
+  // HEIC など png/jpeg/webp/gif 以外の画像でも受け付ける。ブラウザが読めないときはやさしいメッセージを出す
+  await page.locator('input[data-action=detail-photo]').setInputFiles({ name: 'x.heic', mimeType: 'image/heic', buffer: Buffer.from('not really an image') });
+  await expect(page.locator('#toast')).toContainText('この写真は読み込めませんでした');
+  expect((await dump(page)).assets).toHaveLength(1);
+  // 種類が heic と名乗っていても、中身が読める画像なら JPEG に作り直して保存される
+  await page.locator('input[data-action=detail-photo]').setInputFiles({ name: 'y.heic', mimeType: 'image/heic', buffer: await makeImg(page, 'image/png', '#3a3') });
+  await expect.poll(async () => (await dump(page)).assets[0].type).toBe('image/jpeg');
   await page.click('#modal [data-action=close]');
 
   // 描き直しを繰り返しても、URL は増えない
