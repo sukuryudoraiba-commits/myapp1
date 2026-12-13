@@ -26,7 +26,7 @@ jobs:
       - name: Collect site files
         run: |
           mkdir _site
-          cp -r index.html style.css app.js sw.js manifest.webmanifest icons mock docs _site/
+          cp -r index.html style.css app.js sw.js manifest.webmanifest js icons mock docs _site/
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
