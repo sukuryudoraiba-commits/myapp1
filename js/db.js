@@ -11,7 +11,7 @@ const DB_NAME = 'card-closet';
 const DB_VERSION = 2;
 
 // 保存時の文字数の上限（長文が入り込まないようにする。P4）
-const LIMITS = { name: 40, no: 12, rarity: 12, tag: 40, memo: 200, ruleLabel: 20, rulePrefix: 8, ruleSep: 2, ruleCount: 500, ruleDigits: 4, ruleNoMax: 9999, tagName: 20 };
+const LIMITS = { name: 40, no: 12, rarity: 12, tag: 40, memo: 200, ruleLabel: 20, rulePrefix: 8, ruleSep: 2, ruleCount: 500, ruleDigits: 4, ruleNoMax: 9999, tagName: 20, source: 40, importRows: 1000, importChars: 100000 };
 // v0.1 の「ブランド」「部位」は、カードの tags に入れる
 const TAG_NAMES = ['ブランド', '部位'];
 
@@ -93,7 +93,7 @@ function normCatalog(s) {
     total: toInt(s.total),
     createdAt: Number(s.createdAt) || 0,
   };
-  if (typeof s.source === 'string' && s.source.trim()) out.source = clip(s.source, LIMITS.name);
+  if (typeof s.source === 'string' && s.source.trim()) out.source = clip(s.source, LIMITS.source);
   return out;
 }
 

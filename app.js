@@ -179,7 +179,7 @@ function viewHome() {
       ${shelf}
       <button class="binder add" data-action="new-folder" aria-label="フォルダを作る"><div class="cover">＋</div><div class="nm">新しいフォルダ</div></button>
     </div>
-    <h2>カタログ（弾ごとのコンプ率） <button class="btn small" data-action="new-set">＋ 弾を追加</button></h2>
+    <h2>カタログ（弾ごとのコンプ率） <button class="btn small" data-action="new-set">＋ 弾を追加</button> <button class="btn small" data-action="open-import">📋 リストから取り込む</button></h2>
     ${sets || `
       <div class="empty"><span class="big">📦</span>
         まずは「弾」を追加しましょう。<br>弾の名前と、その弾のカードの全体枚数を入れるとコンプ率がわかります。
@@ -560,6 +560,154 @@ function setForm(set) {
   $('#modal input[name=name]').focus();
 }
 
+/* ---------- リストの貼り付け・CSV の取り込み（docs/design.md 5.6）※補助 ---------- */
+const IMPORT_NOTICE = '取り込むのは番号や名前などの情報だけにしてください。他のサイトのリストを使うときは、そのサイトの利用規約を確認し、個人で使う範囲にとどめてください。';
+const IMPORT_SEPS = ',\t、，';
+const HEAD_RE = { no: /^(no\.?|number|#|番号|ナンバー)$/i, name: /^(name|名前|名称|なまえ|カード名)$/i, rarity: /^(rarity|レアリティ|レア|レア度)$/i };
+let importDraft = { rows: [], long: 0, bad: 0, merged: 0 };
+
+// 1行を項目に分ける。カンマ・タブ・読点があればそれで分け（"…" で囲めば中の区切りは文字）、なければ空白で分ける
+function splitFields(line) {
+  if (![...IMPORT_SEPS].some((ch) => line.includes(ch))) {
+    const t = line.trim().split(/[\s　]+/);
+    // 空白区切りは、4つ以上なら2つめ以降を名前としてまとめる（名前に空白があってもよい）
+    return t.length > 3 ? [t[0], t.slice(1).join(' '), ''] : t;
+  }
+  const out = [];
+  let cur = '', q = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (q) { if (ch === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+    else if (ch === '"' && !cur.trim()) { q = true; cur = ''; }
+    else if (IMPORT_SEPS.includes(ch)) { out.push(cur.trim()); cur = ''; }
+    else cur += ch;
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+// 貼り付けた文字を「番号・名前・レアリティ」の行にする。長すぎる行は除外して数える（P4）
+function parseList(text) {
+  const L = Store.LIMITS;
+  const lines = String(text ?? '').slice(0, L.importChars).split(/\r?\n/).filter((l) => l.trim());
+  const res = { rows: [], long: 0, bad: 0, merged: 0 };
+  let cols = { no: 0, name: 1, rarity: 2 };
+  const byNo = new Map();
+  lines.forEach((line, i) => {
+    const f = splitFields(line);
+    if (i === 0) { // 見出しの行（番号・名前・レアリティ など）があれば、列の順番を読みとる
+      const m = {};
+      f.forEach((x, k) => { for (const key of Object.keys(HEAD_RE)) if (HEAD_RE[key].test(x) && !(key in m)) m[key] = k; });
+      if ('no' in m && Object.keys(m).length >= 2) { cols = { no: m.no, name: m.name ?? -1, rarity: m.rarity ?? -1 }; return; }
+    }
+    if (byNo.size + res.long + res.bad >= L.importRows) { res.bad++; return; }
+    const get = (k) => (k >= 0 ? (f[k] || '').trim() : '');
+    const row = { no: get(cols.no), name: get(cols.name), rarity: get(cols.rarity) };
+    if (row.name.length > L.name) { res.long++; return; }
+    if (!row.no || row.no.length > L.no || row.rarity.length > L.rarity) { res.bad++; return; }
+    if (byNo.has(row.no)) res.merged++;
+    byNo.set(row.no, row); // 同じ番号が2回あれば、あとの行を使う
+  });
+  res.rows = [...byNo.values()];
+  return res;
+}
+
+const importTarget = () => $('#modal [data-import=target]').value; // '' = 新しいカタログ
+
+function importDialog() {
+  importDraft = { rows: [], long: 0, bad: 0, merged: 0 };
+  openModal(`
+    <h3>リストから取り込む</h3>
+    <form class="form" data-form="import">
+      <div class="notice" id="import-notice">${esc(IMPORT_NOTICE)}</div>
+      <label>取り込み先
+        <select data-import="target">${option('', '新しいカタログを作る', '')}${state.sets.map((s) => option(s.id, s.name, '')).join('')}</select>
+      </label>
+      <label id="import-newname">新しいカタログの名前<input data-import="name" maxlength="${Store.LIMITS.name}" placeholder="例：ためしの弾"></label>
+      <label>リストを貼り付け（1行に1枚：番号、名前、レアリティ）
+        <textarea data-import="text" rows="6" placeholder="例：&#10;QX-001, ためしカード, R&#10;QX-002, もうひとつ, N"></textarea>
+      </label>
+      <label class="btn" style="text-align:center;color:var(--text)">📄 CSVファイルを選ぶ
+        <input type="file" accept=".csv,.txt,text/csv,text/plain" data-action="import-csv" hidden>
+      </label>
+      <label>出典メモ（任意。この端末だけに保存し、共有ファイルには入れません）
+        <input data-import="source" maxlength="${Store.LIMITS.source}" placeholder="例：自分で作ったリスト">
+      </label>
+      <div id="import-preview" class="import-preview" aria-live="polite"></div>
+      <div class="actions"><div class="right">
+        <button type="button" class="btn" data-action="close">キャンセル</button>
+        <button class="btn primary" id="import-go" disabled>取り込む</button>
+      </div></div>
+    </form>`);
+  refreshImport();
+}
+
+const PREVIEW_MAX = 50;
+function refreshImport() {
+  const box = $('#import-preview');
+  if (!box) return;
+  const text = $('#modal [data-import=text]').value;
+  const target = importTarget();
+  $('#import-newname').hidden = !!target;
+  importDraft = parseList(text);
+  const d = importDraft;
+  const have = new Map(state.cards.filter((c) => c.setId === target).map((c) => [c.no, c]));
+  const upd = target ? d.rows.filter((r) => have.has(r.no)).length : 0;
+  const nameOk = target || $('#modal [data-import=name]').value.trim();
+  $('#import-go').disabled = !d.rows.length || !nameOk;
+  if (!text.trim()) { box.innerHTML = ''; return; }
+  const ex = d.long + d.bad;
+  const rows = d.rows.slice(0, PREVIEW_MAX).map((r) => `
+    <tr><td>${esc(r.no)}</td><td>${esc(r.name)}</td><td>${esc(r.rarity)}</td><td>${have.has(r.no) ? '更新' : '新規'}</td></tr>`).join('');
+  box.innerHTML = `
+    <p><b id="import-count">取り込める行：${d.rows.length}行</b>${target ? `（新規 ${d.rows.length - upd}、更新 ${upd}）` : ''}</p>
+    <p id="import-excluded" class="${ex ? 'bad' : ''}">除外した行：${ex}行${ex ? `（名前が${Store.LIMITS.name}字をこえる行 ${d.long}、番号がない・長すぎる行など ${d.bad}）` : ''}</p>
+    ${d.merged ? `<p class="muted small">同じ番号の行は、あとの行を使います（${d.merged}行）。</p>` : ''}
+    ${d.rows.length ? `<div class="tablewrap"><table class="itable"><thead><tr><th>番号</th><th>名前</th><th>レア</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}
+    ${d.rows.length > PREVIEW_MAX ? `<p class="muted small">ほか ${d.rows.length - PREVIEW_MAX}行</p>` : ''}
+    ${target ? '<p class="muted small">同じ番号のカードは、名前とレアリティだけ更新します。持っている枚数・写真・メモは変わりません。</p>' : ''}`;
+}
+
+async function runImport() {
+  const d = importDraft;
+  if (!d.rows.length) return;
+  const targetId = importTarget();
+  const source = $('#modal [data-import=source]').value.trim();
+  let set;
+  if (targetId) set = { ...setById(targetId) };
+  else {
+    const name = $('#modal [data-import=name]').value.trim();
+    if (!name) return;
+    set = { id: uid(), name, total: 0, createdAt: Date.now(), rules: [] };
+  }
+  const now = Date.now();
+  const have = new Map(state.cards.filter((c) => c.setId === set.id).map((c) => [c.no, c]));
+  const views = [];
+  let added = 0, updated = 0;
+  d.rows.forEach((r, i) => {
+    const old = have.get(r.no);
+    if (old) { // 同じ番号：名前とレアリティだけ。所持データ・写真・メモはそのまま
+      views.push({ ...old, name: r.name || old.name, rarity: r.rarity || old.rarity, updatedAt: now });
+      updated++;
+    } else {
+      views.push({ id: uid() + i, setId: set.id, no: r.no, name: r.name, rarity: r.rarity, brand: '', category: '', qty: 0, wish: false, trade: false, memo: '', photo: null, createdAt: now, updatedAt: now });
+      added++;
+    }
+  });
+  set.total = Math.max(set.total || 0, have.size + added);
+  if (source) set.source = source;
+  const res = await Store.saveSetWithCards(set, views);
+  const i = state.sets.findIndex((s) => s.id === res.set.id);
+  if (i >= 0) state.sets[i] = res.set; else state.sets.push(res.set);
+  for (const c of res.cards) {
+    const k = state.cards.findIndex((x) => x.id === c.id);
+    if (k >= 0) state.cards[k] = c; else state.cards.push(c);
+  }
+  closeModal();
+  toast(`${added}枚を追加、${updated}枚を更新しました`);
+  render();
+}
+
 let folderDraft;
 
 function swatchHtml(kind, value, label, style, text = '') {
@@ -756,6 +904,7 @@ async function onClick(e) {
     case 'close': closeModal(); break;
     case 'new-set': setForm(); break;
     case 'add-rule': addRule(); break;
+    case 'open-import': importDialog(); break;
     case 'delete-rule':
       ruleDraft.rules = ruleDraft.rules.filter((r) => r.id !== el.dataset.id);
       ruleDraft.added.delete(el.dataset.id);
@@ -879,6 +1028,17 @@ async function onChange(e) {
     render();
     return;
   }
+  if (t.dataset.import === 'target') { refreshImport(); return; }
+  if (t.dataset.action === 'import-csv') {
+    const file = t.files[0];
+    if (file) {
+      if (file.size > Store.LIMITS.importChars * 4) toast('ファイルが大きすぎます');
+      else $('#modal [data-import=text]').value = await file.text();
+      refreshImport();
+    }
+    t.value = '';
+    return;
+  }
   if (t.name === 'setId' && t.closest('[data-form=card]')) { refreshGroupHint(); return; }
   if (t.dataset.action === 'photo' && t.files[0]) {
     try {
@@ -921,6 +1081,7 @@ function onInput(e) {
   if (t.name === 'name' && t.closest('[data-form=folder]')) refreshFolderPreview();
   if (t.name === 'no' && t.closest('[data-form=card]')) refreshGroupHint();
   if (t.dataset.rule !== undefined) refreshRuleBox();
+  if (t.dataset.import !== undefined) refreshImport();
   if (t.dataset.filter === 'q') {
     state.filter.q = t.value;
     $('#results').innerHTML = cardResults();
@@ -931,6 +1092,7 @@ async function onSubmit(e) {
   e.preventDefault();
   const form = e.target;
   const fd = new FormData(form);
+  if (form.dataset.form === 'import') { await runImport(); return; }
   if (form.dataset.form === 'refurl') {
     const raw = String(fd.get('url') ?? '').trim();
     const url = Store.safeUrl(raw);
