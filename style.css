@@ -189,9 +189,40 @@ h2 { font-size: 16px; margin: 20px 0 10px; display: flex; align-items: center; j
 .sheet .preview .nm { font-size: 13px; font-weight: 700; max-width: 100%; overflow-wrap: anywhere; text-align: center; }
 .field { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
-.sw { width: 40px; height: 40px; border-radius: 10px; border: 2px solid var(--line); padding: 0; font-size: 22px; background-color: var(--card); background-clip: padding-box; display: grid; place-items: center; }
+.sw { width: 40px; height: 40px; border-radius: 10px; border: 2px solid var(--muted); padding: 0; font-size: 22px; background-color: var(--card); background-clip: padding-box; display: grid; place-items: center; }
 .sw.on { border-color: var(--pink-d); box-shadow: 0 0 0 2px var(--pink-d); }
 .pockets { display: flex; gap: 8px; }
 .form .chip { display: inline-flex; flex-direction: row; align-items: center; gap: 4px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--text); }
 .form .chip input { width: auto; }
 .checks { display: grid; gap: 6px; }
+
+/* バインダー表示（docs/design.md 5.3） */
+.binderview { border-radius: 10px 18px 18px 10px; padding: 10px; box-shadow: inset 10px 0 0 rgba(0,0,0,.12); }
+.bhead { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: grid; gap: 8px; margin-bottom: 10px; }
+.btop { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.btitle { margin: 0; justify-content: flex-start; overflow-wrap: anywhere; }
+.bprog { display: grid; gap: 4px; font-size: 13px; }
+.bprog .bar { height: 10px; background: var(--line); border-radius: 99px; overflow: hidden; }
+.bprog .bar i { display: block; height: 100%; background: linear-gradient(90deg, #ff8ac0, #c08bff); }
+.bfilter { display: flex; gap: 6px; flex-wrap: wrap; }
+.chipbtn { border: 1px solid var(--line); background: var(--bg); border-radius: 99px; padding: 5px 12px; font-size: 13px; }
+.chipbtn[aria-pressed=true] { background: var(--pink); border-color: var(--pink); color: #fff; font-weight: 700; }
+.pockets-grid { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pockets-grid.n4, .pockets-grid.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pockets-grid.n1 { grid-template-columns: minmax(0, 1fr); max-width: 260px; margin: 0 auto; }
+.pocket { aspect-ratio: 5 / 7; min-width: 0; border-radius: 8px; padding: 6px 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; position: relative; overflow: hidden; background-size: cover; background-position: center; font-size: 12px; }
+.pocket .pno { font-size: 11px; font-weight: 800; }
+.pocket .pnm { font-weight: 700; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.pocket.own { border: 1px solid rgba(0,0,0,.15); color: #3a2a35; }
+.pocket.own.photo .pno { position: absolute; top: 4px; left: 4px; background: rgba(0,0,0,.55); color: #fff; padding: 1px 5px; border-radius: 6px; }
+.pocket .pqty { position: absolute; right: 4px; bottom: 4px; background: #3a2a35; color: #fff; font-weight: 800; padding: 1px 6px; border-radius: 99px; font-size: 12px; }
+.pocket.empty { background: var(--card); border: 2px dashed var(--muted); color: var(--text); }
+.pocket.empty .pmiss { font-size: 11px; color: var(--muted); }
+.bempty { background: var(--card); border-radius: 12px; padding: 24px 12px; }
+.bnav { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 10px; background: var(--card); border-radius: 12px; padding: 6px 8px; }
+.bnav .btn:disabled { opacity: .4; }
+.dots { display: flex; gap: 2px; flex-wrap: wrap; justify-content: center; min-width: 0; }
+.dot { width: 24px; height: 24px; border: 0; background: none; padding: 0; position: relative; }
+.dot::after { content: ''; position: absolute; inset: 8px; border-radius: 50%; background: var(--muted); opacity: .45; }
+.dot.on::after { background: var(--pink-d); opacity: 1; inset: 6px; }
+.bpage { text-align: center; font-size: 12px; margin-top: 6px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); }

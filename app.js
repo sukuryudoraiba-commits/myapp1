@@ -23,6 +23,7 @@ const state = {
   sets: [],
   cards: [],
   tab: 'home',
+  binder: null, // 開いているフォルダ { id, page, show: 'all' | 'missing' | 'dupes' }
   filter: { setId: '', rarity: '', category: '', own: 'all', q: '' },
 };
 
@@ -68,6 +69,11 @@ function folderProgress(f) {
   return { owned, total: list.length, pct: list.length ? Math.round((owned / list.length) * 100) : 0 };
 }
 
+function folderCards(f) {
+  const ids = new Set(f.catalogIds);
+  return sortCards(state.cards.filter((c) => ids.has(c.setId)));
+}
+
 function coverHtml(f, p) {
   return `<div class="cover" style="background:${esc(coverCss(f.cover))}"><div class="ic">${esc(f.icon.value)}</div>${
     p ? `<div class="prog"><b style="width:${p.pct}%"></b></div>` : ''}</div>`;
@@ -109,7 +115,9 @@ function render() {
     b.classList.toggle('active', b.dataset.tab === state.tab));
   $('#fab').hidden = state.tab === 'settings';
   const view = $('#view');
-  view.innerHTML = ({ home: viewHome, cards: viewCards, wish: viewWish, dupes: viewDupes, settings: viewSettings })[state.tab]();
+  const fn = state.tab === 'home' && state.binder ? viewBinder
+    : { home: viewHome, cards: viewCards, wish: viewWish, dupes: viewDupes, settings: viewSettings }[state.tab];
+  view.innerHTML = fn();
 }
 
 function viewHome() {
@@ -122,9 +130,9 @@ function viewHome() {
     const p = folderProgress(f);
     return `
       <div class="binder">
-        <button class="open" data-action="edit-folder" data-id="${f.id}" aria-label="フォルダ「${esc(f.name)}」を編集">${coverHtml(f, p)}</button>
+        <button class="open" data-action="open-folder" data-id="${f.id}" aria-label="フォルダ「${esc(f.name)}」を開く">${coverHtml(f, p)}</button>
         <div class="nm">${esc(f.name)}</div>
-        <div class="pc">${p.total ? `${p.pct}%（${p.owned} / ${p.total}）${p.owned >= p.total ? ' 👑' : ''}` : 'カタログ未設定'}</div>
+        <div class="pc">${p.total ? `${p.pct}%（${p.owned} / ${p.total}）${p.owned >= p.total ? ' 👑' : ''}` : f.catalogIds.length ? 'まだカードがありません' : 'カタログ未設定'}</div>
       </div>`;
   }).join('');
 
@@ -162,6 +170,57 @@ function viewHome() {
         <p><button class="btn primary" data-action="new-set">＋ 最初の弾を追加</button></p>
       </div>`}
   `;
+}
+
+/* ---------- バインダー表示（docs/design.md 5.3） ---------- */
+const BINDER_SHOW = [['all', 'すべて'], ['missing', '未所持だけ'], ['dupes', 'ダブり']];
+
+function pocketHtml(c) {
+  const no = c.no ? `<span class="pno">${esc(c.no)}</span>` : '';
+  if (c.qty <= 0) {
+    // 未所持：画像は使わず、番号と名前だけ（P1・P3）
+    return `<button class="pocket empty" data-action="edit-card" data-id="${c.id}" aria-label="${esc(c.no)} ${esc(c.name)}（未所持）を編集">
+      ${no}<span class="pnm">${esc(c.name)}</span><span class="pmiss">未所持</span></button>`;
+  }
+  return `<button class="pocket own ${c.photo ? 'photo' : ''}" style="${thumbStyle(c)}" data-action="edit-card" data-id="${c.id}" aria-label="${esc(c.no)} ${esc(c.name)}を編集">
+    ${no}${c.photo ? '' : `<span class="pnm">${esc(c.name)}</span>`}${c.qty >= 2 ? `<span class="pqty">×${c.qty}</span>` : ''}</button>`;
+}
+
+function viewBinder() {
+  const b = state.binder;
+  const f = folderById(b.id);
+  if (!f) { state.binder = null; return viewHome(); }
+  const p = folderProgress(f);
+  const all = folderCards(f);
+  const list = all.filter((c) => b.show === 'missing' ? c.qty <= 0 : b.show === 'dupes' ? c.qty >= 2 : true);
+  const per = f.pocketsPerPage;
+  const pages = Math.max(1, Math.ceil(list.length / per));
+  b.page = Math.min(Math.max(0, b.page), pages - 1);
+  const pockets = list.slice(b.page * per, (b.page + 1) * per).map(pocketHtml).join('');
+  const dots = Array.from({ length: pages }, (_, i) =>
+    `<button class="dot ${i === b.page ? 'on' : ''}" data-action="binder-page" data-p="${i}" aria-label="${i + 1}ページ目" aria-current="${i === b.page}"></button>`).join('');
+  const msg = all.length ? 'この条件のカードはありません。' : f.catalogIds.length ? 'まだカードがありません。' : 'カタログがまだ入っていません。「フォルダを編集」で選べます。';
+  return `
+    <div class="binderview" style="background:${esc(coverCss(f.cover))}">
+      <div class="bhead">
+        <div class="btop">
+          <button class="btn small" data-action="close-folder">‹ 棚にもどる</button>
+          <button class="btn small" data-action="edit-folder" data-id="${f.id}">✏️ フォルダを編集</button>
+        </div>
+        <h2 class="btitle"><span>${esc(f.icon.value)}</span> ${esc(f.name)}</h2>
+        <div class="bprog"><div class="bar"><i style="width:${p.pct}%"></i></div>
+          <span id="binder-pct">${p.total ? `${p.pct}%（${p.owned} / ${p.total}）${p.owned >= p.total ? ' 👑' : ''}` : '0%（0 / 0）'}</span></div>
+        <div class="bfilter" role="group" aria-label="絞り込み">${BINDER_SHOW.map(([v, l]) =>
+          `<button class="chipbtn" data-action="binder-show" data-v="${v}" aria-pressed="${b.show === v}">${l}</button>`).join('')}</div>
+      </div>
+      ${list.length ? `<div class="pockets-grid n${per}" id="binder-pages" data-page="${b.page}">${pockets}</div>` : `<div class="empty bempty">${msg}</div>`}
+      <div class="bnav">
+        <button class="btn small" data-action="binder-prev" ${b.page <= 0 ? 'disabled' : ''}>‹ まえ</button>
+        <div class="dots">${dots}</div>
+        <button class="btn small" data-action="binder-next" ${b.page >= pages - 1 ? 'disabled' : ''}>つぎ ›</button>
+      </div>
+      <div class="bpage" id="binder-pageno">${b.page + 1} / ${pages} ページ</div>
+    </div>`;
 }
 
 function filteredCards() {
@@ -487,6 +546,7 @@ async function onClick(e) {
   const tabBtn = e.target.closest('[data-tab]');
   if (tabBtn) {
     state.tab = tabBtn.dataset.tab;
+    state.binder = null;
     render();
     window.scrollTo(0, 0);
     return;
@@ -506,6 +566,12 @@ async function onClick(e) {
       state.tab = 'cards';
       render();
       break;
+    case 'open-folder': state.binder = { id, page: 0, show: 'all' }; render(); window.scrollTo(0, 0); break;
+    case 'close-folder': state.binder = null; render(); break;
+    case 'binder-show': state.binder.show = el.dataset.v; state.binder.page = 0; render(); break;
+    case 'binder-page': state.binder.page = Number(el.dataset.p); render(); break;
+    case 'binder-prev': state.binder.page -= 1; render(); break;
+    case 'binder-next': state.binder.page += 1; render(); break;
     case 'new-folder': folderForm(); break;
     case 'edit-folder': folderForm(folderById(id)); break;
     case 'pick-emoji': folderDraft.icon = el.dataset.v; refreshFolderPreview(); break;
@@ -516,6 +582,7 @@ async function onClick(e) {
       if (!confirm(`フォルダ「${f.name}」を削除しますか？\nカタログとカードは消えません。`)) return;
       await Store.deleteFolder(f.id);
       state.folders = state.folders.filter((x) => x.id !== f.id);
+      state.binder = null;
       closeModal(); toast('フォルダを削除しました'); render();
       break;
     }
@@ -584,7 +651,7 @@ async function onClick(e) {
     case 'wipe':
       if (!confirm('すべての弾とカードを削除します。元に戻せません。よろしいですか？')) return;
       await Store.wipe();
-      state.sets = []; state.cards = []; state.folders = [];
+      state.sets = []; state.cards = []; state.folders = []; state.binder = null;
       toast('すべて削除しました'); render();
       break;
   }
@@ -685,6 +752,21 @@ async function init() {
   document.addEventListener('change', onChange);
   document.addEventListener('input', onInput);
   document.addEventListener('submit', onSubmit);
+  // 左右スワイプでページ送り（バインダーのポケット部分）
+  let sx = null, sy = 0;
+  document.addEventListener('touchstart', (e) => {
+    sx = e.target.closest?.('#binder-pages') && e.touches.length === 1 ? e.touches[0].clientX : null;
+    sy = e.touches[0]?.clientY ?? 0;
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (sx === null || !state.binder) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - sx;
+    sx = null;
+    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(t.clientY - sy) * 1.5) return;
+    state.binder.page += dx < 0 ? 1 : -1;
+    render();
+  }, { passive: true });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').hidden) closeModal(); });
   render();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
