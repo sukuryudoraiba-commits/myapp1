@@ -11,7 +11,7 @@ const DB_NAME = 'card-closet';
 const DB_VERSION = 3;
 
 // 保存時の文字数の上限（長文が入り込まないようにする。P4）
-const LIMITS = { name: 40, no: 12, rarity: 12, tag: 40, memo: 200, ruleLabel: 20, rulePrefix: 8, ruleSep: 2, ruleCount: 500, ruleDigits: 4, ruleNoMax: 9999, tagName: 20, source: 40, importRows: 1000, importChars: 100000, stampText: 2, assetBytes: 1500000, assetCount: 100, photoCount: 3000 };
+const LIMITS = { name: 40, no: 12, rarity: 12, tag: 40, memo: 200, ruleLabel: 20, rulePrefix: 8, ruleSep: 2, ruleCount: 500, ruleDigits: 4, ruleNoMax: 9999, tagName: 20, source: 40, importRows: 1000, importChars: 100000, stampText: 2, assetBytes: 1500000, assetCount: 100, photoCount: 3000, shareCards: 5000, shareRules: 20, shareBytes: 3000000 };
 // v0.1 の「ブランド」「部位」は、カードの tags に入れる
 const TAG_NAMES = ['ブランド', '部位'];
 
@@ -202,6 +202,53 @@ function toShareCard(def) {
   return { no: d.no, name: d.name, rarity: d.rarity, tags: d.tags };
 }
 
+// カタログの共有ファイル（kind: 'catalog-share'）。入れてよい項目だけを1つずつ書き出す（ホワイトリスト）。
+// source・写真・メモ・参考ページURL・所持データ・自分の画像・id は、項目を足しても自動では入らない（docs/design.md 6章）
+const SHARE_KIND = 'catalog-share';
+function toShareCatalog(catalog, defs) {
+  const c = normCatalog(catalog);
+  return {
+    app: 'card-closet',
+    kind: SHARE_KIND,
+    version: 1,
+    catalog: {
+      name: c.name,
+      tagNames: c.tagNames,
+      rules: c.rules.map((r) => ({ label: r.label, prefix: r.prefix, sep: r.sep, digits: r.digits, from: r.from, to: r.to })),
+      cards: defs.map(toShareCard),
+    },
+  };
+}
+
+// 共有ファイルを読み込める形にする。中身は信用せず、上限と形を確かめ、知らない項目は捨てる。
+// 戻り値：{ catalog, cards }（id は新しく振る。所持データは作らない）／{ error: 'backup' | 'invalid' }
+function parseShare(data, newId) {
+  if (!data || typeof data !== 'object' || data.app !== 'card-closet') return { error: 'invalid' };
+  if (data.kind !== SHARE_KIND) {
+    const isBackup = data.kind === undefined && (Array.isArray(data.catalogs) || Array.isArray(data.sets));
+    return { error: isBackup ? 'backup' : 'invalid' };
+  }
+  const src = data.catalog;
+  if (!src || typeof src !== 'object' || !Array.isArray(src.cards)) return { error: 'invalid' };
+  const catalogId = newId();
+  const now = Date.now();
+  const rules = (Array.isArray(src.rules) ? src.rules : []).slice(0, LIMITS.shareRules)
+    .map((r, i) => (r && typeof r === 'object' ? normRule({ label: r.label, prefix: r.prefix, sep: r.sep, digits: r.digits, from: r.from, to: r.to, id: newId() }, i) : null))
+    .filter(Boolean);
+  const seen = new Set();
+  const cards = [];
+  for (const c of src.cards.slice(0, LIMITS.shareCards)) {
+    if (!c || typeof c !== 'object') continue;
+    const t = c.tags && typeof c.tags === 'object' ? c.tags : {};
+    const d = normCardDef({ id: newId(), catalogId, no: c.no, name: c.name, rarity: c.rarity, tags: { [TAG_NAMES[0]]: t[TAG_NAMES[0]], [TAG_NAMES[1]]: t[TAG_NAMES[1]] }, createdAt: now });
+    if (!d.no || seen.has(d.no)) continue;
+    seen.add(d.no);
+    cards.push(d);
+  }
+  const catalog = normCatalog({ id: catalogId, name: clip(src.name, LIMITS.name) || '共有されたカタログ', rules, tagNames: src.tagNames, total: cards.length, createdAt: now });
+  return { catalog, cards };
+}
+
 // 写真は assets の id（文字列）で持つ。古い形（dataURL）は keepLegacy のときだけ通す（Blob への変換の前段階）
 const photoId = (p) => (typeof p === 'string' && p.length > 0 && p.length <= 40 && !p.includes(':') ? p : null);
 function normOwned(o, keepLegacy = false) {
@@ -382,6 +429,7 @@ const Store = {
   convertLegacy,
   safeUrl,
   toShareCard,
+  parseShare,
   normRule,
   ruleNo,
   ruleNos,
@@ -498,6 +546,22 @@ const Store = {
     const [folders, catalogs, cards, owned, assets] = await Promise.all(Object.keys(STORES).map(getAll));
     const imgs = await Promise.all(assets.map(async (a) => ({ id: a.id, kind: a.kind, data: await blobToDataUrl(a.blob) })));
     return { app: 'card-closet', version: 3, exportedAt: new Date().toISOString(), folders, catalogs, cards, owned, assets: imgs };
+  },
+
+  // カタログ1つ分の共有ファイルの中身（文字情報だけ）
+  async exportShare(catalogId) {
+    const [catalogs, cards] = await Promise.all([getAll('catalogs'), getAll('cards')]);
+    const c = catalogs.find((x) => x.id === catalogId);
+    if (!c) return null;
+    return toShareCatalog(c, cards.filter((d) => d.catalogId === catalogId).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || String(a.no).localeCompare(String(b.no), 'ja', { numeric: true })));
+  },
+
+  // parseShare の結果を新しいカタログとして足す（既存のデータには触らない）。所持データは作らない
+  async addShared(p) {
+    await tx(['catalogs', 'cards'], 'readwrite', (s) => {
+      s.catalogs.put(p.catalog);
+      for (const c of p.cards) s.cards.put(c);
+    });
   },
 
   // バックアップを読み込める形に直す（新旧どちらも）。読めなければ null
