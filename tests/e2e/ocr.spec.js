@@ -56,6 +56,7 @@ test.describe('写真から読み取る', () => {
 
     await page.click('#fab');
     await page.locator('#scan-btn input').setInputFiles(await makeCardPhoto(page));
+    await page.click('#fit-orig'); // この写真は文字だけの紙（カードではない）なので、切り抜かず「もとの写真のまま」（Issue #45）
     await expect(page.locator('#modal h3')).toHaveText('写真から読み取る');
     await expect(page.locator('#scan-msg')).toContainText(/読み取り/);
     await expect(page.locator('[data-action=scan-cancel]')).toBeVisible();
@@ -97,6 +98,7 @@ test.describe('写真から読み取る', () => {
 
     await page.click('#fab');
     await page.locator('#scan-btn input').setInputFiles(await makeCardPhoto(page));
+    await page.click('#fit-orig');
     await expect(confirmTitle(page)).toBeVisible({ timeout: 150_000 });
     await expect(page.locator('#modal input[name=no]')).toHaveValue('QX-012');
     await expect(page.locator('#modal input[name=name]')).toHaveValue('ほしぞらドレス');
@@ -165,6 +167,7 @@ test.describe('読み取れないとき・やめるとき（360px・ダークモ
     await page.goto('/');
     await page.click('#fab');
     await page.locator('#scan-btn input').setInputFiles(await makeCardPhoto(page, []));
+    await page.click('#fit-orig');
     await expect(confirmTitle(page)).toBeVisible({ timeout: 150_000 });
     await expect(page.locator('#scan-fail')).toHaveText('うまく読み取れませんでした。番号が写るように、明るい場所でまっすぐ撮ってみてください');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -180,6 +183,7 @@ test.describe('読み取れないとき・やめるとき（360px・ダークモ
     await page.goto('/');
     await page.click('#fab');
     await page.locator('#scan-btn input').setInputFiles(await makeCardPhoto(page));
+    await page.click('#fit-orig');
     await expect(page.locator('#scan-msg')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.click('[data-action=scan-cancel]');

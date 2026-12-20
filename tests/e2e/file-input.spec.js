@@ -56,6 +56,7 @@ test('カード登録画面：2つのボタンで選択画面が開き、カメ�
     ]);
     expect(chooser.isMultiple()).toBe(false);
     await chooser.setFiles({ name: 'a.png', mimeType: 'image/png', buffer: await makeImg(page) });
+    await page.click('#fit-ok'); // 写真をととのえる確認画面（Issue #45）
     await expect(page.locator('#preview')).toHaveCSS('background-image', /blob:/);
     await page.click('[data-action=clear-photo]');
     await expect(input).toHaveCount(1);
@@ -80,6 +81,7 @@ for (const qty of [1, 0]) {
       page.locator('#modal label.filebtn', { hasText: '写真を選ぶ' }).click(),
     ]);
     await chooser.setFiles({ name: 'a.png', mimeType: 'image/png', buffer: await makeImg(page) });
+    await page.click('#fit-ok');
     await expect(page.locator('#dphoto')).toHaveCSS('background-image', /blob:/);
     await expect(page.locator('#dqty')).toHaveText(`×${qty || 1}`);
 
@@ -88,6 +90,7 @@ for (const qty of [1, 0]) {
       page.locator('#modal label.filebtn', { hasText: 'カメラで撮る' }).click(), // 0枚だったカードも、写真を入れたあとは持っているカードの画面
     ]);
     await chooser2.setFiles({ name: 'b.png', mimeType: 'image/png', buffer: await makeImg(page) });
+    await page.click('#fit-ok');
     await expect(page.locator('#dphoto')).toHaveCSS('background-image', /blob:/);
 
     // 閉じて再読み込みしても写真が残り、枚数は変わらない

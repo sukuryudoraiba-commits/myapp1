@@ -76,6 +76,7 @@ test('写真は Blob で assets に入り、置き換え・外すと古い写真
   await page.click('[data-tab=cards]');
   await page.locator('[data-action=open-card]').first().click();
   await page.locator('input[data-action=detail-photo]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: red });
+  await page.click('#fit-ok'); // 写真をととのえる確認画面（Issue #45）
   await expect(page.locator('#dphoto')).toHaveCSS('background-image', /blob:/);
   let d = await dump(page);
   expect(d.assets).toHaveLength(1);
@@ -87,8 +88,10 @@ test('写真は Blob で assets に入り、置き換え・外すと古い写真
 
   // 置き換え：古い写真は消える
   await page.locator('input[data-action=detail-photo]').setInputFiles({ name: 'b.jpg', mimeType: 'image/jpeg', buffer: blue });
-  await expect.poll(async () => (await dump(page)).assets.length).toBe(1);
+  await page.click('#fit-ok');
+  await expect.poll(async () => (await dump(page)).assets[0]?.id).not.toBe(o.photo); // ととのえたあと、新しい写真に置きかわる
   d = await dump(page);
+  expect(d.assets).toHaveLength(1);
   expect(d.assets[0].id).not.toBe(o.photo);
   expect(d.owned[0].photo).toBe(d.assets[0].id);
 
@@ -102,7 +105,10 @@ test('写真は Blob で assets に入り、置き換え・外すと古い写真
   expect((await dump(page)).assets).toHaveLength(1);
   // 種類が heic と名乗っていても、中身が読める画像なら JPEG に作り直して保存される
   await page.locator('input[data-action=detail-photo]').setInputFiles({ name: 'y.heic', mimeType: 'image/heic', buffer: await makeImg(page, 'image/png', '#3a3') });
-  await expect.poll(async () => (await dump(page)).assets[0].type).toBe('image/jpeg');
+  await page.click('#fit-ok');
+  const beforeHeic = (await dump(page)).assets[0].id;
+  await expect.poll(async () => (await dump(page)).assets[0].id).not.toBe(beforeHeic); // ととのえたあと、新しい写真に置きかわる
+  expect((await dump(page)).assets[0].type).toBe('image/jpeg');
   await page.click('#modal [data-action=close]');
 
   // 描き直しを繰り返しても、URL は増えない
@@ -135,8 +141,10 @@ test('写真は Blob で assets に入り、置き換え・外すと古い写真
   await page.locator('[data-action=open-card]').first().click();
   await page.locator('#modal [data-action=edit-card]').click();
   await page.locator('input[data-action=photo]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: red });
+  await page.click('#fit-ok');
   await expect(page.locator('#preview')).toHaveCSS('background-image', /blob:/);
   await page.locator('input[data-action=photo]').setInputFiles({ name: 'b.jpg', mimeType: 'image/jpeg', buffer: blue });
+  await page.click('#fit-ok');
   expect((await dump(page)).assets).toHaveLength(0); // 保存するまでは入らない
   await page.locator('#modal button.primary').click();
   await expect.poll(async () => (await dump(page)).assets.length).toBe(1);
@@ -218,6 +226,7 @@ test('バックアップに写真が入り、復元で戻る。合わない写�
   await page.click('[data-tab=cards]');
   await page.locator('[data-action=open-card]').first().click();
   await page.locator('input[data-action=detail-photo]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: img });
+  await page.click('#fit-ok');
   await expect.poll(async () => (await dump(page)).assets.length).toBe(1);
   await page.click('#modal [data-action=close]');
 

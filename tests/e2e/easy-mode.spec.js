@@ -32,6 +32,7 @@ async function makeShelf(page, name) {
 // 下の大きなボタンから1まい入れる（nameがあれば名前も）。「1まい いれたよ！」を閉じて、たなにもどる
 async function addCard(page, color, name = '') {
   await page.setInputFiles('#view .easycam input', await makeImg(page, color));
+  await page.click('#fit-ok'); // 写真をととのえる確認画面（Issue #45）
   await expect(page.locator('#easy-preview')).toBeVisible();
   if (name) await page.fill('#modal input[name=name]', name);
   await page.click('#easy-save');
@@ -91,6 +92,7 @@ test('写真からカードをいれる：名前なしで保存でき、たな�
 
   // 名前なし
   await page.setInputFiles('#view .easycam input', await makeImg(page, '#d33'));
+  await page.click('#fit-ok');
   await expect(page.locator('#easy-preview')).toBeVisible();
   await expect(page.locator('#modal')).toContainText('なまえ（なくてもOK）');
   await page.click('#easy-save');
@@ -100,6 +102,7 @@ test('写真からカードをいれる：名前なしで保存でき、たな�
 
   // もう1まい（名前つき）
   await page.setInputFiles('#modal .easycam input', await makeImg(page, '#3a3'));
+  await page.click('#fit-ok');
   await page.fill('#modal input[name=name]', 'ひかるうさぎ');
   await page.click('#easy-save');
   await expect(page.locator('#easy-done')).toBeVisible();
@@ -111,6 +114,7 @@ test('写真からカードをいれる：名前なしで保存でき、たな�
   // 「＋」はカメラ（ファイル選択）を開く
   const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.click('#fab')]);
   await fc.setFiles(await makeImg(page, '#33d'));
+  await page.click('#fit-ok');
   await page.click('#easy-save');
   await expect(page.locator('#easy-done')).toBeVisible();
   await page.click('#modal [data-action=close]');
@@ -137,6 +141,7 @@ test('やめると、いれない', async ({ page }) => {
   await page.goto('/');
   await makeShelf(page, 'ほしぞらシーズン1');
   await page.setInputFiles('#view .easycam input', await makeImg(page));
+  await page.click('#fit-ok');
   await page.click('#modal [data-action=close]');
   await expect(page.locator('#easy-empty')).toBeVisible();
 });
@@ -345,6 +350,7 @@ for (const scheme of ['light', 'dark']) {
     await page.click('#modal button.primary');
     await audit('たなの中（0まい）');
     await page.setInputFiles('#view .easycam input', await makeImg(page));
+    await page.click('#fit-ok');
     await expect(page.locator('#easy-preview')).toBeVisible();
     await audit('カードをいれる');
     await page.click('#easy-save');

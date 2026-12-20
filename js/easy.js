@@ -120,9 +120,10 @@ async function startEasyAdd(file) {
   let image, photo, set;
   try {
     set = await shelfSet(f);
-    image = await makeImageBlob(file, 'photo', 1600); // 読む速さのため、長い辺 1600px ほどに縮める
-    const pb = await makeImageBlob(file, 'photo');
-    photo = { id: 'ph' + uid(), blob: pb, url: URL.createObjectURL(pb) };
+    const fit = await FitUi.run(file); // 切り抜き・まっすぐ（見つからないときは、もとの写真のままも えらべる）
+    if (!fit) return;
+    image = fit.image; // 読み取りは、ととのえた大きめの画像で
+    photo = { id: 'ph' + uid(), blob: fit.blob, url: URL.createObjectURL(fit.blob) };
   } catch (err) { toast(err.message || 'しゃしんを よみこめませんでした。もういちど ためしてね'); return; }
   dropEasyDraft();
   easyDraft = { setId: set.id, photo, no: '', touched: false };
