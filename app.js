@@ -359,6 +359,7 @@ function renderEasy() {
   fab.dataset.action = 'easy-add';
   fab.setAttribute('aria-label', 'カードをいれる');
   view.innerHTML = hintsHtml() + (state.tab === 'settings' ? easySettingsHtml() : inShelf ? easyShelfHtml() : easyHomeHtml());
+  if (inShelf) CardOcr.warm().catch(() => {}); // たなを開いたら、読み取りの部品を うらで先に読み込んでおく（Issue #48）
 }
 function render() {
   // 下のタブ（モードごとに作りなおす）
@@ -1569,6 +1570,26 @@ function interpretScan(text, setId) {
   };
 }
 
+// 同じ番号で、もう持っているカード（同じまとまりの中だけ）。かんたん・くわしい、どちらの読み取りも これを使う（Issue #48）
+const ownedByNo = (no, setId) => (no ? state.cards.find((c) => c.setId === setId && c.no === no && c.qty > 0) || null : null);
+
+// 写真の見た目の近さ：同じまとまりで持っているカードの写真と比べて、近い順に最大3まい
+const fpCache = new Map(); // 写真の id → 指紋（写真は あとから書きかわらないので、使い回せる）
+async function similarCards(blob, setId, max = 3) {
+  try {
+    const fp = await Similar.fingerprint(blob);
+    if (!Similar.informative(fp)) return [];
+    const photos = new Map((await Store.loadAssets()).map((a) => [a.id, a.blob]));
+    const items = [];
+    for (const c of state.cards) {
+      if (c.setId !== setId || c.qty <= 0 || !c.photo || !photos.has(c.photo)) continue;
+      if (!fpCache.has(c.photo)) fpCache.set(c.photo, await Similar.fingerprint(photos.get(c.photo)).catch(() => null));
+      items.push({ id: c.id, fp: fpCache.get(c.photo) });
+    }
+    return Similar.rank(fp, items, max).map((r) => cardById(r.id)).filter(Boolean);
+  } catch { return []; } // 比べられなくても、そのままいれられる
+}
+
 function scanScreen(msg, pct) {
   openModal(`<h3>写真から読み取る</h3>
     <p id="scan-msg" role="status">${esc(msg)}</p>
@@ -1605,13 +1626,16 @@ async function startScan(file) {
   if (session.cancelled || scanSession !== session) { URL.revokeObjectURL(photo.url); return; }
   scanSession = null;
   const found = interpretScan(failed ? '' : text, ctx.setId);
-  scanDraft = { ctx, photo, found, failed: !found.no && !found.name };
+  const draft = { ctx, photo, found, failed: !found.no && !found.name, similar: [] };
+  scanDraft = draft;
+  if (!found.no && ctx.kind === 'form') draft.similar = await similarCards(photo.blob, ctx.setId); // 番号が読めないときは、写真の見た目でさがす
+  if (scanDraft !== draft) return; // 待っている間に閉じられた
   scanConfirm();
 }
 
 // 確認画面：どこから来た内容かを見せ、直せる入力欄にする
 function scanConfirm() {
-  const { found: f, photo, failed } = scanDraft;
+  const { found: f, photo, failed, ctx, similar = [] } = scanDraft;
   const max = { no: Store.LIMITS.no, name: Store.LIMITS.name, rarity: Store.LIMITS.rarity };
   const row = (label, name, value, from, extra = '') => `<label>${label}<span class="src" data-src="${name}">（${from ? esc(from) : '手で入力'}）</span>
       <input name="${name}" maxlength="${max[name]}" value="${esc(value)}" ${extra}></label>`;
@@ -1619,6 +1643,10 @@ function scanConfirm() {
     <form class="form" data-form="scan">
       ${failed ? '<p class="notice" id="scan-fail" role="alert">うまく読み取れませんでした。番号が写るように、明るい場所でまっすぐ撮ってみてください</p><p class="muted small">手で入力することもできます。</p>' : ''}
       <div class="photo"><div class="preview" style="background-image:url(${esc(photo.url)})"></div></div>
+      ${ctx.kind === 'form' && ownedByNo(f.no, ctx.setId) ? `<p class="notice" id="scan-dup">もう もってるよ！ 登録すると ${ownedByNo(f.no, ctx.setId).qty + 1}まいめに なります（べつのカードにしたいときは 番号を直してください）</p>` : ''}
+      ${similar.length ? `<div class="notice" id="scan-similar"><b>このカード？</b> タップすると、その番号が入ります
+        <div class="esims">${similar.map((c) => `<button type="button" class="esim" data-action="scan-sim" data-no="${esc(c.no)}" aria-label="${esc(c.no)} ${esc(c.name)}">
+          <span class="eph" style="${esc(`background-image:url(${photoUrl(c)})`)}"></span><span class="ecn">${esc(c.name || c.no)}</span></button>`).join('')}</div></div>` : ''}
       ${row('番号', 'no', f.no, f.noFrom)}
       ${row('名前', 'name', f.name, f.nameFrom)}
       ${row('レアリティ', 'rarity', f.rarity, f.rarityFrom, 'list="dl-rarity"')}
@@ -1640,7 +1668,8 @@ async function saveScan(fd) {
   const byNo = no ? state.cards.find((c) => c.setId === ctx.setId && c.no === no) : null;
   const target = ctx.kind === 'detail' ? cardById(ctx.cardId) : byNo || cardById(ctx.cardId);
   const base = target || { id: uid(), setId: ctx.setId, createdAt: Date.now(), brand: '', category: '', memo: '' };
-  const c = { ...base, no, name: name || base.name || '', rarity: rarity || base.rarity || '', qty: Math.max(1, base.qty || 0), wish: false };
+  const more = !!target && ctx.kind !== 'detail' && target.qty > 0 && target.id !== ctx.cardId; // もう持っている番号は、まい数をふやす
+  const c = { ...base, no, name: name || base.name || '', rarity: rarity || base.rarity || '', qty: more ? Math.min(999, base.qty + 1) : Math.max(1, base.qty || 0), wish: false };
   const first = !target && state.cards.length === 0;
   try { await saveCard(c, { id: photo.id, blob: photo.blob }); } catch (err) { toast(err.message); return; }
   if (first) keep.showA2hs = true;
@@ -1703,6 +1732,11 @@ async function onClick(e) {
   switch (action) {
     case 'close': closeModal(); break;
     case 'scan-cancel': cancelScan(); break;
+    case 'scan-sim': { const i = $('#modal input[name=no]'); if (i) { i.value = el.dataset.no; $('#scan-similar')?.remove(); } break; }
+    case 'easy-dup-inc': await easyDupInc(); break;
+    case 'easy-dup-new': await easyDupNew(); break;
+    case 'easy-sim-pick': await easySimPick(id); break;
+    case 'easy-sim-no': if (easyDraft) { easyDraft.simNo = true; easyExtra(); } break;
     case 'easy-new-shelf': easyShelfForm(); break;
     case 'easy-open': state.binder = { id, page: 0, show: 'all' }; render(); window.scrollTo(0, 0); break;
     case 'easy-back': state.binder = null; render(); break;
@@ -2058,7 +2092,10 @@ async function onChange(e) {
 function onInput(e) {
   const t = e.target;
   if (t.name === 'name' && t.closest('[data-form=folder]')) refreshFolderPreview();
-  if (easyDraft && t.closest('[data-form=easy-add]')) easyDraft.touched = true; // 自分で書いた名前は、読み取りで上書きしない
+  if (easyDraft && t.closest('[data-form=easy-add]')) { // 自分で書いた欄は、読み取りで上書きしない
+    easyDraft.touched[t.name] = true;
+    if (t.name === 'no') { easyDraft.choice = null; easyExtra(); } // 番号を直したら、「もう もってる？」を見なおす
+  }
   if (t.closest('[data-form=oshi]')) {
     if (t.name === 'color') oshiDraft.color = t.value;
     refreshOshiForm();

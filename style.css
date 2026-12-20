@@ -403,3 +403,15 @@ body.easy .field > span, body.easy .field small { font-size: 16px; }
 .fitbox { position: relative; margin: 22px; touch-action: none; line-height: 0; }
 .fitbox canvas { display: block; border-radius: 6px; background: var(--line); }
 .fithandle { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: 3px solid #fff; border-radius: 50%; background: rgba(255, 111, 174, .55); box-shadow: 0 0 0 2px #c2185b, 0 1px 6px rgba(0, 0, 0, .4); touch-action: none; cursor: grab; }
+
+/* 読み取り結果・もう もってるよ・このカード？（Issue #48） */
+.eread { margin: 0 0 8px; padding: 10px 12px; border-radius: 10px; font-weight: 700; background: var(--line); color: var(--text); overflow-wrap: anywhere; }
+.eread[data-state=ok] { border-left: 6px solid #2e9e5b; }
+.eread[data-state=fail] { border-left: 6px solid #d9822b; }
+.esims { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+.esim { min-width: 0; display: grid; gap: 4px; text-align: left; background: none; border: 0; padding: 0; color: var(--text); }
+.esim .eph { display: block; aspect-ratio: 5 / 7; border-radius: 10px; background: var(--line) center/cover no-repeat; box-shadow: 0 2px 6px rgba(0,0,0,.2); }
+.esim .ecn { font-size: 14px; overflow-wrap: anywhere; }
+.edupbody { display: flex; align-items: center; gap: 10px; }
+.edupbody .eph { flex: none; width: 48px; aspect-ratio: 5 / 7; border-radius: 8px; background: var(--line) center/cover no-repeat; display: grid; place-items: center; font-size: 12px; }
+.edupbody b { min-width: 0; overflow-wrap: anywhere; font-size: 18px; }
