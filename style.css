@@ -156,8 +156,8 @@ a.btn { color: var(--text); text-decoration: none; }
 .cprog { font-size: 13px; color: var(--muted); white-space: nowrap; }
 .cbar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; margin: 4px 0 8px; }
 .cbar i { display: block; height: 100%; background: linear-gradient(90deg, #ff8ac0, #c08bff); }
-.cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 4px; }
-.cell { position: relative; min-width: 0; height: 34px; padding: 0 1px; border-radius: 8px; font-size: 11px; letter-spacing: -.02em; display: grid; place-items: center; overflow: hidden; }
+.cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 4px; }
+.cell { position: relative; min-width: 0; height: 34px; padding: 0 1px; border-radius: 8px; font-size: 10px; letter-spacing: -.03em; display: grid; place-items: center; overflow: hidden; }
 .cell .cno { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cell.own { background: var(--pink-d); border: 1px solid var(--pink-d); color: #fff; font-weight: 600; }
 .cell.none { background: transparent; border: 1px dashed var(--muted); color: var(--muted); opacity: .8; }

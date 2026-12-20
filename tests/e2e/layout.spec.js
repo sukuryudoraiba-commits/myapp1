@@ -26,13 +26,13 @@ for (const scheme of ['light', 'dark']) {
     await page.click('#fab');
     await page.fill('input[name=name]', 'ほしぞらカード');
     await page.selectOption('select[name=setId]', { label: 'ほしぞら弾' });
-    await page.fill('input[name=no]', 'QX-001');
+    await page.fill('input[name=no]', 'QX-0012');
     await page.fill('input[name=qty]', '2');
     await page.locator('#modal button.primary').click();
     await expect(page.locator('#modal')).toBeHidden();
     await page.click('[data-tab=collection]');
     const cno = page.locator('.cell.own .cno').first();
-    await expect(cno).toHaveText('QX-001');
+    await expect(cno).toHaveText('QX-0012');
     expect(await cno.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     expect(w.errors).toEqual([]);
