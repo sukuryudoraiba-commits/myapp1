@@ -257,7 +257,9 @@ function toast(msg) {
 }
 
 // カードの写真の表示用 URL（なければ ''）。写真は assets の Blob で、URL は assetUrl が使い回す
-const photoUrl = (card) => (card.photo ? assetUrl(card.photo) : '');
+// 自分の写真がなければ、みほん画像（持っていないカードに付けた、自分で保存した画像）を使う（Issue #46）
+const sampleUrl = (card) => (card.sample ? assetUrl(card.sample) : '');
+const photoUrl = (card) => (card.photo ? assetUrl(card.photo) : '') || sampleUrl(card);
 
 function thumbStyle(card) {
   const u = photoUrl(card);
@@ -483,9 +485,10 @@ const BINDER_SHOW = [['all', 'すべて'], ['missing', '未所持だけ'], ['dup
 function pocketHtml(c) {
   const no = c.no ? `<span class="pno">${esc(c.no)}</span>` : '';
   if (c.qty <= 0) {
-    // 未所持：画像は使わず、番号と名前だけ（P1・P3）
-    return `<button class="pocket empty" data-action="open-card" data-id="${c.id}" aria-label="${esc(c.no)} ${esc(c.name)}（未所持）を開く">
-      ${no}<span class="pnm">${esc(c.name)}</span><span class="pmiss">未所持</span></button>`;
+    // 未所持：アプリは画像を持たない（P1・P3）。自分で付けたみほん画像があれば、うすく見せて「みほん」の印を付ける
+    const su = sampleUrl(c);
+    return `<button class="pocket empty ${su ? 'sample' : ''}" data-action="open-card" data-id="${c.id}" aria-label="${esc(c.no)} ${esc(c.name)}（未所持${su ? '・みほん画像あり' : ''}）を開く">
+      ${su ? `<span class="psamp" style="background-image:url(${esc(su)})"></span><span class="pbadge">みほん</span>` : ''}${no}<span class="pnm">${esc(c.name)}</span><span class="pmiss">未所持</span></button>`;
   }
   const hasPhoto = !!photoUrl(c);
   return `<button class="pocket own ${hasPhoto ? 'photo' : ''}" style="${thumbStyle(c)}" data-action="open-card" data-id="${c.id}" aria-label="${esc(c.no)} ${esc(c.name)}を開く">
@@ -559,6 +562,55 @@ function photoButtons(action) {
 
 let detailId = '';
 
+/* ---------- みほん画像（Issue #46）：自分で保存した画像を、端末の中だけで カードに付ける ---------- */
+const SAMPLE_NOTE = 'cc.sampleNote';
+const SAMPLE_NOTE_TEXT = '自分で保存した画像は、この端末の中だけで使われます。SNS などに出したり、人にわたしたりしないでね';
+// easy＝かんたんモードのやさしい言葉
+function sampleBox(c, easy) {
+  const u = sampleUrl(c);
+  return `<div class="field samplebox" id="sample-box"><span>${easy ? 'みほん画像' : 'みほん画像（見本）'}</span>
+    ${c.sample && u ? `<div class="sampleprev" id="sample-prev" style="background-image:url(${esc(u)})" role="img" aria-label="みほん画像"></div>` : ''}
+    <div class="photobtns">
+      <button type="button" class="btn" data-action="sample-pick">${ic('image')} みほん画像をえらぶ</button>
+      ${c.sample ? '<button type="button" class="btn" data-action="sample-clear">みほん画像を外す</button>' : ''}
+    </div>
+    <small class="muted">自分で保存した画像を、この端末の中だけで使います。持っている枚数は変わりません。</small>
+  </div>`;
+}
+const reopenCard = () => (state.mode === 'easy' ? easyCard(detailId) : cardDetail(detailId));
+// はじめてのときだけ、やさしい注意を出してから、画像をえらぶ
+function samplePick() {
+  if (keepGet(SAMPLE_NOTE) === '1') { $('#sample-input').click(); return; }
+  openModal(`<h3>みほん画像について</h3>
+    <div class="notice" id="sample-note">${esc(SAMPLE_NOTE_TEXT)}</div>
+    <div class="actions"><div class="right"><button class="btn primary" data-action="sample-ok">わかった</button></div></div>`);
+}
+function sampleOk() {
+  keepSet(SAMPLE_NOTE, '1');
+  reopenCard();
+  $('#sample-input').click();
+}
+async function pickSample(file) {
+  const c = cardById(detailId);
+  if (!c) return;
+  try {
+    const fit = await FitUi.run(file); // 自動トリミング（カードの形に切り抜き）を通す
+    if (!fit) return;
+    await saveCard({ ...c }, null, { id: 'sm' + uid(), blob: fit.blob }); // 持っている枚数は変えない
+    render();
+    reopenCard();
+    toast('みほん画像を付けました');
+  } catch (err) { toast(err.message || '画像を保存できませんでした。もう一度ためしてください'); }
+}
+async function clearSample() {
+  const c = cardById(detailId);
+  if (!c || !c.sample) return;
+  await saveCard({ ...c, sample: null });
+  render();
+  reopenCard();
+  toast('みほん画像を外しました');
+}
+
 function cardDetail(id) {
   const c = cardById(id);
   if (!c) return;
@@ -591,6 +643,7 @@ function cardDetail(id) {
           </div>
         </div>
         ${scanButton()}
+        ${sampleBox(c, false)}
         <div class="field"><span>持っている枚数</span>
           <div class="stepper">
             <button type="button" data-action="detail-dec" aria-label="1枚減らす">−</button>
@@ -610,6 +663,7 @@ function cardDetail(id) {
         <p class="muted small">撮ると写真が入って、持っているカード（1枚）になります。写真はこの端末の中だけに保存されます。</p>
         ${scanButton()}
         <div class="notice">まだ持っていません。</div>
+        ${sampleBox(c, false)}
         ${oshiMarkHtml(c)}
         <div class="photo">
           <div class="preview" id="dphoto" style="${photoUrl(c) ? `background-image:url(${esc(photoUrl(c))})` : ''}">${photoUrl(c) ? '' : ic('camera')}</div>
@@ -1007,6 +1061,7 @@ function viewSettings() {
         <li>このアプリは、ネットから画像や情報を取ってきません。参考のページは、新しいタブで開くだけです。</li>
         <li>入れた内容は、使う人の責任です。自分ひとりで楽しむ範囲で使ってください。</li>
         <li>他のサイトのカードリストを、そのまま人に配らないでください。共有ファイルには、自分でつくったリストだけを入れてください。</li>
+        <li>みほん画像は、自分で保存した画像を、この端末の中だけで使います。</li>
         <li>自分で撮った写真は、共有ファイルには入りません。でも、バックアップのファイルには入ります。バックアップは、人に渡さないでください。</li>
       </ul>
       <p class="rights-contact" id="rights-contact"><b>問い合わせ先：</b>準備中</p>
@@ -1494,10 +1549,11 @@ function refreshDupHint() {
 
 /* ---------- actions ---------- */
 // newPhoto＝新しく選んだ写真 {id, blob}。null（写真を外す）は card.photo = null で渡す
-async function saveCard(card, newPhoto = null) {
+async function saveCard(card, newPhoto = null, newSample = null) {
   const before = cardById(card.id)?.photo ?? null;
-  const saved = await Store.saveCard({ ...card, updatedAt: Date.now() }, newPhoto);
-  if (saved.photo !== before) syncAssets(await Store.loadAssets()); // 写真が変わったときだけ、表示用 URL を作り直す
+  const beforeSample = cardById(card.id)?.sample ?? null;
+  const saved = await Store.saveCard({ ...card, updatedAt: Date.now() }, newPhoto, newSample);
+  if (saved.photo !== before || saved.sample !== beforeSample) syncAssets(await Store.loadAssets()); // 写真・みほん画像が変わったときだけ、表示用 URL を作り直す
   const i = state.cards.findIndex((c) => c.id === saved.id);
   if (i >= 0) state.cards[i] = saved; else state.cards.push(saved);
   return saved;
@@ -1582,11 +1638,16 @@ async function similarCards(blob, setId, max = 3) {
     const photos = new Map((await Store.loadAssets()).map((a) => [a.id, a.blob]));
     const items = [];
     for (const c of state.cards) {
-      if (c.setId !== setId || c.qty <= 0 || !c.photo || !photos.has(c.photo)) continue;
-      if (!fpCache.has(c.photo)) fpCache.set(c.photo, await Similar.fingerprint(photos.get(c.photo)).catch(() => null));
-      items.push({ id: c.id, fp: fpCache.get(c.photo) });
+      if (c.setId !== setId) continue;
+      // くらべる相手：持っているカードの写真と、みほん画像（持っていなくても、写真がなくても入る）
+      for (const aid of [c.qty > 0 ? c.photo : null, c.sample]) {
+        if (!aid || !photos.has(aid)) continue;
+        if (!fpCache.has(aid)) fpCache.set(aid, await Similar.fingerprint(photos.get(aid)).catch(() => null));
+        items.push({ id: c.id, fp: fpCache.get(aid) });
+      }
     }
-    return Similar.rank(fp, items, max).map((r) => cardById(r.id)).filter(Boolean);
+    const seen = new Set();
+    return Similar.rank(fp, items, max * 2).filter((r) => !seen.has(r.id) && seen.add(r.id)).slice(0, max).map((r) => cardById(r.id)).filter(Boolean);
   } catch { return []; } // 比べられなくても、そのままいれられる
 }
 
@@ -1742,6 +1803,9 @@ async function onClick(e) {
     case 'easy-back': state.binder = null; render(); break;
     case 'easy-add': $('#view .easycam input')?.click(); break; // 「＋」も、下の大きなボタンと同じカメラを開く
     case 'easy-card': easyCard(id); break;
+    case 'sample-pick': samplePick(); break;
+    case 'sample-ok': sampleOk(); break;
+    case 'sample-clear': await clearSample(); break;
     case 'easy-inc': await easyQty(1); break;
     case 'easy-dec': await easyQty(-1); break;
     case 'easy-del': if (confirm('このカードを けす？')) await easyRemove(cardById(detailId)); break;
@@ -2001,6 +2065,12 @@ async function onChange(e) {
   if ((t.dataset.action === 'icon-image' || t.dataset.action === 'cover-image') && t.files[0]) {
     await pickOwnImage(t.files[0], t.dataset.action === 'icon-image' ? 'icon' : 'cover');
     t.value = '';
+    return;
+  }
+  if (t.dataset.action === 'sample' && t.files[0]) {
+    const file = t.files[0];
+    t.value = '';
+    await pickSample(file);
     return;
   }
   if (t.dataset.action === 'mode-toggle') { await setMode(t.checked ? 'detail' : 'easy'); return; }

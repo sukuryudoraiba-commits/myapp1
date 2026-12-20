@@ -266,6 +266,7 @@ function easyCard(id) {
       </div>
     </div>
     <label class="elabel">なまえ<input data-easy="name" maxlength="${Store.LIMITS.name}" autocomplete="off" value="${esc(c.name)}"></label>
+    ${sampleBox(c, true)}
     <div class="estack">
       <button class="btn" data-action="easy-move">ほかのたなへ うごかす</button>
       <button class="btn danger" data-action="easy-del">けす</button>
