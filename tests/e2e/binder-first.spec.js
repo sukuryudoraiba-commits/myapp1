@@ -153,6 +153,7 @@ test('0枚のカードに写真を入れると1枚になり「持っているカ
   // 0枚のカード（QX-01）に、写真を選んで入れる
   await page.locator('[data-action=open-card]').first().click();
   await page.locator('#modal input[data-action=detail-photo]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: png });
+  await page.click('#fit-ok'); // 写真をととのえる確認画面（Issue #45）
   await expect(page.locator('#toast')).toHaveText('持っているカードにしました');
   await expect(page.locator('#dqty')).toHaveText('×1');
   await expect(page.locator('#dphoto')).toHaveCSS('background-image', /blob:/);
@@ -162,6 +163,7 @@ test('0枚のカードに写真を入れると1枚になり「持っているカ
   await page.click('[data-action=detail-inc]');
   await expect(page.locator('#dqty')).toHaveText('×3');
   await page.locator('#modal input[data-action=detail-photo-camera]').setInputFiles({ name: 'b.png', mimeType: 'image/png', buffer: png });
+  await page.click('#fit-ok');
   await expect(page.locator('#dphoto')).toHaveCSS('background-image', /blob:/);
   await expect(page.locator('#dqty')).toHaveText('×3');
   await expect(page.locator('#toast')).toBeHidden(); // 前の知らせが消えたあと、新しく出ていない
@@ -190,6 +192,7 @@ test('空きポケットをタップすると、詳細の一番上に大きな�
   const box = await shoot.boundingBox();
   expect(box.height).toBeGreaterThan(44); // 大きなボタン
   await shoot.locator('input[type=file]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: png });
+  await page.click('#fit-ok');
   await expect(page.locator('#toast')).toHaveText('持っているカードにしました');
   await expect(page.locator('#dqty')).toHaveText('×1');
 

@@ -157,6 +157,7 @@ test('＋ カードを追加：番号ルールがあると、まだ持ってい�
     await addInBinder(page);
     await expect(page.locator('#modal input[name=no]')).toHaveValue(no);
     await page.locator('#shoot input').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: png });
+    await page.click('#fit-ok'); // 写真をととのえる確認画面（Issue #45）
     await expect(page.locator('#preview')).toHaveCSS('background-image', /blob:/);
     await expect(page.locator('#modal input[name=qty]')).toHaveValue('1');
     await saveForm(page);

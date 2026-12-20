@@ -239,6 +239,7 @@ test('持っている推しのカードの写真が、ホームに並ぶ', async
   });
   await openCard(page, '01');
   await page.locator('#modal input[data-action=detail-photo]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(b64, 'base64') });
+  await page.click('#fit-ok'); // 写真をととのえる確認画面（Issue #45）
   await expect(page.locator('#dphoto')).toHaveCSS('background-image', /blob:/);
   await page.click('#modal [data-action=close]');
   await page.click('[data-tab=home]');

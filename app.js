@@ -1581,15 +1581,16 @@ async function startScan(file) {
   const ctx = form
     ? { kind: 'form', setId: $('#modal select[name=setId]').value, cardId: form.dataset.id }
     : { kind: 'detail', setId: cardById(detailId)?.setId || '', cardId: detailId };
-  const session = { cancelled: false, worker: null };
-  scanSession = session;
   let photo;
   let image;
   try {
-    image = await makeImageBlob(file, 'photo', 1600); // 読む速さのため、長い辺 1600px ほどに縮める
-    const pb = await makeImageBlob(file, 'photo'); // カードの写真として残す大きさ
-    photo = { id: 'ph' + uid(), blob: pb, url: URL.createObjectURL(pb) };
-  } catch (err) { scanSession = null; toast(err.message || '写真を読み込めませんでした。もう一度ためしてください'); return; }
+    const fit = await FitUi.run(file); // 保存の前に、カードを切り抜いてまっすぐにする（読み取りは、ととのえた大きめの画像で）
+    if (!fit) return;
+    image = fit.image;
+    photo = { id: 'ph' + uid(), blob: fit.blob, url: URL.createObjectURL(fit.blob) };
+  } catch (err) { toast(err.message || '写真を読み込めませんでした。もう一度ためしてください'); return; }
+  const session = { cancelled: false, worker: null };
+  scanSession = session;
   scanScreen('読み取りの準備をしています（はじめてだけ少し時間がかかります）', 0);
   let text = '';
   let failed = false;
@@ -1992,7 +1993,9 @@ async function onChange(e) {
   }
   if ((t.dataset.action === 'photo' || t.dataset.action === 'photo-camera') && t.files[0]) {
     try {
-      const blob = await makeImageBlob(t.files[0], 'photo');
+      const fit = await FitUi.run(t.files[0]);
+      if (!fit) { t.value = ''; return; }
+      const blob = fit.blob;
       setPendingPhoto({ id: 'ph' + uid(), blob, url: URL.createObjectURL(blob) });
       $('#preview').style.backgroundImage = `url(${pendingPhoto.url})`;
       $('#preview').textContent = '';
@@ -2004,7 +2007,9 @@ async function onChange(e) {
   }
   if ((t.dataset.action === 'detail-photo' || t.dataset.action === 'detail-photo-camera') && t.files[0]) {
     try {
-      const blob = await makeImageBlob(t.files[0], 'photo');
+      const fit = await FitUi.run(t.files[0]);
+      if (!fit) return;
+      const blob = fit.blob;
       // 持っていない（0枚）カードに写真を入れたら、持っているカードにする。1枚以上のときは枚数を変えない
       const got = cardById(detailId)?.qty <= 0;
       await detailUpdate(got ? { qty: 1 } : {}, got ? '持っているカードにしました' : null, { id: 'ph' + uid(), blob });
