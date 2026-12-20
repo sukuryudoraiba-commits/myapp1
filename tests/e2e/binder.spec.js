@@ -1,6 +1,6 @@
-// バインダー表示（Issue #5）と、フォルダ棚まわりの小さな修正
+// バインダー表示（Issue #5）と、バインダー棚まわりの小さな修正
 const { test, expect } = require('@playwright/test');
-const { watch } = require('./helpers');
+const { watch, editBinder, openMore, saveToShelf } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {
   page.on('dialog', (d) => d.accept());
@@ -24,12 +24,14 @@ async function addCard(page, set, no, name, qty, rarity = '') {
   await expect(page.locator('#modal')).toBeHidden();
 }
 
+// 弾を作るとバインダーができるので、先頭の弾のバインダーを編集して、名前・ポケット数・入れる弾を変える
 async function addFolder(page, name, pockets, sets) {
-  await page.click('[data-action=new-folder]');
+  await editBinder(page, sets[0]);
   await page.fill('input[name=name]', name);
   await page.check(`input[name=pockets][value="${pockets}"]`);
-  for (const s of sets) await page.getByLabel(s).check();
-  await page.locator('#modal button.primary').click();
+  await openMore(page);
+  for (const s of sets.slice(1)) await page.getByLabel(s).check();
+  await saveToShelf(page);
 }
 
 // 10枚（01〜10）。1・2・3・10 を持っている（02 は2枚、03 は3枚）
@@ -44,12 +46,12 @@ async function setup(page, pockets) {
   await addFolder(page, 'ためしバインダー', pockets, ['テスト弾']);
 }
 
-test('棚のフォルダを開くと、ポケットに番号順で並び、未所持は画像なしの空きポケットになる', async ({ page }) => {
+test('棚のバインダーを開くと、ポケットに番号順で並び、未所持は画像なしの空きポケットになる', async ({ page }) => {
   const w = watch(page);
   await setup(page, 9);
   await page.click('.shelf .binder:not(.add) .open');
 
-  // 背景にフォルダの表紙が使われる
+  // 背景にバインダーの表紙が使われる
   await expect(page.locator('.binderview')).toHaveCSS('background-color', /rgb/);
   await expect(page.locator('.btitle')).toContainText('ためしバインダー');
   await expect(page.locator('#binder-pct')).toHaveText('40%（4 / 10）');
@@ -175,14 +177,21 @@ test('ポケットをタップするとカード詳細が開き、編集画面�
   await expect(page.locator('.binder .pc')).toHaveText('50%（5 / 10）');
 });
 
-test('カードのないカタログを紐付けたフォルダ：棚の表示とバインダーの案内', async ({ page }) => {
+test('カードのない弾のバインダー：棚の表示とバインダーの案内。弾を外すと「弾が入っていません」', async ({ page }) => {
   await page.goto('/');
   await addSet(page, 'からっぽ弾', 3);
-  await addFolder(page, 'a', 9, ['からっぽ弾']);
-  await addFolder(page, 'b', 9, []);
-  await expect(page.locator('.binder:not(.add) .pc')).toHaveText(['まだカードがありません', 'カタログ未設定']);
+  await addSet(page, 'からっぽ弾2', 3);
+  // 2つめのバインダーから、くわしい設定で弾を外す
+  await editBinder(page, 'からっぽ弾2');
+  await openMore(page);
+  await page.getByLabel('からっぽ弾2').uncheck();
+  await saveToShelf(page);
+  await expect(page.locator('.binder:not(.add) .pc')).toHaveText(['まだカードがありません', '弾が入っていません']);
   await page.locator('.binder:not(.add) .open >> nth=0').click();
   await expect(page.locator('.bempty')).toContainText('まだカードがありません');
+  await page.click('[data-action=close-folder]');
+  await page.locator('.binder:not(.add) .open >> nth=1').click();
+  await expect(page.locator('.bempty')).toContainText('弾がまだ入っていません');
 });
 
 test('ダークモード・360px幅：横スクロールなし、表紙の色の見本に枠線がある', async ({ browser }) => {

@@ -1,6 +1,6 @@
-// フォルダ棚とフォルダ作成・編集・削除（Issue #4）
+// バインダー棚とバインダーの編集・削除（Issue #4）。Issue #35 から、バインダーは弾を作るとできる
 const { test, expect } = require('@playwright/test');
-const { watch } = require('./helpers');
+const { watch, editBinder, openMore, saveToShelf } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {
   page.on('dialog', (d) => d.accept());
@@ -22,10 +22,11 @@ async function addCard(page, name, no, qty) {
   await expect(page.locator('#modal')).toBeHidden();
 }
 
-test('フォルダを作ると棚に並び、プレビューが選ぶとすぐ変わり、再読み込みしても残る', async ({ page }) => {
+test('バインダーの見た目を編集すると棚に並び、プレビューが選ぶとすぐ変わり、再読み込みしても残る', async ({ page }) => {
   const w = watch(page);
   await page.goto('/');
-  await page.click('[data-action=new-folder]');
+  await addSet(page, 'おきにいり', 5);
+  await editBinder(page, 'おきにいり');
 
   // 選択肢の数
   await expect(page.locator('#icon-pane .sw')).toHaveCount(12);
@@ -34,7 +35,6 @@ test('フォルダを作ると棚に並び、プレビューが選ぶとすぐ�
   await expect(page.locator('input[name=pockets]')).toHaveCount(4);
 
   // プレビューに即反映
-  await page.fill('input[name=name]', 'おきにいり');
   await expect(page.locator('#folder-preview .nm')).toHaveText('おきにいり');
   await page.click('#icon-pane .sw >> nth=3');
   await expect(page.locator('#folder-preview .ic')).toHaveText('👑');
@@ -46,7 +46,7 @@ test('フォルダを作ると棚に並び、プレビューが選ぶとすぐ�
   await expect(page.locator('#color-pane .sw.on')).toHaveCount(0);
 
   await page.check('input[name=pockets][value="4"]');
-  await page.locator('#modal button.primary').click();
+  await saveToShelf(page);
 
   const binder = page.locator('.shelf .binder:not(.add)');
   await expect(binder).toHaveCount(1);
@@ -65,7 +65,7 @@ test('フォルダを作ると棚に並び、プレビューが選ぶとすぐ�
   expect(w.external).toEqual([]);
 });
 
-test('コンプ率は紐付けたカタログのカードのうち持っている種類の割合（複数カタログ）', async ({ page }) => {
+test('コンプ率は入れた弾のカードのうち持っている種類の割合（複数の弾・くわしい設定）', async ({ page }) => {
   await page.goto('/');
   await addSet(page, 'テスト第1弾', 4);
   await addSet(page, 'テスト第2弾', 4);
@@ -91,26 +91,23 @@ test('コンプ率は紐付けたカタログのカードのうち持ってい�
   await page.fill('input[name=qty]', '0');
   await page.locator('#modal button.primary').click();
 
-  await page.click('[data-action=new-folder]');
+  // 1つめのバインダーに、第2弾も入れる（くわしい設定は、はじめはたたまれている）
+  await editBinder(page, 'テスト第1弾');
+  await expect(page.locator('#folder-more')).not.toHaveJSProperty('open', true);
   await page.fill('input[name=name]', '2つ入り');
-  await page.getByLabel('テスト第1弾').check();
+  await openMore(page);
   await page.getByLabel('テスト第2弾').check();
-  await page.locator('#modal button.primary').click();
-  // 3枚中2種類 = 67%
-  await expect(page.locator('.binder .pc')).toHaveText('67%（2 / 3）');
-  await expect(page.locator('.binder .prog b')).toHaveCSS('width', /\d/);
+  await saveToShelf(page);
+  // 3枚中2種類 = 67%。第2弾・第3弾のバインダーは、そのまま残る
+  await expect(page.locator('.binder:not(.add) .pc')).toHaveText(['67%（2 / 3）', '100%（1 / 1） 👑', '0%（0 / 1）']);
+  await expect(page.locator('.binder .prog b').first()).toHaveCSS('width', /\d/);
 });
 
-test('フォルダを編集でき、削除してもカタログとカードは消えない', async ({ page }) => {
+test('バインダーを編集でき、削除しても弾とカードは消えない（起動すると弾のバインダーがもどる）', async ({ page }) => {
   await page.goto('/');
   await addSet(page, 'テスト第1弾', 2);
   await addCard(page, 'ブーツ', '01', 1);
-
-  await page.click('[data-action=new-folder]');
-  await page.fill('input[name=name]', 'もと');
-  await page.getByLabel('テスト第1弾').check();
-  await page.locator('#modal button.primary').click();
-  await expect(page.locator('.binder .pc')).toHaveText('100%（1 / 1） 👑');
+  await expect(page.locator('.binder:not(.add) .pc')).toHaveText('100%（1 / 1） 👑');
 
   await page.click('.binder .open');
   await page.click('[data-action=edit-folder]');
@@ -127,20 +124,21 @@ test('フォルダを編集でき、削除してもカタログとカードは�
   await expect(page.locator('.binderview')).toHaveCount(0); // 削除後は棚にもどる
   await expect(page.locator('.shelf')).toBeVisible();
   await expect(page.locator('.shelf .binder:not(.add)')).toHaveCount(0);
-  await page.reload();
-  await expect(page.locator('.shelf .binder:not(.add)')).toHaveCount(0);
-  // カタログ（弾）とカードは残る
-  await expect(page.locator('.set .count')).toHaveText('1 / 2枚');
+  // 弾とカードは残る
+  await expect(page.locator('.setline .count')).toHaveText('1 / 2枚');
   await page.click('[data-tab=cards]');
   await expect(page.locator('.tile .nm')).toHaveText(['ブーツ']);
+  // どのバインダーにも入っていない弾には、起動時にバインダーができる（Issue #35）
+  await page.reload();
+  await expect(page.locator('.shelf .binder:not(.add) .nm')).toHaveText('テスト第1弾');
 });
 
-test('360px幅で横スクロールが出ない（長い名前・複数フォルダ）', async ({ page }) => {
+test('360px幅で横スクロールが出ない（長い名前・複数のバインダー）', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto('/');
   for (let i = 0; i < 3; i++) {
-    await page.click('[data-action=new-folder]');
-    await page.fill('input[name=name]', 'とてもながいなまえのフォルダ'.repeat(2));
+    await page.getByRole('button', { name: /弾を追加/ }).first().click();
+    await page.fill('input[name=name]', `とてもながいなまえの弾${i}`.repeat(2).slice(0, 40));
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
     expect(overflow).toBe(false);
     await page.locator('#modal button.primary').click();

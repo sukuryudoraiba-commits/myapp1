@@ -1,4 +1,4 @@
-// 番号ルールでカタログを作る（Issue #7）。記号はすべて架空（QX / ZZ）
+// 番号ルールで弾を作る（Issue #7）。記号はすべて架空（QX / ZZ）
 const { test, expect } = require('@playwright/test');
 const { watch } = require('./helpers');
 
@@ -92,7 +92,7 @@ test('重なるルール・500枚を超えるルールは追加できず、理�
   await expect(page.locator('#rule-add')).toBeEnabled();
 });
 
-test('既存のカタログにルールを足すと、足りない番号だけ作られ、既存のカードは消えない', async ({ page }) => {
+test('既存の弾にルールを足すと、足りない番号だけ作られ、既存のカードは消えない', async ({ page }) => {
   await page.goto('/');
   await newSet(page, 'ためし弾');
   await addRule(page, { prefix: 'QX', from: 1, to: 5 });
@@ -188,10 +188,7 @@ test('バインダー表示でもグループで絞り込める（360px幅で横
   await expect(page.locator('#modal')).toHaveJSProperty('scrollWidth', await page.locator('#modal').evaluate((e) => e.clientWidth));
   await save(page);
 
-  await page.click('[data-action=new-folder]');
-  await page.fill('input[name=name]', 'ためし');
-  await page.getByLabel('ためし弾').check();
-  await page.locator('#modal button.primary').click();
+  // 弾を保存すると、同じ名前のバインダーができている
   await page.click('.shelf .binder:not(.add) .open');
 
   await expect(page.locator('.pocket')).toHaveCount(5);

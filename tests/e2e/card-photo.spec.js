@@ -50,7 +50,7 @@ function dump(page) {
   }));
 }
 
-// カタログ1つと、持っているカード1枚を作る
+// 弾1つと、持っているカード1枚を作る
 async function seedCard(page) {
   await page.goto('/');
   await page.getByRole('button', { name: /最初の弾を追加/ }).click();
@@ -240,7 +240,7 @@ test('バックアップに写真が入り、復元で戻る。合わない写�
   await page.click('[data-tab=cards]');
   await expect(page.locator('.tile .thumb').first()).toHaveCSS('background-image', /blob:/);
 
-  // 合わない写真：SVG・種類のうそ・大きすぎ・壊れたもの・id が無い・フォルダ用の画像の id
+  // 合わない写真：SVG・種類のうそ・大きすぎ・壊れたもの・id が無い・バインダー用の画像の id
   const good = backup.assets.find((a) => a.id === pid).data;
   const svg = 'data:image/png;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>').toString('base64');
   const big = 'data:image/png;base64,iVBORw0KGgo' + 'A'.repeat(2100000);
@@ -253,7 +253,9 @@ test('バックアップに写真が入り、復元で戻る。合わない写�
   const ids = ['ok', ...badAssets.map((a) => a.id), 'p-none', 'p-icon'];
   const bad = testInfo.outputPath('bad.json');
   fs.writeFileSync(bad, JSON.stringify({
-    app: 'card-closet', version: 3, folders: [],
+    app: 'card-closet', version: 3,
+    // アイコン i1 を使うバインダー（弾 k1 に紐付き済み。使われている画像は復元でも残る）
+    folders: [{ id: 'f1', name: 'A', icon: { type: 'image', value: 'i1' }, cover: { type: 'color', value: '#ffb3d1' }, pocketsPerPage: 9, catalogIds: ['k1'] }],
     assets: [{ id: 'ok', kind: 'photo', data: good }, ...badAssets, { id: 'i1', kind: 'icon', data: good }],
     catalogs: [{ id: 'k1', name: 'A', rules: [], tagNames: [], total: 0, createdAt: 1 }],
     cards: ids.map((id, i) => ({ id, catalogId: 'k1', no: String(i + 1), name: 'カード' + i, rarity: '', createdAt: 1 })),
@@ -298,7 +300,7 @@ test('前の形（写真が dataURL）のバックアップも、写真を Blob 
   expect(w.external).toEqual([]);
 });
 
-test('360px 幅：ホームのカタログの見出しボタンが途中で折り返さず、横スクロールも出ない（ダークモードも）', async ({ page }) => {
+test('360px 幅：ホームの弾の見出しボタンが途中で折り返さず、横スクロールも出ない（ダークモードも）', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   for (const scheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme: scheme });

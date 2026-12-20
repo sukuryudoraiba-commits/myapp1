@@ -28,7 +28,8 @@ async function addCard(page, { name, no, rarity, category, qty, wish }) {
 test('空の状態でホームが表示され、エラーも外部通信もない', async ({ page }) => {
   const w = watch(page);
   await page.goto('/');
-  await expect(page.getByText('まずは「弾」を追加しましょう')).toBeVisible();
+  await expect(page.locator('#first-guide')).toContainText('はじめての使いかた'); // 3ステップの案内（Issue #35）
+  await expect(page.getByRole('button', { name: /最初の弾を追加/ })).toBeVisible();
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });
@@ -42,12 +43,12 @@ test('弾とカードを登録するとコンプ率・ダブり・欲しいが�
   await addCard(page, { name: 'ブーツ', no: '03', rarity: 'N', category: 'シューズ', qty: 3 });
   await addCard(page, { name: 'ティアラ', no: '04', rarity: 'SR', category: 'アクセサリー', qty: 0, wish: true });
 
-  await expect(page.locator('.set .count')).toHaveText('3 / 6枚');
+  await expect(page.locator('.setline .count')).toHaveText('3 / 6枚');
   const stats = page.locator('.stat b');
   await expect(stats).toHaveText(['3', '6', '3', '1']);
 
   await page.reload();
-  await expect(page.locator('.set .count')).toHaveText('3 / 6枚');
+  await expect(page.locator('.setline .count')).toHaveText('3 / 6枚');
   expect(w.errors).toEqual([]);
 });
 
@@ -57,7 +58,7 @@ test('カード一覧で枚数変更・検索・絞り込みができる', async
   await addCard(page, { name: 'リボンブラウス', no: '01', rarity: 'PR', category: 'トップス', qty: 1 });
   await addCard(page, { name: 'ブーツ', no: '02', rarity: 'N', category: 'シューズ', qty: 0 });
 
-  await page.click('.set .name');
+  await page.click('.setline .name');
   await expect(page.locator('#results p')).toHaveText('2 種類を表示中');
 
   await page.locator('[data-action=inc]').first().click();

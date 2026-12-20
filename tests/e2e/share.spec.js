@@ -1,4 +1,4 @@
-// カタログの共有ファイル（Issue #10）。名前・記号はすべて架空
+// 弾の共有ファイル（Issue #10）。名前・記号はすべて架空
 const fs = require('fs');
 const { test, expect } = require('@playwright/test');
 const { watch } = require('./helpers');
@@ -20,7 +20,7 @@ const dumpDb = (page) => page.evaluate(() => new Promise((res) => {
   };
 }));
 
-// リスト取り込みでカタログを作り、本人用の項目（出典・メモ・参考URL・所持・写真）をわざと入れる
+// リスト取り込みで弾を作り、本人用の項目（出典・メモ・参考URL・所持・写真）をわざと入れる
 async function seed(page) {
   await page.goto('/');
   await page.getByRole('button', { name: /リストから取り込む/ }).click();
@@ -89,7 +89,7 @@ test('キャンセルすると書き出さない', async ({ page }) => {
   expect(downloaded).toBe(false);
 });
 
-test('読み込み：新しいカタログとして追加され、所持データは空。既存のデータは変わらない', async ({ page }) => {
+test('読み込み：新しい弾として追加され、所持データは空。既存のデータは変わらない', async ({ page }) => {
   await seed(page);
   const text = await exportShare(page);
   const before = await dumpDb(page);
@@ -168,7 +168,7 @@ test('バックアップと共有ファイルを取り違えたら、分かり�
   expect((await dumpDb(page)).catalogs).toHaveLength(1);
 });
 
-test('360px幅で設定画面・カタログ編集に横スクロールが出ない', async ({ page }) => {
+test('360px幅で設定画面・弾編集に横スクロールが出ない', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 700 });
   await seed(page);
   await page.click('[data-tab=settings]');

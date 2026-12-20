@@ -21,7 +21,7 @@ test('番号ルール：プレビュー・追加・重複チェックが動く',
   await expect(page.locator('#addRule')).toBeDisabled();
 });
 
-test('カタログ取り込み：長文の行は除外される', async ({ page }) => {
+test('弾取り込み：長文の行は除外される', async ({ page }) => {
   await page.goto('/mock/');
   await page.click('#modeSeg [data-v=paste]');
   await page.fill('#imText', `01, テストA, SR\n02, ${'あ'.repeat(60)}, R\n03 テストC`);

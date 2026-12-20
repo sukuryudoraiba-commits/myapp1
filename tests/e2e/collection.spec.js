@@ -113,7 +113,7 @@ test('ぜんぶ：マス目の数と色・グループごとの進み具合・�
   expect(w.external).toEqual([]);
 });
 
-test('500枚のカタログでもマス目が一度に作られる', async ({ page }) => {
+test('500枚の弾でもマス目が一度に作られる', async ({ page }) => {
   await page.goto('/');
   await ruleSet(page, 'おおきい弾', [{ prefix: 'QX', digits: '3', from: 1, to: 500, label: 'ぜんぶ' }]);
   await page.click('[data-tab=collection]');
@@ -140,7 +140,7 @@ test('足りない：件数・グループとレアリティの絞り込み・�
   // 名前が空のカードは番号だけ
   await expect(page.locator('.mrow .t').filter({ hasText: /^QY-001$/ })).toHaveCount(1);
 
-  // カタログで絞る → レアリティで絞る
+  // 弾で絞る → レアリティで絞る
   await page.selectOption('[data-coll-filter=setId]', { label: 'A弾' });
   await expect(page.locator('#missing-count')).toHaveText('足りないカード：2枚');
   await page.selectOption('[data-coll-filter=rarity]', 'SR');
@@ -152,7 +152,7 @@ test('足りない：件数・グループとレアリティの絞り込み・�
   await page.click('[data-action=copy-missing]');
   expect(await page.evaluate(() => window.__copied)).toBe('QX-003 ためしカード（R）\nQX-004 <b>たいとる</b>（SR）');
 
-  // すべてのカタログ＋グループ絞り込み
+  // すべての弾＋グループ絞り込み
   await page.selectOption('[data-coll-filter=setId]', '');
   await page.selectOption('[data-coll-filter=group]', 'あき');
   await expect(page.locator('#missing-count')).toHaveText('足りないカード：2枚');
@@ -174,7 +174,7 @@ test('足りない：件数・グループとレアリティの絞り込み・�
   await page.click('[data-coll=all]');
   await page.selectOption('[data-coll-filter=setId]', { label: 'A弾' });
   await expect(page.locator('.cell')).toHaveCount(3);
-  await expect(page.locator('.chead')).toHaveCount(0); // ルールのないカタログは見出しなし
+  await expect(page.locator('.chead')).toHaveCount(0); // ルールのない弾は見出しなし
   await page.locator('.cell', { hasText: 'QX-004' }).click();
   await expect(page.locator('#modal')).toContainText('<b>たいとる</b>');
   expect(w.errors).toEqual([]);
@@ -186,7 +186,7 @@ for (const scheme of ['light', 'dark']) {
     await page.setViewportSize({ width: 360, height: 740 });
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto('/');
-    await ruleSet(page, 'ながい名前のためしカタログ弾その二', [
+    await ruleSet(page, 'ながい名前のためし弾弾その二', [
       { prefix: 'QX', from: 1, to: 120, label: 'とてもながいグループの名前をつけてみる' },
     ]);
     await page.click('[data-tab=collection]');

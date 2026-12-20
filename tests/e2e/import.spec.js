@@ -94,7 +94,7 @@ test('CSVファイルを選んで読み込める（列の順番は見出しか�
   expect(db.cards.find((c) => c.no === 'ZZ01')).toMatchObject({ name: 'かっこ, つき', rarity: 'R' });
 });
 
-test('既存のカタログへ：同じ番号は名前とレアリティだけ更新し、所持データは変わらない。ルールの空きポケットにも入る', async ({ page }) => {
+test('既存の弾へ：同じ番号は名前とレアリティだけ更新し、所持データは変わらない。ルールの空きポケットにも入る', async ({ page }) => {
   await page.goto('/');
   // ルールで QX-001〜003 の空きポケットを作る
   await page.getByRole('button', { name: /弾を追加/ }).first().click();
@@ -148,7 +148,8 @@ test('<b> などの記号は文字のまま表示され、外部への通信は�
   await expect(page.locator('.tile .nm').first()).toHaveText('<b>たろう</b>');
   await expect(page.locator('.tile .nm b')).toHaveCount(0);
   await page.click('[data-tab=home]');
-  await expect(page.getByRole('button', { name: /<i>きごう<\/i>の弾/ })).toBeVisible();
+  await expect(page.locator('.setline .name', { hasText: '<i>きごう</i>の弾' })).toBeVisible();
+  await expect(page.locator('.shelf .binder .nm', { hasText: '<i>きごう</i>の弾' })).toBeVisible();
   const toShare = await page.evaluate(() => JSON.stringify(Store.toShareCard({ id: 'x', catalogId: 'y', no: 'A', name: 'B', source: 'メモ' })));
   expect(toShare).not.toContain('メモ');
   expect(w.external).toEqual([]);
