@@ -7,4 +7,23 @@ function watch(page) {
   page.on('request', (r) => { if (!r.url().startsWith('http://localhost') && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) external.push(r.url()); });
   return { errors, external };
 }
-module.exports = { watch };
+
+// 弾を作るとバインダーができる（Issue #35）。弾の名前と同じバインダーを開いて、編集画面を出す
+async function editBinder(page, name) {
+  await page.getByRole('button', { name: `バインダー「${name}」を開く` }).click();
+  await page.click('[data-action=edit-folder]');
+}
+
+// 「くわしい設定」（1つのバインダーに複数の弾を入れる）を開く
+async function openMore(page) {
+  const d = page.locator('#folder-more');
+  if (!(await d.evaluate((e) => e.open))) await d.locator('summary').click();
+}
+
+// バインダーの編集を保存して、棚にもどる
+async function saveToShelf(page) {
+  await page.locator('#modal button.primary').click();
+  await page.click('[data-action=close-folder]');
+}
+
+module.exports = { watch, editBinder, openMore, saveToShelf };

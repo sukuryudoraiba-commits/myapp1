@@ -107,6 +107,14 @@ h2 { font-size: 16px; margin: 20px 0 10px; display: flex; align-items: center; j
 .btn.primary { background: var(--pink); border-color: var(--pink); color: var(--on-pink, #fff); font-weight: 700; }
 .btn.danger { color: var(--danger); border-color: var(--danger); background: transparent; }
 .btn.small { padding: 4px 10px; font-size: 13px; white-space: nowrap; }
+.setlist { display: grid; gap: 6px; margin-bottom: 12px; }
+.setline { display: flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+.setline .name { flex: 1; min-width: 0; font-weight: 700; border: 0; background: none; text-align: left; padding: 0; overflow-wrap: anywhere; }
+.setline .count { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.guide ol { margin: 6px 0 10px; padding-left: 0; list-style: none; }
+.guide li { margin-bottom: 4px; }
+.bigcam { font-size: 18px; padding: 16px; }
+details.more > summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
 .h2-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: -2px 0 10px; }
 .btn.block { width: 100%; }
 /* file input は display:none にせず、見えないだけで押せる形にする（iPhone の Safari などで開けるように） */

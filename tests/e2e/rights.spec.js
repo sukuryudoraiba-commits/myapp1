@@ -30,7 +30,7 @@ test('360px幅・ダークモードでも「権利について」が読めて横
   expect(fg).not.toBe(bg);
 });
 
-test('360px幅で、ホームの最後のカタログの「編集」が「＋」ボタンに隠れずクリックできる', async ({ page }) => {
+test('360px幅で、ホームの最後の弾の「編集」が「＋」ボタンに隠れずクリックできる', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 700 });
   await page.goto('/');
   await page.getByRole('button', { name: /リストから取り込む/ }).click();

@@ -1,6 +1,6 @@
 // カード詳細（Issue #6）と、バインダー表示の「＋」ボタンの重なり修正
 const { test, expect } = require('@playwright/test');
-const { watch } = require('./helpers');
+const { watch, editBinder, saveToShelf } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {
   page.on('dialog', (d) => d.accept());
@@ -24,16 +24,13 @@ async function addCard(page, no, name, qty) {
   await expect(page.locator('#modal')).toBeHidden();
 }
 
-// 01 を持っている、02 は持っていない。フォルダを開いてバインダー表示にする
+// 01 を持っている、02 は持っていない。バインダーを開いてバインダー表示にする
 async function setup(page) {
   await page.goto('/');
   await addSet(page, 'テスト弾', 2);
   await addCard(page, '01', 'カードいち', 1);
   await addCard(page, '02', 'カードに', 0);
-  await page.click('[data-action=new-folder]');
-  await page.fill('input[name=name]', 'ためし');
-  await page.getByLabel('テスト弾').check();
-  await page.locator('#modal button.primary').click();
+  // 弾を作るとバインダーができている
   await page.click('.shelf .binder:not(.add) .open');
 }
 
@@ -171,11 +168,9 @@ test('バインダー表示では「＋」を隠し、360px幅で「つぎ ›�
   await page.goto('/');
   await addSet(page, 'テスト弾', 12);
   for (let i = 1; i <= 12; i++) await addCard(page, String(i).padStart(2, '0'), `カード${i}`, 0);
-  await page.click('[data-action=new-folder]');
-  await page.fill('input[name=name]', 'ためし');
+  await editBinder(page, 'テスト弾');
   await page.check('input[name=pockets][value="4"]');
-  await page.getByLabel('テスト弾').check();
-  await page.locator('#modal button.primary').click();
+  await saveToShelf(page);
   await expect(page.locator('#fab')).toBeVisible(); // 棚では見える
   await page.click('.shelf .binder:not(.add) .open');
 

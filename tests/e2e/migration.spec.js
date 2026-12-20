@@ -1,4 +1,4 @@
-// 古い形（v0.1：弾・カード）のデータが、新しい形（カタログ・カード・所持）に変換されること
+// 古い形（v0.1：弾・カード）のデータが、新しい形（弾・カード・所持）に変換されること
 const fs = require('fs');
 const { test, expect } = require('@playwright/test');
 const { watch } = require('./helpers');
@@ -67,16 +67,18 @@ test('古いデータが初回起動で変換され、画面では同じよう�
   await seedLegacy(page, OLD_SETS, OLD_CARDS);
   await page.goto('/');
 
-  await expect(page.locator('.set .count').first()).toHaveText('2 / 6枚');
+  await expect(page.locator('.setline .count').first()).toHaveText('2 / 6枚');
   await expect(page.locator('.stat b')).toHaveText(['3', '6', '3', '1']); // 種類・枚数・ダブり・欲しい
-  await expect(page.locator('.set .name')).toHaveText(['旧データ第1弾 ›', '旧データ第2弾 ›']);
+  await expect(page.locator('.setline .name')).toHaveText(['旧データ第1弾 ›', '旧データ第2弾 ›']);
 
   // 保存場所が新しい形になっている
   const d = await dump(page);
   expect(d.version).toBe(4);
   expect(d.names).toEqual(expect.arrayContaining(['folders', 'catalogs', 'cards', 'owned', 'assets']));
   expect(d.names).not.toContain('sets');
-  expect(d.folders).toEqual([]);
+  // どのバインダーにも入っていない弾には、起動時にバインダーができる（Issue #35）。弾ごとに1つ・同じ名前
+  expect(d.folders.map((f) => f.name).sort()).toEqual(['旧データ第1弾', '旧データ第2弾']);
+  expect(d.folders.map((f) => f.catalogIds.join()).sort()).toEqual(['s1', 's2']);
   expect(d.assets).toHaveLength(1); // c1 の写真だけが Blob になる
   expect(d.assets[0]).toMatchObject({ kind: 'photo' });
   expect(d.assets[0]).toMatchObject({ isBlob: true, type: 'image/jpeg' });
@@ -115,7 +117,7 @@ test('変換は1回だけ。何度起動してもデータは増えも消えも�
   const first = await dump(page);
 
   // 変換後に画面で変更しても、再起動で元に戻ったり重複したりしない
-  await page.click('.set .name');
+  await page.click('.setline .name');
   await page.locator('[data-action=inc][data-id=c2]').click();
   await expect(page.locator('.tile', { hasText: 'スカート' }).locator('.qty b')).toHaveText('×2');
   for (let i = 0; i < 3; i++) await page.reload();
@@ -183,7 +185,7 @@ test('古い形のバックアップファイルも読み込める', async ({ pa
   await page.click('[data-tab=settings]');
   await page.setInputFiles('input[data-action=import]', file);
   await page.click('[data-tab=home]');
-  await expect(page.locator('.set .count').first()).toHaveText('2 / 6枚');
+  await expect(page.locator('.setline .count').first()).toHaveText('2 / 6枚');
   await expect(page.locator('.stat b')).toHaveText(['3', '6', '3', '1']);
   const d = await dump(page);
   expect(d.cards).toHaveLength(4);
@@ -196,7 +198,7 @@ const RULES = [
   { id: 'r2', label: 'おまけ', prefix: 'PX', sep: ' ', digits: 3, from: 1, to: 12 },
 ];
 
-test('カタログ名を変えても rules と tagNames が消えない', async ({ page }) => {
+test('弾名を変えても rules と tagNames が消えない', async ({ page }) => {
   await page.goto('/');
   await page.evaluate((rules) => new Promise((resolve, reject) => {
     const req = indexedDB.open('card-closet');
@@ -262,7 +264,7 @@ test('バックアップで rules が残り、復元時に上限がかかる', a
 test('古いデータの変換でも、rules を持つ弾は残る', async ({ page }) => {
   await seedLegacy(page, [{ id: 's1', name: '旧', total: 3, createdAt: 1, rules: RULES, tagNames: ['種類'] }], []);
   await page.goto('/');
-  await expect(page.locator('.set .name').first()).toBeVisible();
+  await expect(page.locator('.setline .name').first()).toBeVisible();
   const d = await dump(page);
   expect(d.catalogs[0].rules).toEqual(RULES);
   expect(d.catalogs[0].tagNames).toEqual(['種類']);

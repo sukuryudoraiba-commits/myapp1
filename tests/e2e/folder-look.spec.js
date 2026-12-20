@@ -1,7 +1,7 @@
-// フォルダの見た目：スタンプ・柄・自分の画像（Issue #9）
+// バインダーの見た目：スタンプ・柄・自分の画像（Issue #9）
 const fs = require('fs');
 const { test, expect } = require('@playwright/test');
-const { watch } = require('./helpers');
+const { watch, editBinder } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {
   page.on('dialog', (d) => d.accept());
@@ -28,11 +28,20 @@ async function makePng(page) {
   return Buffer.from(b64, 'base64');
 }
 
+// 弾を作るとバインダーができる（Issue #35）。その弾のバインダーの編集画面を開く
+let fresh = false;
 async function startFolder(page, name) {
-  await page.click('[data-action=new-folder]');
+  await page.getByRole('button', { name: /弾を追加/ }).first().click();
   await page.fill('input[name=name]', name);
+  await page.locator('#modal button.primary').click();
+  await editBinder(page, name);
+  fresh = true;
 }
-const save = (page) => page.locator('#modal button.primary').click();
+// 保存する。startFolder で開いた直後の保存は、棚にもどる
+async function save(page) {
+  await page.locator('#modal button.primary').click();
+  if (fresh) { fresh = false; await page.click('[data-action=close-folder]'); }
+}
 
 test('スタンプ：形4・色6・文字1〜2字。文字はエスケープされ、保存して再読み込みしても残る', async ({ page }) => {
   const w = watch(page);
@@ -198,7 +207,7 @@ test('バックアップに自分の画像が入り、復元で戻る。合わ�
   await expect(page.locator('.shelf .binder:not(.add) .icimg')).toHaveCount(1);
   await expect(page.locator('.shelf .binder:not(.add) .cover')).toHaveCSS('background-image', /blob:/);
 
-  // 合わない画像を混ぜたバックアップ：SVG・大きすぎる・種類の偽装・id のない画像は読み込まず、フォルダは既定の見た目に戻る
+  // 合わない画像を混ぜたバックアップ：SVG・大きすぎる・種類の偽装・id のない画像は読み込まず、バインダーは既定の見た目に戻る
   const good = backup.assets[0];
   const svg = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64');
   const fake = 'data:image/png;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64');

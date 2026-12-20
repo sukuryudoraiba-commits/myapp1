@@ -1,6 +1,6 @@
 // 写真・ファイルを選ぶボタンが、実機でも確実に開く形になっていること（Issue #26）
 const { test, expect } = require('@playwright/test');
-const { watch } = require('./helpers');
+const { watch, editBinder } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {
   page.on('dialog', (d) => d.accept());
@@ -64,8 +64,9 @@ test('カード登録画面：2つのボタンで選択画面が開き、カメ�
   expect(w.external).toEqual([]);
 });
 
+// 1枚以上のときは枚数が変わらない。0枚のときは写真を入れると1枚（持っているカード）になる（Issue #35）
 for (const qty of [1, 0]) {
-  test(`カード詳細（${qty}枚）：2つのボタンで選択画面が開き、選んだ写真が保存される。枚数は変わらない`, async ({ page }) => {
+  test(`カード詳細（${qty}枚）：2つのボタンで選択画面が開き、選んだ写真が保存される。枚数は${qty ? '変わらない' : '1枚になる'}`, async ({ page }) => {
     const w = watch(page);
     await seed(page, qty);
     await page.click('[data-tab=cards]');
@@ -80,10 +81,11 @@ for (const qty of [1, 0]) {
     ]);
     await chooser.setFiles({ name: 'a.png', mimeType: 'image/png', buffer: await makeImg(page) });
     await expect(page.locator('#dphoto')).toHaveCSS('background-image', /blob:/);
+    await expect(page.locator('#dqty')).toHaveText(`×${qty || 1}`);
 
     const [chooser2] = await Promise.all([
       page.waitForEvent('filechooser'),
-      page.locator('#modal label.filebtn', { hasText: 'カメラで撮る' }).click(),
+      page.locator('#modal label.filebtn', { hasText: 'カメラで撮る' }).click(), // 0枚だったカードも、写真を入れたあとは持っているカードの画面
     ]);
     await chooser2.setFiles({ name: 'b.png', mimeType: 'image/png', buffer: await makeImg(page) });
     await expect(page.locator('#dphoto')).toHaveCSS('background-image', /blob:/);
@@ -93,7 +95,7 @@ for (const qty of [1, 0]) {
     await page.reload();
     await page.click('[data-tab=cards]');
     await expect(page.locator('.tile .thumb').first()).toHaveCSS('background-image', /blob:/);
-    await expect(page.locator('.tile .qty b').first()).toHaveText(`×${qty}`);
+    await expect(page.locator('.tile .qty b').first()).toHaveText(`×${qty || 1}`);
     expect(w.errors).toEqual([]);
     expect(w.external).toEqual([]);
   });
@@ -107,7 +109,7 @@ test('読み込めない写真を選ぶと、やさしいメッセージが出�
   await expect(page.locator('#toast')).toContainText('この写真は読み込めませんでした');
 });
 
-test('設定・フォルダ・CSV の読み込みボタンも、押せる形で選択画面が開く', async ({ page }) => {
+test('設定・バインダー・CSV の読み込みボタンも、押せる形で選択画面が開く', async ({ page }) => {
   const w = watch(page);
   await seed(page, 1);
   await page.click('[data-tab=settings]');
@@ -118,9 +120,9 @@ test('設定・フォルダ・CSV の読み込みボタンも、押せる形で�
   }
   await expect(page.locator('#view')).toContainText('この端末の外には送られません');
 
-  // フォルダの「画像を選ぶ」（アイコン・表紙）
+  // バインダーの「画像を選ぶ」（アイコン・表紙）
   await page.click('[data-tab=home]');
-  await page.click('[data-action=new-folder]');
+  await editBinder(page, 'テスト弾');
   await expectNoDisplayNone(page);
   for (const action of ['icon-image', 'cover-image']) {
     const label = page.locator(`#modal label.filebtn:has(input[data-action=${action}])`);
@@ -130,7 +132,7 @@ test('設定・フォルダ・CSV の読み込みボタンも、押せる形で�
   }
   await page.click('#modal [data-action=close]');
 
-  // 取り込み（CSV）
+  // 取り込み（CSV）。編集をやめたバインダー表示から棚にもどる
   await page.click('[data-tab=home]');
   await page.locator('[data-action=open-import]').first().click();
   await expectNoDisplayNone(page);
@@ -146,10 +148,11 @@ test('360px 幅・ダークモードで、2つのボタンが折り返さず、�
   await seed(page, 0);
   await page.click('[data-tab=cards]');
   await page.locator('[data-action=open-card]').first().click();
-  for (const name of ['カメラで撮る', '写真を選ぶ']) {
+  // 0枚のカードは、大きな「撮って登録」と「写真を選ぶ」の2つ（大きいほうは文字が大きい分、高さに余裕を見る）
+  for (const name of ['撮って登録', '写真を選ぶ']) {
     const b = page.locator('#modal label.filebtn', { hasText: name });
     const box = await b.boundingBox();
-    expect(box.height).toBeLessThan(44); // 1行
+    expect(box.height).toBeLessThan(name === '撮って登録' ? 72 : 44); // 1行
     const fits = await b.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
     expect(fits).toBe(true);
     await expect(b).toBeVisible();

@@ -23,7 +23,7 @@ const state = {
   sets: [],
   cards: [],
   tab: 'home',
-  binder: null, // 開いているフォルダ { id, page, show: 'all' | 'missing' | 'dupes' }
+  binder: null, // 開いているバインダー { id, page, show: 'all' | 'missing' | 'dupes' }
   filter: { setId: '', group: '', rarity: '', category: '', own: 'all', q: '' },
   coll: { view: 'all', setId: '', group: '', rarity: '' }, // コレクション画面（all | missing | wish | dupes）
   oshi: { list: [], selected: '' }, // 推し（最大3人）と、いま表示する推しの id
@@ -122,7 +122,7 @@ function setProgress(set) {
   return { owned, total, pct: total ? Math.round((owned / total) * 100) : 0 };
 }
 
-/* ---------- フォルダ（棚） ---------- */
+/* ---------- バインダー（棚） ---------- */
 const GRADS = [
   ['#ff8ac0', '#c08bff'], ['#ffd36e', '#ff8ac0'], ['#7ee8fa', '#80ff72'],
   ['#a18cd1', '#fbc2eb'], ['#232526', '#5b4a6b'], ['#fddb92', '#d1fdff'],
@@ -144,7 +144,7 @@ const PATTERN_CSS = {
 
 // 自分の画像の表示用 URL。1枚につき1回だけ作り、使わなくなったら revoke する（描き直しのたびには作らない）
 const assetUrls = new Map();
-const pendingImages = {}; // フォルダ編集中に選んだ、まだ保存していない画像 { id: { id, kind, blob, url } }
+const pendingImages = {}; // バインダー編集中に選んだ、まだ保存していない画像 { id: { id, kind, blob, url } }
 const assetUrl = (id) => pendingImages[id]?.url || assetUrls.get(id) || '';
 function syncAssets(list) {
   const ids = new Set(list.map((a) => a.id));
@@ -181,12 +181,29 @@ function iconHtml(ic) {
   return esc(ic.value);
 }
 
-// コンプ率＝紐付けたカタログのカードのうち、持っている種類の割合
+// コンプ率＝紐付けた弾のカードのうち、持っている種類の割合
 function folderProgress(f) {
   const ids = new Set(f.catalogIds);
   const list = state.cards.filter((c) => ids.has(c.setId));
   const owned = list.filter((c) => c.qty > 0).length;
   return { owned, total: list.length, pct: list.length ? Math.round((owned / list.length) * 100) : 0 };
+}
+
+// 弾を作るとバインダーができる（docs/design.md 5.1）。どのバインダーにも入っていない弾に、同じ名前のバインダーを作る。
+// 表紙の色は、できた順に変える。すでに紐付いている弾は変えない
+async function ensureBinders() {
+  const linked = new Set(state.folders.flatMap((f) => f.catalogIds));
+  for (const s of state.sets) {
+    if (linked.has(s.id)) continue;
+    const n = state.folders.length;
+    const f = await Store.saveFolder({
+      id: uid(), name: s.name, order: n, createdAt: Date.now(), pocketsPerPage: 9, catalogIds: [s.id],
+      icon: { type: 'emoji', value: Store.FOLDER_EMOJIS[0] },
+      cover: { type: 'color', value: Store.FOLDER_COLORS[n % Store.FOLDER_COLORS.length] },
+    });
+    state.folders.push(f);
+    linked.add(s.id);
+  }
 }
 
 function folderCards(f) {
@@ -316,26 +333,33 @@ function viewHome() {
     const p = folderProgress(f);
     return `
       <div class="binder">
-        <button class="open" data-action="open-folder" data-id="${f.id}" aria-label="フォルダ「${esc(f.name)}」を開く">${coverHtml(f, p)}</button>
+        <button class="open" data-action="open-folder" data-id="${f.id}" aria-label="バインダー「${esc(f.name)}」を開く">${coverHtml(f, p)}</button>
         <div class="nm">${esc(f.name)}</div>
-        <div class="pc">${p.total ? `${p.pct}%（${p.owned} / ${p.total}）${p.owned >= p.total ? ' 👑' : ''}` : f.catalogIds.length ? 'まだカードがありません' : 'カタログ未設定'}</div>
+        <div class="pc">${p.total ? `${p.pct}%（${p.owned} / ${p.total}）${p.owned >= p.total ? ' 👑' : ''}` : f.catalogIds.length ? 'まだカードがありません' : '弾が入っていません'}</div>
       </div>`;
   }).join('');
 
+  // 棚に各バインダーのコンプ率が出るので、弾の一覧は「名前・枚数・編集」だけの短い1行にする
   const sets = state.sets.map((s) => {
     const p = setProgress(s);
-    const done = p.total > 0 && p.owned >= p.total;
     return `
-      <div class="set ${done ? 'complete' : ''}">
+      <div class="setline">
         <button class="name" data-action="open-set" data-id="${s.id}">${esc(s.name)} ›</button>
-        <div class="count">${p.owned} / ${p.total || '?'}枚</div>
-        <div class="bar"><i style="width:${p.pct}%"></i></div>
-        <div class="row">
-          <span class="muted">${done ? '<span class="badge">👑 コンプリート！</span>' : p.total ? `あと ${p.total - p.owned} 枚` : '全体の枚数が未設定です'}</span>
-          <button class="linkbtn" data-action="edit-set" data-id="${s.id}">編集</button>
-        </div>
+        <span class="count">${p.owned} / ${p.total || '?'}枚</span>
+        <button class="linkbtn" data-action="edit-set" data-id="${s.id}" aria-label="弾「${esc(s.name)}」を編集">編集</button>
       </div>`;
   }).join('');
+
+  const guide = !state.cards.length && !state.sets.length ? `
+    <div class="notice guide" id="first-guide">
+      <b>はじめての使いかた</b>
+      <ol>
+        <li>① 弾を作る（番号のルールを入れると、空きポケットができます）</li>
+        <li>② バインダーを開く</li>
+        <li>③ 持っているカードのポケットをタップして、写真を撮る</li>
+      </ol>
+      <button class="btn primary" data-action="new-set">＋ 最初の弾を追加</button>
+    </div>` : '';
 
   return `
     <div class="stats">
@@ -344,18 +368,14 @@ function viewHome() {
       <div class="stat"><b>${extra}</b><small>ダブり</small></div>
       <div class="stat"><b>${wish}</b><small>欲しい</small></div>
     </div>
-    <h2>フォルダ棚</h2>
+    ${guide}
+    <h2>バインダー棚</h2>
     <div class="shelf">
       ${shelf}
-      <button class="binder add" data-action="new-folder" aria-label="フォルダを作る"><div class="cover">＋</div><div class="nm">新しいフォルダ</div></button>
+      <button class="binder add" data-action="new-set" aria-label="新しい弾を作る"><div class="cover">＋</div><div class="nm">＋ 新しい弾</div></button>
     </div>
-    <h2>カタログ（弾ごとのコンプ率）</h2>
     <div class="h2-actions"><button class="btn small" data-action="new-set">＋ 弾を追加</button> <button class="btn small" data-action="open-import">📋 リストから取り込む</button></div>
-    ${sets || `
-      <div class="empty"><span class="big">📦</span>
-        まずは「弾」を追加しましょう。<br>弾の名前と、その弾のカードの全体枚数を入れるとコンプ率がわかります。
-        <p><button class="btn primary" data-action="new-set">＋ 最初の弾を追加</button></p>
-      </div>`}
+    ${sets ? `<h2>弾の一覧</h2><div class="setlist">${sets}</div>` : ''}
   `;
 }
 
@@ -389,13 +409,13 @@ function viewBinder() {
   const pockets = list.slice(b.page * per, (b.page + 1) * per).map(pocketHtml).join('');
   const dots = Array.from({ length: pages }, (_, i) =>
     `<button class="dot ${i === b.page ? 'on' : ''}" data-action="binder-page" data-p="${i}" aria-label="${i + 1}ページ目" aria-current="${i === b.page}"></button>`).join('');
-  const msg = all.length ? 'この条件のカードはありません。' : f.catalogIds.length ? 'まだカードがありません。' : 'カタログがまだ入っていません。「フォルダを編集」で選べます。';
+  const msg = all.length ? 'この条件のカードはありません。' : f.catalogIds.length ? 'まだカードがありません。' : '弾がまだ入っていません。「バインダーを編集」の「くわしい設定」で入れられます。';
   return `
     <div class="binderview" style="${esc(coverStyle(f.cover))}">
       <div class="bhead">
         <div class="btop">
           <button class="btn small" data-action="close-folder">‹ 棚にもどる</button>
-          <button class="btn small" data-action="edit-folder" data-id="${f.id}">✏️ フォルダを編集</button>
+          <button class="btn small" data-action="edit-folder" data-id="${f.id}">✏️ バインダーを編集</button>
         </div>
         <h2 class="btitle"><span>${iconHtml(f.icon)}</span> ${esc(f.name)}</h2>
         <div class="bprog"><div class="bar"><i style="width:${p.pct}%"></i></div>
@@ -476,12 +496,14 @@ function cardDetail(id) {
   } else {
     openModal(`${head}
       <div class="dbody">
+        <label class="btn primary block filebtn bigcam" id="shoot">📷 撮って登録<input type="file" accept="image/*" capture="environment" data-action="detail-photo-camera" class="vh"></label>
+        <p class="muted small">撮ると写真が入って、持っているカード（1枚）になります。写真はこの端末の中だけに保存されます。</p>
         <div class="notice">まだ持っていません。</div>
         <div class="photo">
           <div class="preview" id="dphoto" style="${photoUrl(c) ? `background-image:url(${esc(photoUrl(c))})` : ''}">${photoUrl(c) ? '' : '📷'}</div>
           <div class="stack">
-            ${photoButtons('detail-photo')}
-            <small class="muted">写真はこの端末の中だけに保存されます。持っている枚数は変わりません。</small>
+            <label class="btn filebtn">🖼 写真を選ぶ<input type="file" accept="image/*" data-action="detail-photo" class="vh"></label>
+            <small class="muted">選んだ写真でも、持っているカードになります。</small>
           </div>
         </div>
         <a class="btn block" id="search-link" href="${esc(searchUrl(c))}" target="_blank" rel="noopener noreferrer">🔍 ネットで調べる</a>
@@ -639,20 +661,20 @@ function collSummaryHtml() {
   }).length;
   return `<div class="collsum" id="coll-summary">
     <div><b id="coll-kinds">持っている種類 ${owned} / 全体 ${total}（${pct}%）</b></div>
-    <div class="muted">👑 コンプリートしたカタログ：<span id="coll-done">${done}</span> 個</div>
+    <div class="muted">👑 コンプリートした弾：<span id="coll-done">${done}</span> 個</div>
   </div>`;
 }
 
 function collSetSelect(allowAll, selected) {
-  return `<select data-coll-filter="setId" aria-label="カタログ">
-    ${allowAll ? option('', 'すべてのカタログ', selected) : ''}
+  return `<select data-coll-filter="setId" aria-label="弾">
+    ${allowAll ? option('', 'すべての弾', selected) : ''}
     ${state.sets.map((s) => option(s.id, s.name, selected)).join('')}
   </select>`;
 }
 
-// ぜんぶ：カタログの全カードを番号順のマス目で見渡す（1回の描画でまとめて作る）
+// ぜんぶ：弾の全カードを番号順のマス目で見渡す（1回の描画でまとめて作る）
 function collAllHtml() {
-  if (!state.sets.length) return `<div class="empty"><span class="big">📊</span>カタログがまだありません。<br>ホームから「弾を追加」しましょう。</div>`;
+  if (!state.sets.length) return `<div class="empty"><span class="big">📊</span>弾がまだありません。<br>ホームから「弾を追加」しましょう。</div>`;
   const set = setById(state.coll.setId) || state.sets[0];
   const cards = sortCards(state.cards.filter((c) => c.setId === set.id));
   const byGroup = new Map();
@@ -808,10 +830,10 @@ function viewSettings() {
       <label class="btn block filebtn">⬆️ バックアップから復元
         <input type="file" accept="application/json,.json" data-action="import" class="vh">
       </label>
-      <label class="btn block filebtn">📥 カタログの共有ファイルを読み込む
+      <label class="btn block filebtn">📥 弾の共有ファイルを読み込む
         <input type="file" accept="application/json,.json" data-action="import-share" class="vh">
       </label>
-      <p class="muted small">友だちの共有ファイルは、新しいカタログとして追加されます（持っているカードの記録は空です）。</p>
+      <p class="muted small">友だちの共有ファイルは、新しい弾として追加されます（持っているカードの記録は空です）。</p>
       <button class="btn block danger" data-action="wipe">🗑 すべてのデータを削除</button>
     </div>
     <h2>このアプリについて</h2>
@@ -835,7 +857,7 @@ function viewSettings() {
 }
 
 /* ---------- forms ---------- */
-/* ---------- 番号ルール（カタログ作成画面） ---------- */
+/* ---------- 番号ルール（弾作成画面） ---------- */
 let ruleDraft = { rules: [], added: new Set() }; // added = この画面で足したルールの id（カードを作る対象）
 const SEPS = [['', 'なし'], ['-', '「-」'], [' ', '空白']];
 
@@ -988,7 +1010,7 @@ function parseList(text) {
   return res;
 }
 
-const importTarget = () => $('#modal [data-import=target]').value; // '' = 新しいカタログ
+const importTarget = () => $('#modal [data-import=target]').value; // '' = 新しい弾
 
 function importDialog() {
   importDraft = { rows: [], long: 0, bad: 0, merged: 0 };
@@ -997,9 +1019,9 @@ function importDialog() {
     <form class="form" data-form="import">
       <div class="notice" id="import-notice">${esc(IMPORT_NOTICE)}</div>
       <label>取り込み先
-        <select data-import="target">${option('', '新しいカタログを作る', '')}${state.sets.map((s) => option(s.id, s.name, '')).join('')}</select>
+        <select data-import="target">${option('', '新しい弾を作る', '')}${state.sets.map((s) => option(s.id, s.name, '')).join('')}</select>
       </label>
-      <label id="import-newname">新しいカタログの名前<input data-import="name" maxlength="${Store.LIMITS.name}" placeholder="例：ためしの弾"></label>
+      <label id="import-newname">新しい弾の名前<input data-import="name" maxlength="${Store.LIMITS.name}" placeholder="例：ためしの弾"></label>
       <label>リストを貼り付け（1行に1枚：番号、名前、レアリティ）
         <textarea data-import="text" rows="6" placeholder="例：&#10;QX-001, ためしカード, R&#10;QX-002, もうひとつ, N"></textarea>
       </label>
@@ -1079,6 +1101,7 @@ async function runImport() {
     const k = state.cards.findIndex((x) => x.id === c.id);
     if (k >= 0) state.cards[k] = c; else state.cards.push(c);
   }
+  await ensureBinders();
   closeModal();
   toast(`${added}枚を追加、${updated}枚を更新しました`);
   render();
@@ -1091,7 +1114,7 @@ function usePattern() { folderDraft.cover = { type: 'pattern', ...folderDraft.pa
 // 自分の画像を端末の中で加工する（P2：外には出さない）。アイコンは正方形に切り抜き、表紙は縮小
 function makeImageBlob(file, kind) {
   return new Promise((resolve, reject) => {
-    // カードの写真は JPEG に作り直して保存するので、元の種類は SVG 以外の画像なら受け付ける（HEIC など）。フォルダの画像は従来どおり
+    // カードの写真は JPEG に作り直して保存するので、元の種類は SVG 以外の画像なら受け付ける（HEIC など）。バインダーの画像は従来どおり
     const okType = kind === 'photo' ? /^image\//.test(file.type) && file.type !== 'image/svg+xml' : Store.ASSET_MIME.includes(file.type);
     if (!okType) { reject(new Error(kind === 'photo' ? '写真（画像のファイル）を選んでください' : 'png・jpeg・webp・gif の画像を選んでください')); return; }
     const url = URL.createObjectURL(file);
@@ -1142,10 +1165,10 @@ function folderForm(folder) {
     pattern: f.cover.type === 'pattern' ? { pattern: f.cover.pattern, value: f.cover.value } : { pattern: 'dots', value: Store.FOLDER_COLORS[0] },
   };
   openModal(`
-    <h3>${folder ? 'フォルダを編集' : 'フォルダを作る'}</h3>
+    <h3>${folder ? 'バインダーを編集' : 'バインダーを作る'}</h3>
     <form class="form" data-form="folder" data-id="${f.id}">
       <div class="preview" id="folder-preview"></div>
-      <label>フォルダの名前<input name="name" required maxlength="40" value="${esc(f.name)}" placeholder="例：おきにいり"></label>
+      <label>バインダーの名前<input name="name" required maxlength="40" value="${esc(f.name)}" placeholder="例：おきにいり"></label>
       <div class="field"><span>アイコン</span>
         <div class="swatches" id="icon-pane">${Store.FOLDER_EMOJIS.map((e) => swatchHtml('emoji', e, e, '', e)).join('')}</div>
       </div>
@@ -1176,10 +1199,11 @@ function folderForm(folder) {
       <div class="field"><span>1ページのポケット数</span>
         <div class="pockets">${Store.FOLDER_POCKETS.map((n) => `<label class="chip"><input type="radio" name="pockets" value="${n}" ${n === f.pocketsPerPage ? 'checked' : ''}> ${n}</label>`).join('')}</div>
       </div>
-      <div class="field"><span>入れるカタログ（いくつでも）</span>
+      <details class="field more" id="folder-more"><summary>くわしい設定（1つのバインダーに、いくつもの弾を入れる）</summary>
+        <span>入れる弾（いくつでも）</span>
         ${state.sets.length ? `<div class="checks">${state.sets.map((s) => `<label class="check"><input type="checkbox" name="catalogIds" value="${esc(s.id)}" ${f.catalogIds.includes(s.id) ? 'checked' : ''}> ${esc(s.name)}</label>`).join('')}</div>`
-          : '<p class="muted">まだカタログ（弾）がありません。あとで紐付けられます。</p>'}
-      </div>
+          : '<p class="muted">まだ弾がありません。</p>'}
+      </details>
       <div class="actions">
         ${folder ? '<button type="button" class="btn danger" data-action="delete-folder">削除</button>' : ''}
         <div class="right">
@@ -1358,7 +1382,6 @@ async function onClick(e) {
     case 'binder-page': state.binder.page = Number(el.dataset.p); render(); break;
     case 'binder-prev': state.binder.page -= 1; render(); break;
     case 'binder-next': state.binder.page += 1; render(); break;
-    case 'new-folder': folderForm(); break;
     case 'edit-folder': folderForm(folderById(id)); break;
     case 'pick-emoji': folderDraft.icon = { type: 'emoji', value: el.dataset.v }; refreshFolderPreview(); break;
     case 'pick-shape': folderDraft.stamp.shape = el.dataset.v; useStamp(); break;
@@ -1381,12 +1404,12 @@ async function onClick(e) {
     }
     case 'delete-folder': {
       const f = folderById($('#modal form').dataset.id);
-      if (!confirm(`フォルダ「${f.name}」を削除しますか？\nカタログとカードは消えません。`)) return;
+      if (!confirm(`バインダー「${f.name}」を削除しますか？\n弾とカードは消えません。`)) return;
       await Store.deleteFolder(f.id);
       state.folders = state.folders.filter((x) => x.id !== f.id);
       syncAssets(await Store.loadAssets());
       state.binder = null;
-      closeModal(); toast('フォルダを削除しました'); render();
+      closeModal(); toast('バインダーを削除しました'); render();
       break;
     }
     case 'new-card': cardForm(); break;
@@ -1560,7 +1583,9 @@ async function onChange(e) {
   if ((t.dataset.action === 'detail-photo' || t.dataset.action === 'detail-photo-camera') && t.files[0]) {
     try {
       const blob = await makeImageBlob(t.files[0], 'photo');
-      await detailUpdate({}, null, { id: 'ph' + uid(), blob });
+      // 持っていない（0枚）カードに写真を入れたら、持っているカードにする。1枚以上のときは枚数を変えない
+      const got = cardById(detailId)?.qty <= 0;
+      await detailUpdate(got ? { qty: 1 } : {}, got ? '持っているカードにしました' : null, { id: 'ph' + uid(), blob });
     } catch (err) { toast(err.message || '写真を保存できませんでした。もう一度ためしてください'); }
     return;
   }
@@ -1591,7 +1616,7 @@ async function onChange(e) {
   if (t.dataset.action === 'import' && t.files[0]) {
     try {
       const data = JSON.parse(await t.files[0].text());
-      if (data && data.kind === 'catalog-share') { toast('これは共有ファイルです。「カタログの共有ファイルを読み込む」から読み込んでください'); t.value = ''; return; }
+      if (data && data.kind === 'catalog-share') { toast('これは共有ファイルです。「弾の共有ファイルを読み込む」から読み込んでください'); t.value = ''; return; }
       const b = Store.parseBackup(data);
       if (!b) throw new Error();
       if (!confirm(`弾 ${b.catalogs.length} 件・カード ${b.cards.length} 種類を復元します。\n今のデータは置き換えられます。よろしいですか？`)) return;
@@ -1661,7 +1686,7 @@ async function onSubmit(e) {
     const saved = await Store.saveFolder(draft, used.map(({ id, kind, blob }) => ({ id, kind, blob })));
     if (old) Object.assign(old, saved); else state.folders.push(saved);
     syncAssets(await Store.loadAssets());
-    closeModal(); toast(old ? '保存しました' : 'フォルダを作りました'); render();
+    closeModal(); toast(old ? '保存しました' : 'バインダーを作りました'); render();
   } else if (form.dataset.form === 'set') {
     const old = setById(form.dataset.id);
     const draft = { ...(old || { id: uid(), createdAt: Date.now() }), name: fd.get('name').trim(), total: parseInt(fd.get('total'), 10) || 0, rules: ruleDraft.rules };
@@ -1681,7 +1706,10 @@ async function onSubmit(e) {
     const res = await Store.saveSetWithCards(draft, fresh);
     if (old) Object.assign(old, res.set); else state.sets.push(res.set);
     state.cards.push(...res.cards);
-    closeModal(); toast(res.cards.length ? `${res.cards.length}枚の空きポケットを作りました` : old ? '保存しました' : '弾を追加しました'); render();
+    await ensureBinders(); // 新しい弾には、同じ名前のバインダーができる
+    closeModal();
+    toast(res.cards.length ? `${res.cards.length}枚の空きポケットを作りました` : old ? '保存しました' : '弾を追加して、バインダーを作りました');
+    render();
   } else if (form.dataset.form === 'card') {
     const old = cardById(form.dataset.id);
     const c = {
@@ -1710,6 +1738,7 @@ async function onSubmit(e) {
 async function load() {
   const { assets, ...rest } = await Store.load();
   Object.assign(state, rest);
+  await ensureBinders(); // 古いデータ：どのバインダーにも入っていない弾に、バインダーを作る
   syncAssets(assets);
   applyOshi();
 }
@@ -1738,7 +1767,7 @@ async function init() {
   }, { passive: true });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !$('#modal').hidden) closeModal();
-    // ルール欄で Enter：カタログを保存せず、ルールの追加にする
+    // ルール欄で Enter：弾を保存せず、ルールの追加にする
     if (e.key === 'Enter' && e.target.dataset?.rule !== undefined) { e.preventDefault(); addRule(); }
   });
   // ダークモードとの切り替えで、推しの色の濃さを選び直す

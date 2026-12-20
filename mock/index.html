@@ -154,31 +154,32 @@ th { color: var(--muted); font-weight: 500; font-size: 11px; }
 
 <header class="intro">
   <h1>カードクローゼット v0.4 モック</h1>
-  <p>汎用カードフォルダ版の画面イメージです。各画面は実際に操作できます（データは仮のもので、保存はされません）。
-  ②でアイコンや背景を変えると①と③にも反映され、③のポケットをタップすると④に詳細が出ます。<br>カード名・フォルダ名はすべて架空のサンプルです。アプリには特定の作品の画像・名称・カードリストを含めません。</p>
+  <p>汎用カードバインダー版の画面イメージです。各画面は実際に操作できます（データは仮のもので、保存はされません）。
+  ②でアイコンや背景を変えると①と③にも反映され、③のポケットをタップすると④に詳細が出ます。<br>カード名・バインダー名はすべて架空のサンプルです。アプリには特定の作品の画像・名称・カードリストを含めません。</p>
 </header>
 
 <main class="gallery">
 
   <!-- 1. shelf -->
   <section class="frame" id="f-shelf">
-    <p class="label"><i>1</i>フォルダ棚（ホーム）</p>
+    <p class="label"><i>1</i>バインダー棚（ホーム）</p>
     <div class="phone">
-      <div class="bar"><h2>マイフォルダ</h2><button>並び替え</button></div>
+      <div class="bar"><h2>マイバインダー</h2><button>並び替え</button></div>
       <div class="body">
         <div class="shelf" id="shelf"></div>
         <p class="sec">最近の更新</p>
         <p class="muted">・アイドルカード 第1弾に「ハートブーツ」を追加<br>・シール帳 の表紙を変更</p>
       </div>
     </div>
-    <p class="note">表紙に設定した背景・アイコンとコンプ率が並びます。タップでフォルダを開きます。</p>
+    <p class="note">弾を作ると、同じ名前のバインダーが棚に並びます（表紙は色を順番に変えます）。表紙・アイコン・コンプ率が並び、タップでバインダーを開きます。「＋ 新しい弾」で弾を作ります。</p>
+    <p class="note">はじめて（カードも弾もない）のときは、ホームに案内が出ます：① 弾を作る（番号のルールを入れると空きポケットができます）→ ② バインダーを開く → ③ 持っているカードのポケットをタップして、写真を撮る。</p>
   </section>
 
   <!-- 2. editor -->
   <section class="frame" id="f-edit">
-    <p class="label"><i>2</i>フォルダ作成・編集</p>
+    <p class="label"><i>2</i>バインダー作成・編集</p>
     <div class="phone">
-      <div class="bar"><h2>フォルダを編集</h2><button id="saveFolder">保存</button></div>
+      <div class="bar"><h2>バインダーを編集</h2><button id="saveFolder">保存</button></div>
       <div class="body">
         <div class="preview"><div class="cover" id="edPreview"></div></div>
         <label class="field">名前<input type="text" id="edName" maxlength="20"></label>
@@ -204,8 +205,8 @@ th { color: var(--muted); font-weight: 500; font-size: 11px; }
         </div>
 
         <div class="field">中身
-          <div class="seg" id="contentSeg"><button class="on">カタログ順に並べる</button><button>自由に配置</button></div>
-          <span class="muted">紐付け中：アイドルカード 第1弾（12種）</span>
+          <div class="seg" id="contentSeg"><button class="on">弾順に並べる</button><button>自由に配置</button></div>
+          <span class="muted">くわしい設定（たたんである）：1つのバインダーに入れる弾　アイドルカード 第1弾（12種）</span>
         </div>
       </div>
     </div>
@@ -214,7 +215,7 @@ th { color: var(--muted); font-weight: 500; font-size: 11px; }
 
   <!-- 3. binder -->
   <section class="frame" id="f-binder">
-    <p class="label"><i>3</i>フォルダの中（バインダー表示）</p>
+    <p class="label"><i>3</i>バインダーの中（空きポケットから「📷 撮って登録」）</p>
     <div class="phone">
       <div class="bar"><button data-goto="f-shelf">‹ 棚</button><h2 id="bdTitle"></h2><button>⋯</button></div>
       <div class="binder-bg" id="bdBg">
@@ -250,7 +251,7 @@ th { color: var(--muted); font-weight: 500; font-size: 11px; }
     <div class="phone">
       <div class="bar"><h2>コレクション</h2></div>
       <div class="body">
-        <p><b>持っている種類 12 / 全体 20（60%）</b><br><span class="muted">👑 コンプリートしたカタログ：0 個</span></p>
+        <p><b>持っている種類 12 / 全体 20（60%）</b><br><span class="muted">👑 コンプリートした弾：0 個</span></p>
         <p class="muted">［ぜんぶ］［足りない］［欲しい］［ダブり］</p>
         <p class="sec">ふつう <span class="muted">8 / 12</span></p>
         <p class="muted">■■■■■■■■□□□□（持っている＝色つき、いない＝うすい点線、ダブり＝×2）</p>
@@ -263,11 +264,11 @@ th { color: var(--muted); font-weight: 500; font-size: 11px; }
 
   <!-- 5. catalog -->
   <section class="frame" id="f-import">
-    <p class="label"><i>5</i>カタログ作成（番号ルール）</p>
+    <p class="label"><i>5</i>弾作成（番号ルール）</p>
     <div class="phone">
-      <div class="bar"><h2>カタログを追加</h2><button id="doImport">作成</button></div>
+      <div class="bar"><h2>弾を追加</h2><button id="doImport">作成</button></div>
       <div class="body">
-        <label class="field">カタログ名<input type="text" value="アイドルカード 第2弾"></label>
+        <label class="field">弾名<input type="text" value="アイドルカード 第2弾"></label>
         <div class="seg" id="modeSeg" style="margin-bottom:12px">
           <button data-v="rule" class="on">番号ルールで作る</button><button data-v="paste">リストを貼り付け</button>
         </div>
@@ -310,7 +311,7 @@ th { color: var(--muted); font-weight: 500; font-size: 11px; }
         </div>
       </div>
     </div>
-    <p class="note">「頭の文字＋桁数＋範囲」で番号のルールを登録。通常の弾とプロモなど、番号の体系が違うものを1つのカタログにまとめられます。</p>
+    <p class="note">「頭の文字＋桁数＋範囲」で番号のルールを登録。通常の弾とプロモなど、番号の体系が違うものを1つの弾にまとめられます。</p>
   </section>
 
 </main>
@@ -405,7 +406,7 @@ function renderShelf() {
     const [o, t] = progressOf(f);
     return `<button class="binder" data-open="${i}">${coverHtml(f)}<div class="nm">${esc(f.name)}</div>
       <div class="pc">${o} / ${t}${o === t ? ' 👑' : ''}</div></button>`;
-  }).join('') + `<button class="binder add" data-goto="f-edit"><div class="cover">＋</div><div class="nm">新しいフォルダ</div></button>`;
+  }).join('') + `<button class="binder add" data-goto="f-edit"><div class="cover">＋</div><div class="nm">＋ 新しい弾</div></button>`;
 }
 
 /* ---------- ② 編集 ---------- */
@@ -476,7 +477,7 @@ function renderDetail() {
     <div class="big">${faceHtml(c)}</div>
     <div class="status"><span class="pill ${owned ? 'own' : 'no'}">${owned ? `持っている ×${c.qty}` : '持っていない'}</span></div>
     <dl class="kv">
-      <dt>カタログ</dt><dd>${CAT_NAME}</dd>
+      <dt>弾</dt><dd>${CAT_NAME}</dd>
       <dt>カードNo.</dt><dd>${c.no}</dd>
       <dt>名前</dt><dd>${esc(c.name)}</dd>
       <dt>レアリティ</dt><dd>${c.rar}</dd>
@@ -488,6 +489,8 @@ function renderDetail() {
       <button class="btn">📷 写真を撮り直す</button>
       <p class="hint" style="margin-bottom:8px">写真はこの端末の中だけに保存され、共有ファイルには含まれません。</p>
       <button class="btn">🔁 交換に出す</button>` : `
+      <button class="btn primary" data-qty="1" style="font-size:18px;padding:16px">📷 撮って登録</button>
+      <p class="hint" style="margin-bottom:8px">撮ると写真が入って、持っているカード（1枚）になります。写真はこの端末の中だけに保存されます。</p>
       <a class="btn search" href="https://www.google.com/search?q=${q}" target="_blank" rel="noopener">🔍 ネットで調べる</a>
       <button class="btn primary" data-qty="1">🎉 手に入れた！</button>
       <button class="btn">💖 欲しいに入れる</button>
@@ -610,7 +613,7 @@ document.addEventListener('click', (e) => {
     return renderAll();
   }
   if (b.id === 'saveFolder') return toast('保存しました（モック）');
-  if (b.id === 'doImport') return toast(`${$('#paneRule').hidden ? splitRows($('#imText').value).ok.length : rules.reduce((n, r) => n + countOf(r), 0)} 枚のカタログを作成しました（モック）`);
+  if (b.id === 'doImport') return toast(`${$('#paneRule').hidden ? splitRows($('#imText').value).ok.length : rules.reduce((n, r) => n + countOf(r), 0)} 枚の弾を作成しました（モック）`);
 });
 document.addEventListener('input', (e) => {
   if (e.target.id === 'edName') { F.name = e.target.value || '名前なし'; renderShelf(); renderBinder(); }
