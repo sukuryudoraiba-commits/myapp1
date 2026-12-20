@@ -25,6 +25,7 @@ const state = {
   tab: 'home',
   binder: null, // 開いているフォルダ { id, page, show: 'all' | 'missing' | 'dupes' }
   filter: { setId: '', group: '', rarity: '', category: '', own: 'all', q: '' },
+  coll: { view: 'all', setId: '', group: '', rarity: '' }, // コレクション画面（all | missing | wish | dupes）
 };
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -243,7 +244,7 @@ function render() {
   $('#fab').hidden = state.tab === 'settings' || (state.tab === 'home' && !!state.binder);
   const view = $('#view');
   const fn = state.tab === 'home' && state.binder ? viewBinder
-    : { home: viewHome, cards: viewCards, wish: viewWish, dupes: viewDupes, settings: viewSettings }[state.tab];
+    : { home: viewHome, cards: viewCards, collection: viewCollection, settings: viewSettings }[state.tab];
   view.innerHTML = hintsHtml() + fn();
 }
 
@@ -562,6 +563,99 @@ function viewDupes() {
       <p><button class="btn block" data-action="copy-dupes">📋 交換用リストをテキストでコピー</button></p>` : `
       <div class="empty"><span class="big">🔁</span>ダブっているカードはありません。</div>`}
   `;
+}
+
+/* ---------- コレクション（docs/design.md 5.8） ---------- */
+const COLL_VIEWS = [['all', 'ぜんぶ'], ['missing', '足りない'], ['wish', '欲しい'], ['dupes', 'ダブり']];
+
+// 名前が空のカード（番号ルールで作った空きポケット）は番号だけで表す
+const cardLabel = (c) => [c.no, c.name].filter(Boolean).join(' ') || '（番号なし）';
+
+function collSummaryHtml() {
+  const total = state.cards.length;
+  const owned = state.cards.filter((c) => c.qty > 0).length;
+  const pct = total ? Math.round((owned / total) * 100) : 0;
+  const done = state.sets.filter((s) => {
+    const cs = state.cards.filter((c) => c.setId === s.id);
+    return cs.length > 0 && cs.every((c) => c.qty > 0);
+  }).length;
+  return `<div class="collsum" id="coll-summary">
+    <div><b id="coll-kinds">持っている種類 ${owned} / 全体 ${total}（${pct}%）</b></div>
+    <div class="muted">👑 コンプリートしたカタログ：<span id="coll-done">${done}</span> 個</div>
+  </div>`;
+}
+
+function collSetSelect(allowAll, selected) {
+  return `<select data-coll-filter="setId" aria-label="カタログ">
+    ${allowAll ? option('', 'すべてのカタログ', selected) : ''}
+    ${state.sets.map((s) => option(s.id, s.name, selected)).join('')}
+  </select>`;
+}
+
+// ぜんぶ：カタログの全カードを番号順のマス目で見渡す（1回の描画でまとめて作る）
+function collAllHtml() {
+  if (!state.sets.length) return `<div class="empty"><span class="big">📊</span>カタログがまだありません。<br>ホームから「弾を追加」しましょう。</div>`;
+  const set = setById(state.coll.setId) || state.sets[0];
+  const cards = sortCards(state.cards.filter((c) => c.setId === set.id));
+  const byGroup = new Map();
+  for (const c of cards) {
+    const g = groupNameOf(c);
+    if (!byGroup.has(g)) byGroup.set(g, []);
+    byGroup.get(g).push(c);
+  }
+  const showTitle = byGroup.size > 1 || (byGroup.size === 1 && !byGroup.has(''));
+  const sections = [...byGroup].map(([g, list]) => {
+    const own = list.filter((c) => c.qty > 0).length;
+    const pct = Math.round((own / list.length) * 100);
+    const cells = list.map((c) => `<button class="cell ${c.qty > 0 ? 'own' : 'none'}" data-action="open-card" data-id="${c.id}" aria-label="${esc(cardLabel(c))}（${c.qty > 0 ? `持っている${c.qty >= 2 ? `・${c.qty}枚` : ''}` : '持っていない'}）を開く"><span class="cno">${esc(c.no || '?')}</span>${c.qty >= 2 ? `<span class="cq">×${c.qty}</span>` : ''}</button>`).join('');
+    return `<section class="cgroup" data-group="${esc(g)}">
+      ${showTitle ? `<div class="chead"><b>${esc(g || 'そのほか')}</b><span class="cprog">${own} / ${list.length}</span></div>
+      <div class="cbar"><i style="width:${pct}%"></i></div>` : ''}
+      <div class="cells">${cells}</div></section>`;
+  }).join('');
+  const own = cards.filter((c) => c.qty > 0).length;
+  return `<div class="filters">${collSetSelect(false, set.id)}</div>
+    <p class="muted">${esc(set.name)}：${own} / ${cards.length}</p>
+    ${sections || '<div class="empty">まだカードがありません。</div>'}`;
+}
+
+const missingList = () => sortCards(state.cards.filter((c) => c.qty <= 0 && (!state.coll.setId || c.setId === state.coll.setId)));
+function missingFiltered() {
+  const k = state.coll;
+  return missingList().filter((c) => (!k.group || groupNameOf(c) === k.group) && (!k.rarity || c.rarity === k.rarity));
+}
+const missingLine = (c) => [c.no, c.name].filter(Boolean).join(' ') + (c.rarity ? `（${c.rarity}）` : '');
+
+function collMissingHtml() {
+  const k = state.coll;
+  const base = missingList();
+  const groups = groupNames(base);
+  const rars = [...new Set(base.map((c) => c.rarity).filter(Boolean))];
+  if (k.group && !groups.includes(k.group)) k.group = '';
+  if (k.rarity && !rars.includes(k.rarity)) k.rarity = '';
+  const list = missingFiltered();
+  return `<div class="filters">
+      ${collSetSelect(true, k.setId)}
+      ${groups.length ? `<select data-coll-filter="group" aria-label="グループ">${option('', '全グループ', k.group)}${groups.map((g) => option(g, g, k.group)).join('')}</select>` : ''}
+      ${rars.length ? `<select data-coll-filter="rarity" aria-label="レアリティ">${option('', '全レアリティ', k.rarity)}${rars.map((r) => option(r, r, k.rarity)).join('')}</select>` : ''}
+    </div>
+    <h2 id="missing-count">足りないカード：${list.length}枚</h2>
+    ${list.length ? `<div class="list">${list.map((c) => `<div class="item mrow">
+        <button class="mbtn" data-action="open-card" data-id="${c.id}">
+          <div class="t">${esc(c.no || '（番号なし）')}${c.name ? ` ${esc(c.name)}` : ''}${c.rarity ? ` <span class="badge">${esc(c.rarity)}</span>` : ''}</div>
+          <div class="s">${esc(setName(c.setId))}${groupNameOf(c) ? ` · ${esc(groupNameOf(c))}` : ''}</div>
+        </button></div>`).join('')}</div>
+      <p><button class="btn block" data-action="copy-missing">📋 文字でコピー</button></p>` : `
+      <div class="empty"><span class="big">🎉</span>足りないカードはありません。</div>`}`;
+}
+
+function viewCollection() {
+  const k = state.coll;
+  const body = { all: collAllHtml, missing: collMissingHtml, wish: viewWish, dupes: viewDupes }[k.view]();
+  return `${collSummaryHtml()}
+    <div class="bfilter collseg" role="group" aria-label="見かた">${COLL_VIEWS.map(([v, l]) =>
+      `<button class="chipbtn" data-coll="${v}" aria-pressed="${k.view === v}">${l}</button>`).join('')}</div>
+    <div id="coll-body">${body}</div>`;
 }
 
 function keepSettingsHtml() {
@@ -1110,6 +1204,8 @@ async function onClick(e) {
     return;
   }
   if (e.target.id === 'modal') return closeModal();
+  const collBtn = e.target.closest('[data-coll]');
+  if (collBtn) { state.coll.view = collBtn.dataset.coll; render(); return; }
 
   const el = e.target.closest('[data-action]');
   if (!el || el.tagName === 'INPUT') return;
@@ -1204,7 +1300,13 @@ async function onClick(e) {
       state.sets = state.sets.filter((x) => x.id !== s.id);
       state.folders = state.folders.map((f) => ({ ...f, catalogIds: f.catalogIds.filter((x) => x !== s.id) }));
       if (state.filter.setId === s.id) state.filter.setId = '';
+      if (state.coll.setId === s.id) state.coll.setId = '';
       closeModal(); toast('削除しました'); render();
+      break;
+    }
+    case 'copy-missing': {
+      const list = missingFiltered();
+      await copyText(list.map(missingLine).join('\n'), 'コピーしました');
       break;
     }
     case 'copy-wish': {
@@ -1257,6 +1359,12 @@ async function onClick(e) {
 
 async function onChange(e) {
   const t = e.target;
+  if (t.dataset.collFilter && t.tagName === 'SELECT') {
+    state.coll[t.dataset.collFilter] = t.value;
+    if (t.dataset.collFilter === 'setId') { state.coll.group = ''; state.coll.rarity = ''; }
+    render();
+    return;
+  }
   if (t.dataset.filter && t.tagName === 'SELECT') {
     state.filter[t.dataset.filter] = t.value;
     if (t.dataset.filter === 'setId') state.filter.group = '';

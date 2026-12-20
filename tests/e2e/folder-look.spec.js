@@ -134,7 +134,7 @@ test('自分の画像：アイコンは正方形に切り抜き、表紙は縮�
 
   // 画面を何度描き直しても、画像の URL は増えない
   const before = await page.evaluate(() => window.__urls.made);
-  for (const tab of ['cards', 'wish', 'home', 'cards', 'home']) await page.click(`[data-tab=${tab}]`);
+  for (const tab of ['cards', 'collection', 'home', 'cards', 'home']) await page.click(`[data-tab=${tab}]`);
   expect(await page.evaluate(() => window.__urls.made)).toBe(before);
 
   // 編集画面を開いて閉じる → もう一度保存。画像は消えない

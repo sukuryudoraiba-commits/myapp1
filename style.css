@@ -146,6 +146,25 @@ a.btn { color: var(--text); text-decoration: none; }
 .item .t { font-weight: 700; font-size: 14px; }
 .item .s { font-size: 12px; color: var(--muted); }
 
+/* コレクション（docs/design.md 5.8） */
+.collsum { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; display: grid; gap: 2px; }
+.collsum b { font-size: 15px; color: var(--pink-d); }
+.collseg { margin-bottom: 10px; }
+.cgroup { margin: 12px 0; }
+.chead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14px; }
+.chead b { min-width: 0; overflow-wrap: anywhere; }
+.cprog { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.cbar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; margin: 4px 0 8px; }
+.cbar i { display: block; height: 100%; background: linear-gradient(90deg, #ff8ac0, #c08bff); }
+.cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); gap: 4px; }
+.cell { position: relative; min-width: 0; height: 34px; padding: 0 2px; border-radius: 8px; font-size: 10px; display: grid; place-items: center; overflow: hidden; }
+.cell .cno { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cell.own { background: var(--pink-d); border: 1px solid var(--pink-d); color: #fff; font-weight: 700; }
+.cell.none { background: transparent; border: 1px dashed var(--muted); color: var(--muted); opacity: .8; }
+.cell .cq { position: absolute; right: 1px; bottom: 0; font-size: 9px; line-height: 1; background: rgba(0, 0, 0, .4); color: #fff; border-radius: 4px; padding: 1px 2px; }
+.item.mrow { grid-template-columns: 1fr; }
+.mbtn { border: 0; background: none; text-align: left; padding: 0; min-width: 0; overflow-wrap: anywhere; color: inherit; }
+
 .empty { text-align: center; padding: 40px 16px; color: var(--muted); }
 .empty .big { font-size: 48px; display: block; margin-bottom: 8px; }
 

@@ -94,9 +94,10 @@ test('古いデータが初回起動で変換され、画面では同じよう�
   await page.click('[data-tab=cards]');
   await expect(page.locator('.tile')).toHaveCount(4);
   await expect(page.locator('.tile .thumb').first()).toHaveAttribute('style', /background-image/);
-  await page.click('[data-tab=wish]');
+  await page.click('[data-tab=collection]');
+  await page.click('[data-coll=wish]');
   await expect(page.locator('.item .t')).toHaveText(['ティアラ']);
-  await page.click('[data-tab=dupes]');
+  await page.click('[data-coll=dupes]');
   await expect(page.locator('.item .t')).toHaveText(['リボンブラウス', '未分類のくつ']);
   await page.click('[data-tab=cards]');
   await page.locator('[data-action=open-card][data-id=c1]').click();
