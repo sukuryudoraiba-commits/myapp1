@@ -314,6 +314,24 @@ th { color: var(--muted); font-weight: 500; font-size: 11px; }
     <p class="note">「頭の文字＋桁数＋範囲」で番号のルールを登録。通常の弾とプロモなど、番号の体系が違うものを1つの弾にまとめられます。</p>
   </section>
 
+  <!-- 7. easy mode (Issue #44) -->
+  <section class="frame" id="f-easy">
+    <p class="label"><i>7</i>かんたんモード（はじめの状態）</p>
+    <div class="phone">
+      <div class="bar"><h2>わたしのたな</h2></div>
+      <div class="body">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+          <div><div style="aspect-ratio:3/4;border-radius:6px 14px 14px 6px;background:linear-gradient(135deg,#ffb3d1,#c9b6ff)"></div><b style="font-size:18px;display:block;margin-top:4px">ほしぞらシーズン1</b><span class="muted" style="font-size:16px">12まい</span></div>
+          <div><div style="aspect-ratio:3/4;border-radius:6px 14px 14px 6px;background:linear-gradient(135deg,#ffd88a,#a8e6cf)"></div><b style="font-size:18px;display:block;margin-top:4px">つきあかりシーズン2</b><span class="muted" style="font-size:16px">3まい</span></div>
+          <div style="grid-column:1/-1"><div style="min-height:56px;border:2px dashed var(--muted);border-radius:14px;display:grid;place-items:center;font-size:18px;color:var(--muted)">＋ たなをつくる</div></div>
+        </div>
+        <button style="width:100%;min-height:56px;margin-top:16px;border:0;border-radius:12px;background:var(--pink);color:#fff;font-size:20px;font-weight:700">📷 カードをいれる</button>
+        <p class="muted" style="font-size:16px;text-align:center">下のタブ：たな ／ せってい</p>
+      </div>
+    </div>
+    <p class="note">言葉は「たな」と「カード」だけ。たなは大きなタイルで、名前・表紙・入っている枚数が見えます。たなの中はカードを写真で2〜3列に並べ、下の大きな「📷 カードをいれる」を押すと、撮って「いれる」だけ。押せるところは48px以上、文字は16px以上。設定の「くわしいモード（おとなむけ）」で、このモックの1〜6の画面（番号ルール・リストの取り込みなど）に切りかえます。</p>
+  </section>
+
 </main>
 
 <div class="toast" id="toast" hidden></div>

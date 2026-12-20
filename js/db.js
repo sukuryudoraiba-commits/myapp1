@@ -176,6 +176,11 @@ function normTerm(t) {
   return { kind: Object.hasOwn(TERM_WORDS, src.kind) ? src.kind : 'season', custom };
 }
 
+/* ---------- 画面のモード（Issue #44）：prefs の { key: 'mode' } に1件。'easy'（かんたん・はじめ）か 'detail'（くわしい）。 ---------- */
+const MODES = ['easy', 'detail'];
+// 保存されていない・読めないときは null（呼ぶ側で、はじめの かんたんモード にする）
+const normMode = (m) => (MODES.includes(m) ? m : null);
+
 /* ---------- 自分の画像（assets）：Blob で保存。種類は png / jpeg / webp / gif だけ（SVG は不可） ---------- */
 const ASSET_KINDS = ['icon', 'cover', 'photo', 'oshi'];
 const ASSET_MIME = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
@@ -491,10 +496,17 @@ const Store = {
       assets,
       oshi: normOshi(prefs.find((p) => p.key === 'oshi')),
       term: normTerm(prefs.find((p) => p.key === 'term')),
+      mode: normMode(prefs.find((p) => p.key === 'mode')?.value),
     };
   },
 
   TERM_WORDS,
+
+  async saveMode(mode) {
+    const m = normMode(mode) || 'easy';
+    await tx(['prefs'], 'readwrite', (s) => s.prefs.put({ key: 'mode', value: m }));
+    return m;
+  },
 
   async saveTerm(term) {
     const d = normTerm(term);
@@ -630,7 +642,7 @@ const Store = {
   async exportData() {
     const [folders, catalogs, cards, owned, assets, prefs] = await Promise.all(Object.keys(STORES).map(getAll));
     const imgs = await Promise.all(assets.map(async (a) => ({ id: a.id, kind: a.kind, data: await blobToDataUrl(a.blob) })));
-    return { app: 'card-closet', version: 3, exportedAt: new Date().toISOString(), folders, catalogs, cards, owned, assets: imgs, oshi: normOshi(prefs.find((p) => p.key === 'oshi')), term: normTerm(prefs.find((p) => p.key === 'term')) };
+    return { app: 'card-closet', version: 3, exportedAt: new Date().toISOString(), folders, catalogs, cards, owned, assets: imgs, oshi: normOshi(prefs.find((p) => p.key === 'oshi')), term: normTerm(prefs.find((p) => p.key === 'term')), mode: normMode(prefs.find((p) => p.key === 'mode')?.value) };
   },
 
   // カタログ1つ分の共有ファイルの中身（文字情報だけ）
@@ -655,7 +667,7 @@ const Store = {
     if (Array.isArray(data.sets) && Array.isArray(data.cards)) {
       const conv = convertLegacy(data.sets, data.cards);
       const r = resolvePhotos(conv.owned, []);
-      return { ...conv, owned: r.owned, folders: [], assets: r.assets, skippedAssets: r.skipped, oshi: normOshi(null), term: normTerm(null) };
+      return { ...conv, owned: r.owned, folders: [], assets: r.assets, skippedAssets: r.skipped, oshi: normOshi(null), term: normTerm(null), mode: null };
     }
     if (Array.isArray(data.catalogs) && Array.isArray(data.cards) && Array.isArray(data.owned)) {
       // 画像は1枚ずつ確かめる。合わないもの（種類・大きさ・中身）は読み込まずに捨て、数だけ知らせる
@@ -679,6 +691,7 @@ const Store = {
         folders: (Array.isArray(data.folders) ? data.folders : []).filter((f) => f && typeof f.id === 'string').map((f, i) => normFolder(f, i, ids)),
         oshi: dropUnknownMarks(normOshi(data.oshi, ids), new Set(data.cards.filter((x) => x && x.id != null).map((x) => String(x.id)))),
         term: normTerm(data.term),
+        mode: normMode(data.mode),
       };
     }
     return null;
@@ -695,6 +708,7 @@ const Store = {
       for (const a of b.assets || []) s.assets.put(a);
       s.prefs.put({ key: 'oshi', ...normOshi(b.oshi) });
       s.prefs.put({ key: 'term', ...normTerm(b.term) });
+      if (normMode(b.mode)) s.prefs.put({ key: 'mode', value: b.mode }); // モードのない古いバックアップは、はじめの状態にもどる
     });
   },
 };

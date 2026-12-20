@@ -22,12 +22,8 @@
 
   <button id="fab" class="fab" data-action="new-card" aria-label="カードを追加"><span data-ic="plus"></span></button>
 
-  <nav class="tabbar" aria-label="メニュー">
-    <button data-tab="home" class="active"><span data-ic="home"></span>ホーム</button>
-    <button data-tab="cards"><span data-ic="cards"></span>カード</button>
-    <button data-tab="collection"><span data-ic="chart"></span>コレクション</button>
-    <button data-tab="settings"><span data-ic="gear"></span>設定</button>
-  </nav>
+  <!-- 中のボタンは、モードに合わせて app.js の render() が作る（かんたん：たな・せってい／くわしい：4つ） -->
+  <nav class="tabbar" aria-label="メニュー"></nav>
 
   <div id="modal" class="modal" hidden>
     <div class="sheet" role="dialog" aria-modal="true"></div>
@@ -36,6 +32,7 @@
 
   <script src="js/db.js"></script>
   <script src="js/ocr.js"></script>
+  <script src="js/easy.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
