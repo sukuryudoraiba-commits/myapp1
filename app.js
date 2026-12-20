@@ -50,6 +50,7 @@ const state = {
   coll: { view: 'all', setId: '', group: '', rarity: '', oshiId: '' }, // コレクション画面（all | missing | wish | dupes）
   oshi: { list: [], selected: '' }, // 推し（最大3人）と、いま表示する推しの id
   term: { kind: 'season', custom: '' }, // カードのまとまりの呼び方（Issue #36）
+  mode: 'easy', // 'easy'（かんたん・はじめ）| 'detail'（くわしい）。js/easy.js（Issue #44）
 };
 
 /* ---------- まとまり（弾）の呼び方（Issue #36、docs/design.md 5.11） ---------- */
@@ -277,6 +278,7 @@ function openModal(html) {
 function closeModal() {
   if (scanSession) { CardOcr.cancel(scanSession); scanSession = null; } // 読み取り中に閉じたら、読み取りもやめる
   if (scanDraft?.photo?.url) { URL.revokeObjectURL(scanDraft.photo.url); scanDraft = null; }
+  dropEasyDraft();
   releasePending();
   setPendingPhoto(undefined);
   $('#modal').hidden = true;
@@ -344,9 +346,35 @@ async function initKeep() {
 }
 
 /* ---------- views ---------- */
+const NAV = {
+  detail: [['home', 'home', 'ホーム'], ['cards', 'cards', 'カード'], ['collection', 'chart', 'コレクション'], ['settings', 'gear', '設定']],
+  easy: [['home', 'home', 'たな'], ['settings', 'gear', 'せってい']],
+};
+function renderEasy() {
+  const view = $('#view');
+  const inShelf = state.tab === 'home' && !!state.binder && !!folderById(state.binder.id);
+  // 「＋」は、たなの中でだけ「カードをいれる」（下の大きなボタンと同じ）
+  const fab = $('#fab');
+  fab.hidden = !inShelf;
+  fab.dataset.action = 'easy-add';
+  fab.setAttribute('aria-label', 'カードをいれる');
+  view.innerHTML = hintsHtml() + (state.tab === 'settings' ? easySettingsHtml() : inShelf ? easyShelfHtml() : easyHomeHtml());
+}
 function render() {
+  // 下のタブ（モードごとに作りなおす）
+  const nav = $('.tabbar');
+  if (nav.dataset.mode !== state.mode) {
+    nav.dataset.mode = state.mode;
+    nav.innerHTML = NAV[state.mode].map(([tab, icon, label]) => `<button data-tab="${tab}"><span>${ic(icon)}</span>${label}</button>`).join('');
+  }
+  document.body.classList.toggle('easy', isEasy());
+  if (isEasy() && state.tab !== 'settings') state.tab = 'home'; // かんたんモードの画面は「たな」と「せってい」だけ
   document.querySelectorAll('.tabbar button').forEach((b) =>
     b.classList.toggle('active', b.dataset.tab === state.tab));
+  if (isEasy()) {
+    renderEasy();
+    return;
+  }
   // 設定画面と、バインダー表示中（ページ送りに重なるため）は「＋」を隠す
   // バインダーを開いているときの「＋」は、そのバインダーにカードを足す動きにする
   const inBinder = state.tab === 'home' && !!state.binder && !!folderById(state.binder.id);
@@ -942,8 +970,16 @@ function setListHtml() {
   return `<h2 id="set-list-title">${termH()}の一覧</h2><div class="setlist" id="set-list">${rows}</div>`;
 }
 
+function modeSettingsHtml() {
+  return `<h2>画面のモード</h2>
+    <div class="notice" id="mode-box">
+      <label class="check emode"><input type="checkbox" data-action="mode-toggle" checked> くわしいモード（おとなむけ）</label>
+      <p class="small">オフにすると、「たな」と「カード」だけの かんたんモードになります。カードのデータは変わりません。</p>
+    </div>`;
+}
+
 function viewSettings() {
-  return termSettingsHtml() + setListHtml() + oshiSettingsHtml() + keepSettingsHtml() + `
+  return modeSettingsHtml() + termSettingsHtml() + setListHtml() + oshiSettingsHtml() + keepSettingsHtml() + `
     <h2>データの管理</h2>
     <div class="stack">
       <button class="btn block" data-action="export">⬇️ バックアップを保存（JSON）</button>
@@ -1666,6 +1702,16 @@ async function onClick(e) {
   switch (action) {
     case 'close': closeModal(); break;
     case 'scan-cancel': cancelScan(); break;
+    case 'easy-new-shelf': easyShelfForm(); break;
+    case 'easy-open': state.binder = { id, page: 0, show: 'all' }; render(); window.scrollTo(0, 0); break;
+    case 'easy-back': state.binder = null; render(); break;
+    case 'easy-add': $('#view .easycam input')?.click(); break; // 「＋」も、下の大きなボタンと同じカメラを開く
+    case 'easy-card': easyCard(id); break;
+    case 'easy-inc': await easyQty(1); break;
+    case 'easy-dec': await easyQty(-1); break;
+    case 'easy-del': if (confirm('このカードを けす？')) await easyRemove(cardById(detailId)); break;
+    case 'easy-move': easyMoveList(); break;
+    case 'easy-move-to': await easyMoveTo(id); break;
     case 'new-set': setForm(); break;
     case 'add-rule': addRule(); break;
     case 'open-import': importDialog(); break;
@@ -1844,6 +1890,7 @@ async function onClick(e) {
       state.sets = []; state.cards = []; state.folders = []; state.binder = null;
       state.oshi = { list: [], selected: '' };
       state.term = { kind: 'season', custom: '' };
+      state.mode = defaultMode();
       syncAssets([]); applyOshi();
       toast('すべて削除しました'); render();
       break;
@@ -1921,6 +1968,22 @@ async function onChange(e) {
     t.value = '';
     return;
   }
+  if (t.dataset.action === 'mode-toggle') { await setMode(t.checked ? 'detail' : 'easy'); return; }
+  if (t.dataset.action === 'easy-photo' && t.files[0]) {
+    const file = t.files[0];
+    t.value = '';
+    await startEasyAdd(file);
+    return;
+  }
+  if (t.dataset.easy === 'name') {
+    const c = cardById(detailId);
+    if (!c) return;
+    const name = t.value.trim().slice(0, Store.LIMITS.name);
+    await saveCard({ ...c, name });
+    $('#easy-card-title').textContent = name || 'カード';
+    render();
+    return;
+  }
   if (t.dataset.action === 'scan' && t.files[0]) {
     const file = t.files[0];
     t.value = '';
@@ -1990,6 +2053,7 @@ async function onChange(e) {
 function onInput(e) {
   const t = e.target;
   if (t.name === 'name' && t.closest('[data-form=folder]')) refreshFolderPreview();
+  if (easyDraft && t.closest('[data-form=easy-add]')) easyDraft.touched = true; // 自分で書いた名前は、読み取りで上書きしない
   if (t.closest('[data-form=oshi]')) {
     if (t.name === 'color') oshiDraft.color = t.value;
     refreshOshiForm();
@@ -2011,6 +2075,12 @@ async function onSubmit(e) {
   const fd = new FormData(form);
   if (form.dataset.form === 'import') { await runImport(); return; }
   if (form.dataset.form === 'scan') { await saveScan(fd); return; }
+  if (form.dataset.form === 'easy-shelf') {
+    const name = String(fd.get('name') ?? '').trim();
+    if (name) await easyCreateShelf(name);
+    return;
+  }
+  if (form.dataset.form === 'easy-add') { await saveEasyAdd(fd); return; }
   if (form.dataset.form === 'refurl') {
     const raw = String(fd.get('url') ?? '').trim();
     const url = Store.safeUrl(raw);
@@ -2099,6 +2169,7 @@ async function onSubmit(e) {
 async function load() {
   const { assets, ...rest } = await Store.load();
   Object.assign(state, rest);
+  state.mode = rest.mode || defaultMode(); // 保存がなければ、データのある人も かんたんモードで始める（Issue #44）
   await ensureBinders(); // 古いデータ：どのバインダーにも入っていない弾に、バインダーを作る
   syncAssets(assets);
   applyOshi();

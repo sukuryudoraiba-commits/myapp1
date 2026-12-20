@@ -355,3 +355,40 @@ a.btn { color: var(--text); text-decoration: none; }
 .othumbs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 6px; }
 .othumb { flex: none; width: 44px; aspect-ratio: 5 / 7; border-radius: 6px; border: 1px solid var(--pink-d); background-size: cover; background-position: center; background-color: var(--pink-d); color: var(--on-pink-d, #fff); font-size: 10px; font-weight: 600; padding: 0 1px; overflow: hidden; display: grid; place-items: center; }
 .othumb span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* かんたんモード（Issue #44）：押せるところは 48px 以上、文字は 16px 以上 */
+.tabbar[data-mode=easy] { grid-template-columns: repeat(2, 1fr); }
+body.easy { font-size: 16px; }
+body.easy .tabbar button { font-size: 16px; font-weight: 700; }
+body.easy .oshi-label, body.easy .notice, body.easy .muted, body.easy .small, body.easy .toast,
+body.easy .sheet, body.easy .sheet label, body.easy .form label, body.easy .rights-list { font-size: 16px; }
+body.easy .btn, body.easy .btn.small { min-height: 48px; font-size: 16px; padding: 10px 16px; }
+body.easy .sheet input:not([type=file]):not([type=checkbox]), body.easy .sheet select { min-height: 48px; font-size: 16px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); width: 100%; }
+body.easy .stepper button { width: 56px; height: 56px; font-size: 26px; }
+body.easy .stepper b { font-size: 22px; min-width: 72px; }
+body.easy .sheet h3 { font-size: 20px; }
+.etitle { font-size: 22px; margin: 8px 0 14px; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; justify-content: flex-start; }
+.etitle small { font-size: 16px; color: var(--muted); font-weight: 400; }
+.eguide { background: var(--card); border: 2px dashed var(--line); border-radius: 16px; padding: 28px 16px; text-align: center; font-size: 18px; line-height: 1.7; margin-bottom: 16px; }
+.etiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.etile { min-width: 0; min-height: 48px; display: grid; gap: 4px; justify-items: stretch; text-align: left; background: none; border: 0; padding: 0; color: var(--text); }
+.etile .cover { width: 100%; font-size: 40px; }
+.etile .enm { font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
+.etile .ecnt { font-size: 16px; color: var(--muted); }
+.etile.eadd .cover { background: transparent; border: 2px dashed var(--muted); box-shadow: none; color: var(--muted); }
+.ecards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (min-width: 560px) { .ecards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.ecard { min-width: 0; min-height: 48px; display: grid; gap: 4px; text-align: left; background: none; border: 0; padding: 0; color: var(--text); }
+.ecard .eph { display: grid; place-items: center; aspect-ratio: 5 / 7; border-radius: 12px; background: var(--line) center/cover no-repeat; box-shadow: 0 3px 8px rgba(0,0,0,.15); font-size: 24px; font-weight: 700; color: var(--muted); }
+.ecard .ecn { font-size: 16px; overflow-wrap: anywhere; }
+.ehead { margin-bottom: 4px; }
+.ebar { position: sticky; bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 8px); margin-top: 16px; padding-right: 72px; z-index: 4; }
+.easycam, body.easy .btn.easycam { width: 100%; min-height: 56px; font-size: 20px; font-weight: 700; }
+.ebig { width: 100%; max-width: 360px; margin: 0 auto 12px; aspect-ratio: 5 / 7; max-height: 46vh; border-radius: 14px; background: var(--line) center/contain no-repeat; display: grid; place-items: center; font-size: 32px; color: var(--muted); }
+.estack { display: grid; gap: 10px; margin-top: 12px; }
+.emode { display: flex; align-items: center; gap: 12px; min-height: 48px; font-size: 18px; font-weight: 700; }
+.emode input { width: 48px; height: 48px; flex: none; margin: 0; }
+.elabel { display: grid; gap: 6px; margin-top: 12px; }
+#app-version { font-size: 16px; opacity: .7; margin-top: 8px; }
+.fab[hidden] { display: none; }
+body.easy .field > span, body.easy .field small { font-size: 16px; }

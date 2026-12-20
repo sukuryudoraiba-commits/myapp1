@@ -5,7 +5,7 @@ const { watch } = require('./helpers');
 test('モックが表示され、エラーも外部通信もない', async ({ page }) => {
   const w = watch(page);
   await page.goto('/mock/');
-  await expect(page.locator('.frame')).toHaveCount(6);
+  await expect(page.locator('.frame')).toHaveCount(7);
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });
