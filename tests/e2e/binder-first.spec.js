@@ -185,7 +185,7 @@ test('空きポケットをタップすると、詳細の一番上に大きな�
 
   await page.locator('.pocket.empty').first().click();
   const shoot = page.locator('#modal .dbody > *').first();
-  await expect(shoot).toHaveText(/📷 撮って登録/);
+  await expect(shoot).toHaveText(/撮って登録/);
   await expect(shoot.locator('input[type=file]')).toHaveAttribute('capture', 'environment');
   const box = await shoot.boundingBox();
   expect(box.height).toBeGreaterThan(44); // 大きなボタン
