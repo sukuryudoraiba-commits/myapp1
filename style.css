@@ -415,3 +415,12 @@ body.easy .field > span, body.easy .field small { font-size: 16px; }
 .edupbody { display: flex; align-items: center; gap: 10px; }
 .edupbody .eph { flex: none; width: 48px; aspect-ratio: 5 / 7; border-radius: 8px; background: var(--line) center/cover no-repeat; display: grid; place-items: center; font-size: 12px; }
 .edupbody b { min-width: 0; overflow-wrap: anywhere; font-size: 18px; }
+
+/* 見えないだけで押せる形（display:none にしない。iOS で選択画面が開かなくなるため） */
+.sample-input { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+/* みほん画像（Issue #46）：持っていないカードには、うすく・少し灰色で見せて「みほん」の印を付ける */
+.pocket .psamp { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: .35; filter: grayscale(.6); pointer-events: none; }
+.pocket.sample > .pno, .pocket.sample > .pnm, .pocket.sample > .pmiss { position: relative; }
+.pocket .pbadge { position: absolute; top: 4px; right: 4px; background: var(--card); color: var(--text); border: 1px solid var(--muted); font-size: 10px; font-weight: 800; padding: 0 5px; border-radius: 6px; z-index: 1; }
+.pocket.sample .pnm, .pocket.sample .pno { text-shadow: 0 0 3px var(--card), 0 0 3px var(--card); }
+.samplebox .sampleprev { width: 90px; aspect-ratio: 5 / 7; border-radius: 8px; background: var(--line) center/cover no-repeat; opacity: .6; filter: grayscale(.5); margin-bottom: 6px; }

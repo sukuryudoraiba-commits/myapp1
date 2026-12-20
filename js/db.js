@@ -182,7 +182,8 @@ const MODES = ['easy', 'detail'];
 const normMode = (m) => (MODES.includes(m) ? m : null);
 
 /* ---------- 自分の画像（assets）：Blob で保存。種類は png / jpeg / webp / gif だけ（SVG は不可） ---------- */
-const ASSET_KINDS = ['icon', 'cover', 'photo', 'oshi'];
+// sample＝持っていないカードの「みほん画像」（自分で保存した画像。端末の中だけ。Issue #46）
+const ASSET_KINDS = ['icon', 'cover', 'photo', 'oshi', 'sample'];
 const ASSET_MIME = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
 // 先頭のバイトが宣言した種類と合っているか（SVG などを画像のふりで入れられないように）
@@ -300,6 +301,7 @@ function normOwned(o, keepLegacy = false) {
     wish: !!o.wish,
     trade: !!o.trade,
     photo: photoId(o.photo) || (keepLegacy && isPhoto(o.photo) ? o.photo : null),
+    sample: photoId(o.sample), // みほん画像（assets の id）。写真（photo）とは別の項目。古いデータにはないので null
     memo: clip(o.memo, LIMITS.memo),
     updatedAt: Number(o.updatedAt) || 0,
   };
@@ -338,6 +340,7 @@ function toView(def, o) {
     trade: !!o.trade,
     memo: o.memo || '',
     photo: o.photo || null,
+    sample: o.sample || null,
     refPageUrl: def.refPageUrl || '',
     createdAt: def.createdAt,
     updatedAt: o.updatedAt || 0,
@@ -351,7 +354,7 @@ function fromView(v) {
       tags: { [TAG_NAMES[0]]: v.brand, [TAG_NAMES[1]]: v.category }, createdAt: v.createdAt, refPageUrl: v.refPageUrl,
     }),
     owned: normOwned({
-      cardId: v.id, qty: v.qty, wish: v.wish, trade: v.trade, photo: v.photo, memo: v.memo, updatedAt: v.updatedAt,
+      cardId: v.id, qty: v.qty, wish: v.wish, trade: v.trade, photo: v.photo, sample: v.sample, memo: v.memo, updatedAt: v.updatedAt,
     }),
   };
 }
@@ -435,7 +438,7 @@ function pruneAssets(s) {
     }
     const oReq = s.owned.getAll();
     oReq.onsuccess = () => {
-      for (const o of oReq.result) if (o.photo) used.add(o.photo);
+      for (const o of oReq.result) { if (o.photo) used.add(o.photo); if (o.sample) used.add(o.sample); }
       const pReq = s.prefs.get('oshi');
       pReq.onsuccess = () => {
         for (const x of pReq.result?.list || []) if (x.image) used.add(x.image);
@@ -613,13 +616,18 @@ const Store = {
   },
 
   // newPhoto＝新しく選んだ写真（{id, blob}）。保存と同時に assets へ入れ、使われなくなった写真は消す
-  async saveCard(view, newPhoto = null) {
+  // newSample＝新しく選んだ みほん画像（{id, blob}）。写真とは別に kind: 'sample' で保存する
+  async saveCard(view, newPhoto = null, newSample = null) {
     const { def, owned } = fromView(view);
     const photo = newPhoto ? { id: String(newPhoto.id), kind: 'photo', blob: newPhoto.blob } : null;
     if (photo && !okBlob(photo)) throw new Error('写真を保存できませんでした');
     if (photo) owned.photo = photo.id;
+    const sample = newSample ? { id: String(newSample.id), kind: 'sample', blob: newSample.blob } : null;
+    if (sample && !okBlob(sample)) throw new Error('みほん画像を保存できませんでした');
+    if (sample) owned.sample = sample.id;
     await tx(['cards', 'owned', 'assets', 'folders', 'prefs'], 'readwrite', (s) => {
       if (photo) s.assets.put(photo);
+      if (sample) s.assets.put(sample);
       s.owned.put(owned);
       s.cards.put(def);
       pruneAssets(s);
@@ -675,19 +683,20 @@ const Store = {
       const assets = [];
       const count = { photo: 0, other: 0 };
       for (const a of rawAssets) {
-        const group = a && a.kind === 'photo' ? 'photo' : 'other';
+        const group = a && (a.kind === 'photo' || a.kind === 'sample') ? 'photo' : 'other';
         if (count[group] >= (group === 'photo' ? LIMITS.photoCount : LIMITS.assetCount)) continue;
         const ok = assetFromBackup(a);
         if (ok && !assets.some((x) => x.id === ok.id)) { assets.push(ok); count[group]++; }
       }
       const r = resolvePhotos(data.owned.filter((x) => x && x.cardId != null).map((o) => normOwned(o, true)), assets);
-      const ids = new Set(r.assets.filter((a) => a.kind !== 'photo').map((a) => a.id));
+      const ids = new Set(r.assets.filter((a) => a.kind !== 'photo' && a.kind !== 'sample').map((a) => a.id));
+      const sampleIds = new Set(r.assets.filter((a) => a.kind === 'sample').map((a) => a.id));
       return {
         assets: r.assets,
         skippedAssets: rawAssets.length - assets.length + r.skipped,
         catalogs: data.catalogs.filter((x) => x && x.id != null).map(normCatalog),
         cards: data.cards.filter((x) => x && x.id != null).map(normCardDef),
-        owned: r.owned,
+        owned: r.owned.map((o) => (o.sample && !sampleIds.has(o.sample) ? { ...o, sample: null } : o)), // 画像が確かめられなかったみほん画像は外す
         folders: (Array.isArray(data.folders) ? data.folders : []).filter((f) => f && typeof f.id === 'string').map((f, i) => normFolder(f, i, ids)),
         oshi: dropUnknownMarks(normOshi(data.oshi, ids), new Set(data.cards.filter((x) => x && x.id != null).map((x) => String(x.id)))),
         term: normTerm(data.term),
