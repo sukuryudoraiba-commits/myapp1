@@ -63,7 +63,8 @@ test('未所持：番号・名前・レアリティと、検索リンク（新�
   await page.getByRole('button', { name: '閉じる' }).click();
   await expect(page.locator('#binder-pct')).toContainText('100%（2 / 2）');
   // 欲しいリストからは外れる
-  await page.click('[data-tab=wish]');
+  await page.click('[data-tab=collection]');
+  await page.click('[data-coll=wish]');
   await expect(page.locator('.item')).toHaveCount(0);
   expect(w.errors).toEqual([]);
 });

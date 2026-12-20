@@ -108,7 +108,7 @@ test('写真は Blob で assets に入り、置き換え・外すと古い写真
   // 描き直しを繰り返しても、URL は増えない
   const before = await page.evaluate(() => window.__urls.made);
   for (let i = 0; i < 3; i++) {
-    for (const tab of ['home', 'wish', 'dupes', 'cards', 'settings']) await page.click(`[data-tab=${tab}]`);
+    for (const tab of ['home', 'collection', 'cards', 'settings']) await page.click(`[data-tab=${tab}]`);
   }
   await page.click('[data-tab=cards]');
   await expect(page.locator('.tile .thumb').first()).toHaveCSS('background-image', /blob:/);

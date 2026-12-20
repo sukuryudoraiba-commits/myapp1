@@ -77,11 +77,12 @@ test('欲しいものリストで「ゲット！」すると所持になり、�
   await addCard(page, { name: 'ティアラ', no: '01', rarity: 'SR', category: 'アクセサリー', qty: 0, wish: true });
   await addCard(page, { name: 'ブーツ', no: '02', rarity: 'N', category: 'シューズ', qty: 3 });
 
-  await page.click('[data-tab=wish]');
+  await page.click('[data-tab=collection]');
+  await page.click('[data-coll=wish]');
   await page.getByRole('button', { name: 'ゲット！' }).click();
   await expect(page.getByText('欲しいカードはまだありません')).toBeVisible();
 
-  await page.click('[data-tab=dupes]');
+  await page.click('[data-coll=dupes]');
   await expect(page.locator('h2')).toContainText('余り 2 枚');
 });
 
