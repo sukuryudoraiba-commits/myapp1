@@ -49,13 +49,13 @@ h2 { font-size: 16px; margin: 20px 0 10px; display: flex; align-items: center; j
 /* tab bar */
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
-  display: grid; grid-template-columns: repeat(5, 1fr);
+  display: grid; grid-template-columns: repeat(4, 1fr);
   background: var(--card); border-top: 1px solid var(--line);
   padding-bottom: env(safe-area-inset-bottom);
 }
 .tabbar button {
   height: var(--tab-h); border: 0; background: none;
-  font-size: 11px; color: var(--muted);
+  font-size: 11px; color: var(--muted); white-space: nowrap; min-width: 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
 }
 .tabbar button span { font-size: 20px; }
@@ -156,10 +156,10 @@ a.btn { color: var(--text); text-decoration: none; }
 .cprog { font-size: 13px; color: var(--muted); white-space: nowrap; }
 .cbar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; margin: 4px 0 8px; }
 .cbar i { display: block; height: 100%; background: linear-gradient(90deg, #ff8ac0, #c08bff); }
-.cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); gap: 4px; }
-.cell { position: relative; min-width: 0; height: 34px; padding: 0 2px; border-radius: 8px; font-size: 10px; display: grid; place-items: center; overflow: hidden; }
+.cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 4px; }
+.cell { position: relative; min-width: 0; height: 34px; padding: 0 1px; border-radius: 8px; font-size: 11px; letter-spacing: -.02em; display: grid; place-items: center; overflow: hidden; }
 .cell .cno { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cell.own { background: var(--pink-d); border: 1px solid var(--pink-d); color: #fff; font-weight: 700; }
+.cell.own { background: var(--pink-d); border: 1px solid var(--pink-d); color: #fff; font-weight: 600; }
 .cell.none { background: transparent; border: 1px dashed var(--muted); color: var(--muted); opacity: .8; }
 .cell .cq { position: absolute; right: 1px; bottom: 0; font-size: 9px; line-height: 1; background: rgba(0, 0, 0, .4); color: #fff; border-radius: 4px; padding: 1px 2px; }
 .item.mrow { grid-template-columns: 1fr; }
