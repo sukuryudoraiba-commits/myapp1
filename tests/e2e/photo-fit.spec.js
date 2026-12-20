@@ -405,7 +405,7 @@ test.describe('本物に近い写真でも、カードを見つける（Issue #5
     await page.click('#fit-ok');
     await expect(page.locator('#easy-preview')).toBeVisible();
     await expect(page.locator('#modal input[name=name]')).toHaveValue(/ほしぞらドレス/, { timeout: 150_000 });
-    await expect.poll(() => page.evaluate(() => easyDraft && easyDraft.no), { timeout: 30_000 }).toBe('QX-012');
+    await expect(page.locator('#modal input[name=no]')).toHaveValue('QX-012', { timeout: 30_000 }); // 読めた番号は、入力欄に入る（Issue #48）
   });
 
 });

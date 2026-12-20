@@ -84,32 +84,54 @@ const CardOcr = (() => {
     return loading;
   }
 
+  // 部品を うらで先に用意しておく（Issue #48）。使い終わった部品も、次のために取っておく（2回目からは すぐ読める）
+  let spare = null; // 用意した部品の Promise
+  let onLog = () => {};
+  const makeWorker = () => Tesseract.createWorker(['eng', 'jpn'], 1, {
+    workerPath: BASE + 'worker.min.js',
+    corePath: BASE,
+    langPath: BASE + 'lang',
+    workerBlobURL: false,
+    logger: (m) => onLog(m),
+  });
+  let active = 0; // 読み取り中の数（読み取り中は、新しい部品を用意しない）
+  function warm() {
+    if (!spare && !active) {
+      const p = loadLib().then(makeWorker);
+      spare = p;
+      p.catch(() => { if (spare === p) spare = null; });
+    }
+    return spare || Promise.resolve(null);
+  }
+
   // session = { cancelled, worker }。onStatus(文字, 0〜1)
   async function recognize(image, session, onStatus) {
-    onStatus('読み取りの準備をしています（はじめてだけ少し時間がかかります）', 0);
+    active++;
+    try { return await run(image, session, onStatus); } finally { active--; }
+  }
+  async function run(image, session, onStatus) {
+    const PREP = '読み取りの準備をしています（はじめてだけ少し時間がかかります）';
+    onStatus(PREP, 0);
+    const ready = spare;
+    spare = null; // この読み取りが使っている間は、ほかには渡さない
+    onLog = (m) => {
+      if (session.cancelled) return;
+      if (m.status === 'recognizing text') onStatus('読み取り中…', m.progress);
+      else onStatus(PREP, m.progress || 0);
+    };
     await loadLib();
-    if (session.cancelled) throw new Error('cancelled');
-    const worker = await Tesseract.createWorker(['eng', 'jpn'], 1, {
-      workerPath: BASE + 'worker.min.js',
-      corePath: BASE,
-      langPath: BASE + 'lang',
-      workerBlobURL: false,
-      logger: (m) => {
-        if (session.cancelled) return;
-        if (m.status === 'recognizing text') onStatus('読み取り中…', m.progress);
-        else onStatus('読み取りの準備をしています（はじめてだけ少し時間がかかります）', m.progress || 0);
-      },
-    });
+    if (session.cancelled) { if (ready) ready.then((w) => w.terminate()).catch(() => {}); throw new Error('cancelled'); }
+    const worker = await (ready || makeWorker());
     session.worker = worker;
     if (session.cancelled) { await worker.terminate(); throw new Error('cancelled'); }
     try {
       onStatus('読み取り中…', 0);
       const { data } = await worker.recognize(image);
       if (session.cancelled) throw new Error('cancelled');
+      if (!spare) { spare = Promise.resolve(worker); session.worker = null; } // 次のために取っておく
       return data.text || '';
     } finally {
-      session.worker = null;
-      worker.terminate().catch(() => {});
+      if (session.worker) { session.worker = null; worker.terminate().catch(() => {}); }
     }
   }
 
@@ -118,5 +140,5 @@ const CardOcr = (() => {
     if (session.worker) { session.worker.terminate().catch(() => {}); session.worker = null; }
   }
 
-  return { normalize, fixNo, findNoCandidates, findNameCandidate, recognize, cancel };
+  return { normalize, fixNo, findNoCandidates, findNameCandidate, recognize, cancel, warm };
 })();

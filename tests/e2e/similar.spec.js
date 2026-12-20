@@ -1,0 +1,69 @@
+// 写真の見た目の近さ（js/similar.js、Issue #48）の関数だけのテスト。画面は使わない
+const { test, expect } = require('@playwright/test');
+const Similar = require('../../js/similar.js');
+
+const N = 64;
+// 疑似乱数（毎回同じ）
+const rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+
+// 大きさのちがう四角をいくつか描いた、64×64 の明るさ。seed がちがえば、絵もちがう
+function picture(seed) {
+  const r = rng(seed);
+  const g = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) g[y * N + x] = 90 + ((x * (3 + (seed % 4)) + y * (seed % 3)) % 90); // 地の模様（絵ごとにちがう）
+  for (let k = 0; k < 6; k++) {
+    const x0 = Math.floor(r() * 40), y0 = Math.floor(r() * 40), w = 8 + Math.floor(r() * 24), h = 8 + Math.floor(r() * 24), v = Math.floor(r() * 255);
+    for (let y = y0; y < Math.min(N, y0 + h); y++) for (let x = x0; x < Math.min(N, x0 + w); x++) g[y * N + x] = v;
+  }
+  return g;
+}
+const noisy = (g, seed, amp) => { const r = rng(seed); return g.map((v) => Math.max(0, Math.min(255, v + (r() - 0.5) * amp))); };
+const brighter = (g, d) => g.map((v) => Math.min(255, v + d));
+const fp = (g) => Similar.dhash(g, N, N);
+
+test.describe('Similar（写真の指紋）', () => {
+  test('指紋は 64 文字の16進。同じ絵は距離0', () => {
+    const a = fp(picture(1));
+    expect(a.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(Similar.distance(a, fp(picture(1)))).toBe(0);
+  });
+
+  test('少し明るくした・ざらざらした同じ絵は近く、ちがう絵は遠い', () => {
+    const base = picture(1);
+    const a = fp(base);
+    expect(Similar.distance(a, fp(brighter(base, 25)))).toBeLessThanOrEqual(10);
+    expect(Similar.distance(a, fp(noisy(base, 9, 6)))).toBeLessThanOrEqual(40);
+    for (const seed of [2, 3, 4, 5]) expect(Similar.distance(a, fp(picture(seed)))).toBeGreaterThan(64);
+  });
+
+  test('ほぼ一色の写真は、くらべない（rank は空）', () => {
+    const flat = fp(new Float32Array(N * N).fill(120));
+    expect(Similar.informative(flat)).toBe(false);
+    expect(Similar.rank(flat, [{ id: 'x', fp: flat }])).toEqual([]);
+    expect(Similar.rank(fp(picture(1)), [{ id: 'x', fp: flat }])).toEqual([]);
+  });
+
+  test('rank：近い順に、近いものだけ、最大3つ', () => {
+    const base = picture(1);
+    const items = [
+      { id: 'far', fp: fp(picture(7)) },
+      { id: 'near2', fp: fp(noisy(base, 3, 12)) },
+      { id: 'same', fp: fp(base) },
+      { id: 'near1', fp: fp(brighter(base, 20)) },
+      { id: 'near3', fp: fp(noisy(base, 5, 16)) },
+    ];
+    const r = Similar.rank(fp(base), items);
+    expect(r.length).toBeLessThanOrEqual(3);
+    expect(r[0].id).toBe('same');
+    expect(r.map((x) => x.id)).not.toContain('far');
+    for (let i = 1; i < r.length; i++) expect(r[i].d).toBeGreaterThanOrEqual(r[i - 1].d);
+    expect(Similar.rank(fp(base), items, 2).length).toBe(2);
+  });
+
+  test('resizeGray は平均で縮める／distance は長さがちがうと無限大', () => {
+    const g = new Float32Array(4 * 4).fill(10);
+    g[0] = 50;
+    expect(Array.from(Similar.resizeGray(g, 4, 4, 2, 2))[0]).toBeCloseTo((50 + 30) / 4, 5);
+    expect(Similar.distance({ hash: 'ab' }, { hash: 'abc' })).toBe(Infinity);
+  });
+});
