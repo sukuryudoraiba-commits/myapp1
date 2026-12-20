@@ -176,6 +176,65 @@ function closeModal() {
   document.body.style.overflow = '';
 }
 
+/* ---------- データの守り（docs/design.md「データの守り」） ---------- */
+const KEEP = { backupAt: 'cc.backupAt', a2hsOff: 'cc.a2hsOff', laterDay: 'cc.backupLaterDay' };
+const BACKUP_DAYS = 14;
+const DAY_MS = 86400000;
+function keepGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
+function keepSet(k, v) { try { localStorage.setItem(k, v); } catch { /* 保存できなくても動く */ } }
+const keep = { persisted: null, usage: null, showA2hs: false };
+const dayKey = () => { const d = new Date(Date.now()); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+const lastBackup = () => { const n = Number(keepGet(KEEP.backupAt)); return n > 0 ? n : 0; };
+function backupLabel() {
+  const t = lastBackup();
+  if (!t) return 'まだバックアップしていません';
+  const d = new Date(t);
+  const ago = Math.max(0, Math.floor((Date.now() - t) / DAY_MS));
+  return `${d.getMonth() + 1}月${d.getDate()}日（${ago === 0 ? '今日' : `${ago}日前`}）`;
+}
+function needBackupNotice() {
+  if (!state.cards.length || keepGet(KEEP.laterDay) === dayKey()) return false;
+  const t = lastBackup();
+  return !t || Date.now() - t >= BACKUP_DAYS * DAY_MS;
+}
+function a2hsSteps() {
+  return isIos()
+    ? 'Safari の「共有」ボタンを押して、「ホーム画面に追加」を選びます。'
+    : 'ブラウザのメニュー（⋮）を開いて、「ホーム画面に追加」または「アプリをインストール」を選びます。';
+}
+const showA2hs = () => !isStandalone() && keepGet(KEEP.a2hsOff) !== '1';
+function a2hsHtml() {
+  return `<div class="notice keep-hint" id="a2hs-hint">
+      <b>ホーム画面に追加すると、データが消えにくくなります</b>
+      <p class="small">${a2hsSteps()}</p>
+      <button class="btn small" data-action="a2hs-off">今は表示しない</button>
+    </div>`;
+}
+function hintsHtml() {
+  let h = '';
+  if (state.tab === 'home' && !state.binder && needBackupNotice()) {
+    h += `<div class="notice keep-hint" id="backup-notice">
+      <b>しばらくバックアップしていません</b>
+      <div class="row"><button class="btn small primary" data-action="export">バックアップする</button>
+      <button class="btn small" data-action="backup-later">あとで</button></div>
+    </div>`;
+  }
+  if (keep.showA2hs && state.tab !== 'settings' && showA2hs()) h += a2hsHtml();
+  return h;
+}
+async function initKeep() {
+  const st = navigator.storage;
+  if (!st) return;
+  try {
+    if (st.persist) await st.persist();
+    if (st.persisted) keep.persisted = !!(await st.persisted());
+  } catch { /* 使えないときは何もしない */ }
+  try { if (st.estimate) keep.usage = (await st.estimate())?.usage ?? null; } catch { /* 同上 */ }
+  if (state.tab === 'settings') render();
+}
+
 /* ---------- views ---------- */
 function render() {
   document.querySelectorAll('.tabbar button').forEach((b) =>
@@ -185,7 +244,7 @@ function render() {
   const view = $('#view');
   const fn = state.tab === 'home' && state.binder ? viewBinder
     : { home: viewHome, cards: viewCards, wish: viewWish, dupes: viewDupes, settings: viewSettings }[state.tab];
-  view.innerHTML = fn();
+  view.innerHTML = hintsHtml() + fn();
 }
 
 function viewHome() {
@@ -505,8 +564,26 @@ function viewDupes() {
   `;
 }
 
-function viewSettings() {
+function keepSettingsHtml() {
+  const p = keep.persisted;
+  const mb = keep.usage == null ? '' : `<li id="keep-usage">使っている容量：約${Math.max(0.1, Math.round(keep.usage / 1048576 * 10) / 10)}MB</li>`;
+  const a2 = isStandalone() ? '' : showA2hs() ? a2hsHtml()
+    : '<p><button class="btn small" data-action="a2hs-on">ホーム画面に追加の案内を出す</button></p>';
   return `
+    <h2>データの守り</h2>
+    <div class="notice" id="keep-info">
+      <ul class="rights-list">
+        <li id="keep-persisted">データの守り：${p === true ? '守られています' : p === false ? '守られていません' : 'わかりません'}</li>
+        <li id="keep-backup">最後のバックアップ：${backupLabel()}</li>
+        ${mb}
+      </ul>
+      ${p === false ? '<p class="small">ブラウザの都合で、しばらく使わないと消えることがあります。バックアップを保存しておくと安心です。</p>' : ''}
+    </div>
+    ${a2}`;
+}
+
+function viewSettings() {
+  return keepSettingsHtml() + `
     <h2>データの管理</h2>
     <div class="stack">
       <button class="btn block" data-action="export">⬇️ バックアップを保存（JSON）</button>
@@ -1147,8 +1224,13 @@ async function onClick(e) {
       a.download = `card-closet-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      keepSet(KEEP.backupAt, String(Date.now()));
+      render();
       break;
     }
+    case 'backup-later': keepSet(KEEP.laterDay, dayKey()); render(); break;
+    case 'a2hs-off': keepSet(KEEP.a2hsOff, '1'); keep.showA2hs = false; render(); break;
+    case 'a2hs-on': keepSet(KEEP.a2hsOff, '0'); render(); break;
     case 'export-share': {
       const set = setById(id);
       if (!set) break;
@@ -1339,7 +1421,9 @@ async function onSubmit(e) {
     if (!c.name) return;
     const np = pendingPhoto?.blob ? { id: pendingPhoto.id, blob: pendingPhoto.blob } : null;
     if (pendingPhoto === null) c.photo = null;
+    const first = !old && state.cards.length === 0;
     try { await saveCard(c, np); } catch (err) { toast(err.message); return; }
+    if (first) keep.showA2hs = true;
     setPendingPhoto(undefined);
     closeModal(); toast(old ? '保存しました' : `「${c.name}」を登録しました`); render();
   }
@@ -1379,6 +1463,7 @@ async function init() {
     if (e.key === 'Enter' && e.target.dataset?.rule !== undefined) { e.preventDefault(); addRule(); }
   });
   render();
+  initKeep();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
