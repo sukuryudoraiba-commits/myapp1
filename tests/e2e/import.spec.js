@@ -97,7 +97,7 @@ test('CSVファイルを選んで読み込める（列の順番は見出しか�
 test('既存の弾へ：同じ番号は名前とレアリティだけ更新し、所持データは変わらない。ルールの空きポケットにも入る', async ({ page }) => {
   await page.goto('/');
   // ルールで QX-001〜003 の空きポケットを作る
-  await page.getByRole('button', { name: /弾を追加/ }).first().click();
+  await page.getByRole('button', { name: /シーズンを追加/ }).first().click();
   await page.fill('input[name=name]', 'ためし弾');
   await page.locator('#modal [data-rule=prefix]').fill('QX');
   await page.locator('#modal [data-rule=from]').fill('1');
@@ -147,8 +147,9 @@ test('<b> などの記号は文字のまま表示され、外部への通信は�
   await page.click('[data-tab=cards]');
   await expect(page.locator('.tile .nm').first()).toHaveText('<b>たろう</b>');
   await expect(page.locator('.tile .nm b')).toHaveCount(0);
-  await page.click('[data-tab=home]');
+  await page.click('[data-tab=settings]');
   await expect(page.locator('.setline .name', { hasText: '<i>きごう</i>の弾' })).toBeVisible();
+  await page.click('[data-tab=home]');
   await expect(page.locator('.shelf .binder .nm', { hasText: '<i>きごう</i>の弾' })).toBeVisible();
   const toShare = await page.evaluate(() => JSON.stringify(Store.toShareCard({ id: 'x', catalogId: 'y', no: 'A', name: 'B', source: 'メモ' })));
   expect(toShare).not.toContain('メモ');

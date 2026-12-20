@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function addSet(page, name, total) {
-  await page.getByRole('button', { name: /弾を追加/ }).first().click();
+  await page.getByRole('button', { name: /シーズンを追加/ }).first().click();
   await page.fill('input[name=name]', name);
   await page.fill('input[name=total]', String(total));
   await page.locator('#modal button.primary').click();
@@ -174,7 +174,9 @@ test('バインダー表示では「＋」を隠し、360px幅で「つぎ ›�
   await expect(page.locator('#fab')).toBeVisible(); // 棚では見える
   await page.click('.shelf .binder:not(.add) .open');
 
-  await expect(page.locator('#fab')).toBeHidden();
+  // バインダーの中では「＋」は、このバインダーにカードを足す動き（Issue #36）
+  await expect(page.locator('#fab')).toBeVisible();
+  await expect(page.locator('#fab')).toHaveAttribute('data-action', 'add-in-binder');
   const next = page.getByRole('button', { name: /つぎ/ });
   await next.scrollIntoViewIfNeeded();
   // ボタンの中心を実際に押せる（ほかの要素が上に乗っていない）
@@ -191,6 +193,7 @@ test('バインダー表示では「＋」を隠し、360px幅で「つぎ ›�
   // 棚にもどると「＋」が戻る
   await page.click('[data-action=close-folder]');
   await expect(page.locator('#fab')).toBeVisible();
+  await expect(page.locator('#fab')).toHaveAttribute('data-action', 'new-card'); // 棚では「カードを登録」
 });
 
 test('カード一覧から開いても、まず詳細画面が開き、「編集」から編集画面へ進める', async ({ page }) => {

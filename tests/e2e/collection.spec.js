@@ -20,7 +20,7 @@ async function addRule(page, { prefix, digits = '3', from, to, label }) {
 
 // 番号ルールだけで作る弾（名前は空）
 async function ruleSet(page, name, rules) {
-  await page.getByRole('button', { name: /弾を追加/ }).first().click();
+  await page.getByRole('button', { name: /シーズンを追加/ }).first().click();
   await page.fill('input[name=name]', name);
   for (const r of rules) await addRule(page, r);
   await page.locator('#modal button.primary').click();
@@ -28,7 +28,7 @@ async function ruleSet(page, name, rules) {
 }
 
 async function addSet(page, name, total) {
-  await page.getByRole('button', { name: /弾を追加/ }).first().click();
+  await page.getByRole('button', { name: /シーズンを追加/ }).first().click();
   await page.fill('input[name=name]', name);
   await page.fill('input[name=total]', String(total));
   await page.locator('#modal button.primary').click();

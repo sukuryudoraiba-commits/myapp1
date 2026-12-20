@@ -67,8 +67,9 @@ test('古いデータが初回起動で変換され、画面では同じよう�
   await seedLegacy(page, OLD_SETS, OLD_CARDS);
   await page.goto('/');
 
-  await expect(page.locator('.setline .count').first()).toHaveText('2 / 6枚');
   await expect(page.locator('.stat b')).toHaveText(['3', '6', '3', '1']); // 種類・枚数・ダブり・欲しい
+  await page.click('[data-tab=settings]'); // シーズンの一覧は設定にある
+  await expect(page.locator('.setline .count').first()).toHaveText('2 / 6枚');
   await expect(page.locator('.setline .name')).toHaveText(['旧データ第1弾 ›', '旧データ第2弾 ›']);
 
   // 保存場所が新しい形になっている
@@ -117,6 +118,7 @@ test('変換は1回だけ。何度起動してもデータは増えも消えも�
   const first = await dump(page);
 
   // 変換後に画面で変更しても、再起動で元に戻ったり重複したりしない
+  await page.click('[data-tab=settings]');
   await page.click('.setline .name');
   await page.locator('[data-action=inc][data-id=c2]').click();
   await expect(page.locator('.tile', { hasText: 'スカート' }).locator('.qty b')).toHaveText('×2');
@@ -185,8 +187,9 @@ test('古い形のバックアップファイルも読み込める', async ({ pa
   await page.click('[data-tab=settings]');
   await page.setInputFiles('input[data-action=import]', file);
   await page.click('[data-tab=home]');
-  await expect(page.locator('.setline .count').first()).toHaveText('2 / 6枚');
   await expect(page.locator('.stat b')).toHaveText(['3', '6', '3', '1']);
+  await page.click('[data-tab=settings]');
+  await expect(page.locator('.setline .count').first()).toHaveText('2 / 6枚');
   const d = await dump(page);
   expect(d.cards).toHaveLength(4);
   expect(JSON.stringify(d)).not.toContain('example.invalid'); // 画像のURLは保存しない
@@ -198,7 +201,7 @@ const RULES = [
   { id: 'r2', label: 'おまけ', prefix: 'PX', sep: ' ', digits: 3, from: 1, to: 12 },
 ];
 
-test('弾名を変えても rules と tagNames が消えない', async ({ page }) => {
+test('シーズン名を変えても rules と tagNames が消えない', async ({ page }) => {
   await page.goto('/');
   await page.evaluate((rules) => new Promise((resolve, reject) => {
     const req = indexedDB.open('card-closet');
@@ -211,6 +214,7 @@ test('弾名を変えても rules と tagNames が消えない', async ({ page }
     };
   }), RULES);
   await page.reload();
+  await page.click('[data-tab=settings]');
   await page.locator('[data-action=edit-set]').first().click();
   await page.fill('input[name=name]', '名前を変えた');
   await page.locator('#modal button.primary').click();
@@ -264,6 +268,7 @@ test('バックアップで rules が残り、復元時に上限がかかる', a
 test('古いデータの変換でも、rules を持つ弾は残る', async ({ page }) => {
   await seedLegacy(page, [{ id: 's1', name: '旧', total: 3, createdAt: 1, rules: RULES, tagNames: ['種類'] }], []);
   await page.goto('/');
+  await page.click('[data-tab=settings]');
   await expect(page.locator('.setline .name').first()).toBeVisible();
   const d = await dump(page);
   expect(d.catalogs[0].rules).toEqual(RULES);

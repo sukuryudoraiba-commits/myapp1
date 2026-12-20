@@ -50,7 +50,7 @@ async function seed(page) {
 }
 
 async function exportShare(page) {
-  await page.click('[data-tab=home]');
+  await page.click('[data-tab=settings]'); // シーズンの一覧は設定にある
   await page.locator('[data-action=edit-set]').first().click();
   const dl = page.waitForEvent('download');
   await page.click('#modal [data-action=export-share]');
@@ -80,7 +80,7 @@ test('キャンセルすると書き出さない', async ({ page }) => {
   await seed(page);
   page.removeAllListeners('dialog');
   page.on('dialog', (d) => d.dismiss());
-  await page.click('[data-tab=home]');
+  await page.click('[data-tab=settings]'); // シーズンの一覧は設定にある
   await page.locator('[data-action=edit-set]').first().click();
   let downloaded = false;
   page.on('download', () => { downloaded = true; });
@@ -173,7 +173,7 @@ test('360px幅で設定画面・弾編集に横スクロールが出ない', asy
   await seed(page);
   await page.click('[data-tab=settings]');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.click('[data-tab=home]');
+  await page.click('[data-tab=settings]'); // シーズンの一覧は設定にある
   await page.locator('[data-action=edit-set]').first().click();
   await expect(page.locator('#modal [data-action=export-share]')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

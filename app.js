@@ -27,7 +27,13 @@ const state = {
   filter: { setId: '', group: '', rarity: '', category: '', own: 'all', q: '' },
   coll: { view: 'all', setId: '', group: '', rarity: '' }, // コレクション画面（all | missing | wish | dupes）
   oshi: { list: [], selected: '' }, // 推し（最大3人）と、いま表示する推しの id
+  term: { kind: 'season', custom: '' }, // カードのまとまりの呼び方（Issue #36）
 };
+
+/* ---------- まとまり（弾）の呼び方（Issue #36、docs/design.md 5.11） ---------- */
+// 画面に出す「弾」にあたる言葉は、すべてここから作る。HTML に入れるときは termH()（エスケープ済み）を使う
+const termWord = () => (state.term.kind === 'custom' && state.term.custom ? state.term.custom : Store.TERM_WORDS[state.term.kind] || Store.TERM_WORDS.season);
+const termH = () => esc(termWord());
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -194,7 +200,7 @@ function folderProgress(f) {
 async function ensureBinders() {
   const linked = new Set(state.folders.flatMap((f) => f.catalogIds));
   for (const s of state.sets) {
-    if (linked.has(s.id)) continue;
+    if (linked.has(s.id) || s.noBinder) continue; // 「バインダーだけ消す」を選んだ弾は、作り直さない
     const n = state.folders.length;
     const f = await Store.saveFolder({
       id: uid(), name: s.name, order: n, createdAt: Date.now(), pocketsPerPage: 9, catalogIds: [s.id],
@@ -316,7 +322,11 @@ function render() {
   document.querySelectorAll('.tabbar button').forEach((b) =>
     b.classList.toggle('active', b.dataset.tab === state.tab));
   // 設定画面と、バインダー表示中（ページ送りに重なるため）は「＋」を隠す
-  $('#fab').hidden = state.tab === 'settings' || (state.tab === 'home' && !!state.binder);
+  // バインダーを開いているときの「＋」は、そのバインダーにカードを足す動きにする
+  const inBinder = state.tab === 'home' && !!state.binder && !!folderById(state.binder.id);
+  $('#fab').hidden = state.tab === 'settings';
+  $('#fab').dataset.action = inBinder ? 'add-in-binder' : 'new-card';
+  $('#fab').setAttribute('aria-label', inBinder ? 'このバインダーにカードを追加' : 'カードを追加');
   const view = $('#view');
   const fn = state.tab === 'home' && state.binder ? viewBinder
     : { home: viewHome, cards: viewCards, collection: viewCollection, settings: viewSettings }[state.tab];
@@ -335,30 +345,20 @@ function viewHome() {
       <div class="binder">
         <button class="open" data-action="open-folder" data-id="${f.id}" aria-label="バインダー「${esc(f.name)}」を開く">${coverHtml(f, p)}</button>
         <div class="nm">${esc(f.name)}</div>
-        <div class="pc">${p.total ? `${p.pct}%（${p.owned} / ${p.total}）${p.owned >= p.total ? ' 👑' : ''}` : f.catalogIds.length ? 'まだカードがありません' : '弾が入っていません'}</div>
+        <div class="pc">${p.total ? `${p.pct}%（${p.owned} / ${p.total}）${p.owned >= p.total ? ' 👑' : ''}` : f.catalogIds.length ? 'まだカードがありません' : `${termH()}が入っていません`}</div>
       </div>`;
   }).join('');
 
-  // 棚に各バインダーのコンプ率が出るので、弾の一覧は「名前・枚数・編集」だけの短い1行にする
-  const sets = state.sets.map((s) => {
-    const p = setProgress(s);
-    return `
-      <div class="setline">
-        <button class="name" data-action="open-set" data-id="${s.id}">${esc(s.name)} ›</button>
-        <span class="count">${p.owned} / ${p.total || '?'}枚</span>
-        <button class="linkbtn" data-action="edit-set" data-id="${s.id}" aria-label="弾「${esc(s.name)}」を編集">編集</button>
-      </div>`;
-  }).join('');
-
+  // ホームは棚だけ（Issue #36）。まとまりの編集は、バインダーを開いた画面か、設定の「〇〇の一覧」から行う
   const guide = !state.cards.length && !state.sets.length ? `
     <div class="notice guide" id="first-guide">
       <b>はじめての使いかた</b>
       <ol>
-        <li>① 弾を作る（番号のルールを入れると、空きポケットができます）</li>
+        <li>① ${termH()}を作る（番号のルールを入れると、空きポケットができます）</li>
         <li>② バインダーを開く</li>
         <li>③ 持っているカードのポケットをタップして、写真を撮る</li>
       </ol>
-      <button class="btn primary" data-action="new-set">＋ 最初の弾を追加</button>
+      <button class="btn primary" data-action="new-set">＋ 最初の${termH()}を追加</button>
     </div>` : '';
 
   return `
@@ -372,10 +372,9 @@ function viewHome() {
     <h2>バインダー棚</h2>
     <div class="shelf">
       ${shelf}
-      <button class="binder add" data-action="new-set" aria-label="新しい弾を作る"><div class="cover">＋</div><div class="nm">＋ 新しい弾</div></button>
+      <button class="binder add" data-action="new-set" aria-label="新しい${termH()}を作る"><div class="cover">＋</div><div class="nm">＋ 新しい${termH()}</div></button>
     </div>
-    <div class="h2-actions"><button class="btn small" data-action="new-set">＋ 弾を追加</button> <button class="btn small" data-action="open-import">📋 リストから取り込む</button></div>
-    ${sets ? `<h2>弾の一覧</h2><div class="setlist">${sets}</div>` : ''}
+    <div class="h2-actions"><button class="btn small" data-action="new-set">＋ ${termH()}を追加</button> <button class="btn small" data-action="open-import">📋 リストから取り込む</button></div>
   `;
 }
 
@@ -409,7 +408,9 @@ function viewBinder() {
   const pockets = list.slice(b.page * per, (b.page + 1) * per).map(pocketHtml).join('');
   const dots = Array.from({ length: pages }, (_, i) =>
     `<button class="dot ${i === b.page ? 'on' : ''}" data-action="binder-page" data-p="${i}" aria-label="${i + 1}ページ目" aria-current="${i === b.page}"></button>`).join('');
-  const msg = all.length ? 'この条件のカードはありません。' : f.catalogIds.length ? 'まだカードがありません。' : '弾がまだ入っていません。「バインダーを編集」の「くわしい設定」で入れられます。';
+  const msg = all.length ? 'この条件のカードはありません。' : f.catalogIds.length ? 'まだカードがありません。' : `${termH()}がまだ入っていません。「バインダーを編集」の「くわしい設定」で入れられます。`;
+  const mySets = f.catalogIds.map(setById).filter(Boolean);
+  const editSets = mySets.map((s) => `<button class="btn small" data-action="edit-set" data-id="${esc(s.id)}">✏️ ${mySets.length > 1 ? `「${esc(s.name)}」` : termH()}を編集</button>`).join('');
   return `
     <div class="binderview" style="${esc(coverStyle(f.cover))}">
       <div class="bhead">
@@ -418,6 +419,10 @@ function viewBinder() {
           <button class="btn small" data-action="edit-folder" data-id="${f.id}">✏️ バインダーを編集</button>
         </div>
         <h2 class="btitle"><span>${iconHtml(f.icon)}</span> ${esc(f.name)}</h2>
+        <div class="btop bactions">
+          <button class="btn small primary" data-action="add-in-binder">＋ カードを追加</button>
+          ${editSets}
+        </div>
         <div class="bprog"><div class="bar"><i style="width:${p.pct}%"></i></div>
           <span id="binder-pct">${p.total ? `${p.pct}%（${p.owned} / ${p.total}）${p.owned >= p.total ? ' 👑' : ''}` : '0%（0 / 0）'}</span></div>
         <div class="bfilter" role="group" aria-label="絞り込み">${BINDER_SHOW.map(([v, l]) =>
@@ -582,7 +587,7 @@ function viewCards() {
     <div class="filters">
       <input type="search" data-filter="q" placeholder="🔍 名前・ブランド・No.で検索" value="${esc(f.q)}">
       <select data-filter="setId">
-        ${option('', '全ての弾', f.setId)}
+        ${option('', `全ての${termWord()}`, f.setId)}
         ${state.sets.map((s) => option(s.id, s.name, f.setId)).join('')}
         ${option(NO_SET, '未分類', f.setId)}
       </select>
@@ -661,20 +666,20 @@ function collSummaryHtml() {
   }).length;
   return `<div class="collsum" id="coll-summary">
     <div><b id="coll-kinds">持っている種類 ${owned} / 全体 ${total}（${pct}%）</b></div>
-    <div class="muted">👑 コンプリートした弾：<span id="coll-done">${done}</span> 個</div>
+    <div class="muted">👑 コンプリートした${termH()}：<span id="coll-done">${done}</span> 個</div>
   </div>`;
 }
 
 function collSetSelect(allowAll, selected) {
-  return `<select data-coll-filter="setId" aria-label="弾">
-    ${allowAll ? option('', 'すべての弾', selected) : ''}
+  return `<select data-coll-filter="setId" aria-label="${termH()}">
+    ${allowAll ? option('', `すべての${termWord()}`, selected) : ''}
     ${state.sets.map((s) => option(s.id, s.name, selected)).join('')}
   </select>`;
 }
 
 // ぜんぶ：弾の全カードを番号順のマス目で見渡す（1回の描画でまとめて作る）
 function collAllHtml() {
-  if (!state.sets.length) return `<div class="empty"><span class="big">📊</span>弾がまだありません。<br>ホームから「弾を追加」しましょう。</div>`;
+  if (!state.sets.length) return `<div class="empty"><span class="big">📊</span>${termH()}がまだありません。<br>ホームから「${termH()}を追加」しましょう。</div>`;
   const set = setById(state.coll.setId) || state.sets[0];
   const cards = sortCards(state.cards.filter((c) => c.setId === set.id));
   const byGroup = new Map();
@@ -822,18 +827,49 @@ function refreshOshiForm() {
   if (ci && ci.value !== d.color) ci.value = d.color;
 }
 
+/* ---------- カードのまとまりの呼び方（設定画面） ---------- */
+const TERM_KINDS = ['season', 'dan', 'series', 'pack'];
+function termSettingsHtml() {
+  const t = state.term;
+  const radios = TERM_KINDS.map((k) => `<label class="check"><input type="radio" name="term-kind" value="${k}" data-action="term-select" ${t.kind === k ? 'checked' : ''}> ${esc(Store.TERM_WORDS[k])}</label>`).join('');
+  return `
+    <h2>カードのまとまりの呼び方</h2>
+    <div class="notice" id="term-box">
+      <p class="muted small">カードをまとめる単位を、自分に分かる言葉で呼べます。画面の言葉が入れかわります。</p>
+      <div class="termlist" role="radiogroup" aria-label="カードのまとまりの呼び方">
+        ${radios}
+        <label class="check"><input type="radio" name="term-kind" value="custom" data-action="term-select" ${t.kind === 'custom' ? 'checked' : ''}> 自由に入力（${Store.LIMITS.termCustom}字まで）</label>
+        <input name="term-custom" data-term-custom maxlength="${Store.LIMITS.termCustom}" autocomplete="off" aria-label="自由に入力する呼び方" placeholder="例：ステージ" value="${esc(t.custom)}">
+      </div>
+    </div>`;
+}
+
+// ホームには出さない「まとまりの一覧」。バインダーに入っていないものにも、ここから行ける
+function setListHtml() {
+  if (!state.sets.length) return '';
+  const rows = state.sets.map((s) => {
+    const p = setProgress(s);
+    return `<div class="setline">
+        <button class="name" data-action="open-set" data-id="${esc(s.id)}">${esc(s.name)} ›</button>
+        <span class="count">${p.owned} / ${p.total || '?'}枚</span>
+        <button class="linkbtn" data-action="edit-set" data-id="${esc(s.id)}" aria-label="${termH()}「${esc(s.name)}」を編集">編集</button>
+      </div>`;
+  }).join('');
+  return `<h2 id="set-list-title">${termH()}の一覧</h2><div class="setlist" id="set-list">${rows}</div>`;
+}
+
 function viewSettings() {
-  return oshiSettingsHtml() + keepSettingsHtml() + `
+  return termSettingsHtml() + setListHtml() + oshiSettingsHtml() + keepSettingsHtml() + `
     <h2>データの管理</h2>
     <div class="stack">
       <button class="btn block" data-action="export">⬇️ バックアップを保存（JSON）</button>
       <label class="btn block filebtn">⬆️ バックアップから復元
         <input type="file" accept="application/json,.json" data-action="import" class="vh">
       </label>
-      <label class="btn block filebtn">📥 弾の共有ファイルを読み込む
+      <label class="btn block filebtn">📥 ${termH()}の共有ファイルを読み込む
         <input type="file" accept="application/json,.json" data-action="import-share" class="vh">
       </label>
-      <p class="muted small">友だちの共有ファイルは、新しい弾として追加されます（持っているカードの記録は空です）。</p>
+      <p class="muted small">友だちの共有ファイルは、新しい${termH()}として追加されます（持っているカードの記録は空です）。</p>
       <button class="btn block danger" data-action="wipe">🗑 すべてのデータを削除</button>
     </div>
     <h2>このアプリについて</h2>
@@ -940,10 +976,10 @@ function setForm(set) {
   const s = set || { id: '', name: '', total: '' };
   ruleDraft = { rules: (set?.rules || []).map((r) => ({ ...r })), added: new Set() };
   openModal(`
-    <h3>${set ? '弾を編集' : '弾を追加'}</h3>
+    <h3>${termH()}を${set ? '編集' : '追加'}</h3>
     <form class="form" data-form="set" data-id="${s.id}">
-      <label>弾の名前<input name="name" required maxlength="40" value="${esc(s.name)}" placeholder="例：2026 第1弾"></label>
-      <label>この弾のカードの全体枚数<input name="total" type="number" min="0" max="999" inputmode="numeric" value="${esc(s.total)}" placeholder="例：60"></label>
+      <label>${termH()}の名前<input name="name" required maxlength="40" value="${esc(s.name)}" placeholder="例：2026 第1回"></label>
+      <label>この${termH()}のカードの全体枚数<input name="total" type="number" min="0" max="999" inputmode="numeric" value="${esc(s.total)}" placeholder="例：60"></label>
       ${ruleBoxHtml()}
       <div class="actions">
         ${set ? '<button type="button" class="btn danger" data-action="delete-set">削除</button>' : ''}
@@ -1010,7 +1046,7 @@ function parseList(text) {
   return res;
 }
 
-const importTarget = () => $('#modal [data-import=target]').value; // '' = 新しい弾
+const importTarget = () => $('#modal [data-import=target]').value; // '' = 新しいまとまり
 
 function importDialog() {
   importDraft = { rows: [], long: 0, bad: 0, merged: 0 };
@@ -1019,9 +1055,9 @@ function importDialog() {
     <form class="form" data-form="import">
       <div class="notice" id="import-notice">${esc(IMPORT_NOTICE)}</div>
       <label>取り込み先
-        <select data-import="target">${option('', '新しい弾を作る', '')}${state.sets.map((s) => option(s.id, s.name, '')).join('')}</select>
+        <select data-import="target">${option('', `新しい${termWord()}を作る`, '')}${state.sets.map((s) => option(s.id, s.name, '')).join('')}</select>
       </label>
-      <label id="import-newname">新しい弾の名前<input data-import="name" maxlength="${Store.LIMITS.name}" placeholder="例：ためしの弾"></label>
+      <label id="import-newname">新しい${termH()}の名前<input data-import="name" maxlength="${Store.LIMITS.name}" placeholder="例：ためしのリスト"></label>
       <label>リストを貼り付け（1行に1枚：番号、名前、レアリティ）
         <textarea data-import="text" rows="6" placeholder="例：&#10;QX-001, ためしカード, R&#10;QX-002, もうひとつ, N"></textarea>
       </label>
@@ -1199,10 +1235,10 @@ function folderForm(folder) {
       <div class="field"><span>1ページのポケット数</span>
         <div class="pockets">${Store.FOLDER_POCKETS.map((n) => `<label class="chip"><input type="radio" name="pockets" value="${n}" ${n === f.pocketsPerPage ? 'checked' : ''}> ${n}</label>`).join('')}</div>
       </div>
-      <details class="field more" id="folder-more"><summary>くわしい設定（1つのバインダーに、いくつもの弾を入れる）</summary>
-        <span>入れる弾（いくつでも）</span>
+      <details class="field more" id="folder-more"><summary>くわしい設定（1つのバインダーに、いくつもの${termH()}を入れる）</summary>
+        <span>入れる${termH()}（いくつでも）</span>
         ${state.sets.length ? `<div class="checks">${state.sets.map((s) => `<label class="check"><input type="checkbox" name="catalogIds" value="${esc(s.id)}" ${f.catalogIds.includes(s.id) ? 'checked' : ''}> ${esc(s.name)}</label>`).join('')}</div>`
-          : '<p class="muted">まだ弾がありません。</p>'}
+          : `<p class="muted">まだ${termH()}がありません。</p>`}
       </details>
       <div class="actions">
         ${folder ? '<button type="button" class="btn danger" data-action="delete-folder">削除</button>' : ''}
@@ -1238,6 +1274,7 @@ function refreshGroupHint() {
   if (!hint) return;
   const g = groupNameOf({ setId: $('#modal select[name=setId]').value, no: $('#modal input[name=no]').value });
   hint.textContent = g ? `グループ：${g}` : '';
+  refreshDupHint();
 }
 
 let pendingPhoto; // undefined = 変更なし, null = 削除, { id, blob, url } = 新しい写真（保存するまで assets には入れない）
@@ -1246,16 +1283,20 @@ function setPendingPhoto(v) {
   pendingPhoto = v;
 }
 
-function cardForm(card) {
+// opts.adding＝バインダーの「＋ カードを追加」から開いた（番号は自動。名前は空でもよい。カメラが一番上）
+function cardForm(card, opts = {}) {
+  const adding = !!opts.adding;
   const defaultSet = state.filter.setId && state.filter.setId !== NO_SET ? state.filter.setId : (state.sets.at(-1)?.id || '');
   const c = card || { id: '', setId: defaultSet, no: '', name: '', rarity: '', brand: '', category: '', qty: 1, wish: false, memo: '', photo: null };
   setPendingPhoto(undefined);
-  setTimeout(refreshGroupHint);
+  setTimeout(() => { refreshGroupHint(); refreshNameHint(); });
   const brands = [...new Set(state.cards.map((x) => x.brand).filter(Boolean))];
   const rarities = [...new Set([...RARITIES, ...state.cards.map((x) => x.rarity).filter(Boolean)])];
   openModal(`
-    <h3>${card ? 'カードを編集' : 'カードを登録'}</h3>
-    <form class="form" data-form="card" data-id="${c.id}">
+    <h3>${adding ? 'カードを追加' : card ? 'カードを編集' : 'カードを登録'}</h3>
+    <form class="form" data-form="card" data-id="${c.id}" ${adding ? 'data-adding="1"' : ''}>
+      ${adding ? `<label class="btn primary block filebtn bigcam" id="shoot">📷 撮って登録<input type="file" accept="image/*" capture="environment" data-action="photo-camera" class="vh"></label>
+      <p class="muted small">撮ると写真が入って、持っているカード（1枚）になります。写真はこの端末の中だけに保存されます。</p>` : ''}
       <div class="photo">
         <div class="preview" id="preview" style="${photoUrl(c) ? `background-image:url(${esc(photoUrl(c))})` : ''}">${photoUrl(c) ? '' : '📷'}</div>
         <div class="stack">
@@ -1263,9 +1304,10 @@ function cardForm(card) {
           <button type="button" class="linkbtn" data-action="clear-photo">写真を外す</button>
         </div>
       </div>
-      <label>カード名<input name="name" required maxlength="40" value="${esc(c.name)}" placeholder="例：ピンクリボンブラウス"></label>
+      <label>カード名<input name="name" ${adding ? '' : 'required'} maxlength="40" value="${esc(c.name)}" placeholder="例：ピンクリボンブラウス"></label>
+      <p class="muted small" id="name-hint" aria-live="polite"></p>
       <div class="two">
-        <label>弾
+        <label>${termH()}
           <select name="setId">
             ${option('', '未分類', c.setId)}
             ${state.sets.map((s) => option(s.id, s.name, c.setId)).join('')}
@@ -1274,6 +1316,7 @@ function cardForm(card) {
         <label>カードNo.<input name="no" maxlength="${Store.LIMITS.no}" value="${esc(c.no)}" placeholder="例：01"></label>
       </div>
       <p class="muted small" id="group-hint" aria-live="polite"></p>
+      <p class="notice small" id="no-dup" aria-live="polite" hidden></p>
       <div class="two">
         <label>レアリティ<input name="rarity" list="dl-rarity" maxlength="12" value="${esc(c.rarity)}" placeholder="例：PR"></label>
         <label>部位
@@ -1296,7 +1339,7 @@ function cardForm(card) {
       <label class="check"><input type="checkbox" name="wish" ${c.wish ? 'checked' : ''}> 💖 欲しいものリストに入れる（持っていないとき表示）</label>
       <label>メモ<textarea name="memo" rows="2" maxlength="200" placeholder="交換の約束、入手した場所など">${esc(c.memo)}</textarea></label>
       <div class="actions">
-        ${card ? '<button type="button" class="btn danger" data-action="delete-card">削除</button>' : ''}
+        ${card && !adding ? '<button type="button" class="btn danger" data-action="delete-card">削除</button>' : ''}
         <div class="right">
           <button type="button" class="btn" data-action="close">キャンセル</button>
           <button class="btn primary">保存</button>
@@ -1304,6 +1347,26 @@ function cardForm(card) {
       </div>
     </form>
   `);
+}
+
+// 名前が空のとき「あとで入れられます」を出す（バインダーから追加するときだけ。名前なしでも保存できる）
+function refreshNameHint() {
+  const h = $('#name-hint');
+  const form = $('#modal form[data-form=card]');
+  if (!h || !form) return;
+  h.textContent = form.dataset.adding && !$('#modal input[name=name]').value.trim() ? '名前はあとで入れられます' : '';
+}
+
+// 番号が、同じ呼び名のほかのカードとかぶるときに知らせる（保存はできる）
+function refreshDupHint() {
+  const box = $('#no-dup');
+  const form = $('#modal form[data-form=card]');
+  if (!box || !form) return;
+  const no = $('#modal input[name=no]').value.trim();
+  const setId = $('#modal select[name=setId]').value;
+  const other = no ? state.cards.find((x) => x.id !== form.dataset.id && x.setId === setId && x.no === no) : null;
+  box.hidden = !other;
+  box.textContent = other ? `この番号は、すでに${other.name ? `「${other.name}」の` : ''}カードで使われています。` : '';
 }
 
 /* ---------- actions ---------- */
@@ -1315,6 +1378,48 @@ async function saveCard(card, newPhoto = null) {
   const i = state.cards.findIndex((c) => c.id === saved.id);
   if (i >= 0) state.cards[i] = saved; else state.cards.push(saved);
   return saved;
+}
+
+async function saveTermState(term) {
+  state.term = await Store.saveTerm(term);
+  render();
+}
+
+/* ---------- バインダーの中で「＋ カードを追加」（Issue #36、docs/design.md 5.11） ---------- */
+// 次のカード番号。番号ルールがあれば、ルールの範囲でまだ持っていない（枚数0・なし）一番小さい番号（いっぱいなら最後のルールの続き）。
+// ルールがなければ、今ある番号の数字の最大＋1（頭の文字と桁数は、その番号に合わせる。1つもなければ 001）
+function nextCardNo(setId) {
+  const set = setById(setId);
+  const cards = state.cards.filter((c) => c.setId === setId);
+  const rules = set?.rules || [];
+  if (rules.length) {
+    const used = new Set(cards.filter((c) => c.qty > 0).map((c) => c.no));
+    for (const r of rules) {
+      for (let n = r.from; n <= r.to; n++) if (!used.has(Store.ruleNo(r, n))) return Store.ruleNo(r, n);
+    }
+    const last = rules[rules.length - 1];
+    let n = last.to + 1;
+    while (used.has(Store.ruleNo(last, n))) n++;
+    return Store.ruleNo(last, n);
+  }
+  let best = null;
+  for (const c of cards) {
+    const m = /^(.*?)(\d+)$/.exec(String(c.no));
+    if (m && (!best || Number(m[2]) > best.n)) best = { n: Number(m[2]), prefix: m[1], width: m[2].length };
+  }
+  return best ? best.prefix + String(best.n + 1).padStart(best.width, '0') : '001';
+}
+
+function addInBinder() {
+  const f = state.binder && folderById(state.binder.id);
+  const set = f && f.catalogIds.map(setById).find(Boolean);
+  if (!set) { toast(`先に${termWord()}を入れてください（バインダーの編集の「くわしい設定」）`); return; }
+  const no = nextCardNo(set.id);
+  const have = state.cards.find((c) => c.setId === set.id && c.no === no);
+  // 名前つきで用意されているカードなら、名前・レアリティを入れて「持っている」にする（二重に作らない）
+  const card = have ? { ...have, qty: Math.max(1, have.qty) }
+    : { id: '', setId: set.id, no, name: '', rarity: '', brand: '', category: '', qty: 1, wish: false, memo: '', photo: null };
+  cardForm(card, { adding: true });
 }
 
 async function changeQty(id, d) {
@@ -1402,17 +1507,35 @@ async function onClick(e) {
       closeModal(); toast('推しを削除しました'); render();
       break;
     }
-    case 'delete-folder': {
+    case 'delete-folder': { // 確認画面で「まとまりも消す」か「バインダーだけ消す」かを選ぶ
       const f = folderById($('#modal form').dataset.id);
-      if (!confirm(`バインダー「${f.name}」を削除しますか？\n弾とカードは消えません。`)) return;
-      await Store.deleteFolder(f.id);
-      state.folders = state.folders.filter((x) => x.id !== f.id);
-      syncAssets(await Store.loadAssets());
+      if (!f) break;
+      const others = new Set(state.folders.filter((x) => x.id !== f.id).flatMap((x) => x.catalogIds));
+      const alone = f.catalogIds.map(setById).filter((s) => s && !others.has(s.id));
+      openModal(`
+        <h3>バインダーを消す</h3>
+        <p>バインダー「${esc(f.name)}」を消します。どちらにしますか？</p>
+        <div class="stack" id="delete-choice">
+          ${alone.length ? `<button class="btn danger block" data-action="delete-folder-all" data-id="${esc(f.id)}">このバインダーの${termH()}も消す（中のカード・持っている枚数・写真も消えます）</button>` : ''}
+          <button class="btn block" data-action="delete-folder-only" data-id="${esc(f.id)}">バインダーだけ消す</button>
+          <p class="muted small">「バインダーだけ消す」では、${termH()}とカードは残ります。${termH()}の一覧は、設定の「${termH()}の一覧」から開けます。</p>
+          <button class="btn block" data-action="close">やめる</button>
+        </div>`);
+      break;
+    }
+    case 'delete-folder-all':
+    case 'delete-folder-only': {
+      await Store.deleteFolder(id, action === 'delete-folder-all');
       state.binder = null;
-      closeModal(); toast('バインダーを削除しました'); render();
+      state.filter = { ...state.filter, setId: '', group: '' };
+      state.coll.setId = '';
+      closeModal();
+      await load();
+      toast('バインダーを削除しました'); render();
       break;
     }
     case 'new-card': cardForm(); break;
+    case 'add-in-binder': addInBinder(); break;
     case 'open-card': cardDetail(id); break;
     case 'edit-card': cardForm(cardById(id)); break;
     case 'detail-inc': await detailUpdate({ qty: Math.min(999, cardById(detailId).qty + 1) }); break;
@@ -1453,7 +1576,7 @@ async function onClick(e) {
       const form = $('#modal form');
       const s = setById(form.dataset.id);
       const n = state.cards.filter((c) => c.setId === s.id).length;
-      if (!confirm(`弾「${s.name}」を削除しますか？\n${n ? `この弾のカード ${n} 種類は「未分類」に移ります。` : ''}`)) return;
+      if (!confirm(`${termWord()}「${s.name}」を削除しますか？\n${n ? `この${termWord()}のカード ${n} 種類は「未分類」に移ります。` : ''}`)) return;
       await Store.deleteSet(s.id);
       state.cards = state.cards.map((c) => (c.setId === s.id ? { ...c, setId: '' } : c));
       state.sets = state.sets.filter((x) => x.id !== s.id);
@@ -1507,10 +1630,11 @@ async function onClick(e) {
       break;
     }
     case 'wipe':
-      if (!confirm('すべての弾とカードを削除します。元に戻せません。よろしいですか？')) return;
+      if (!confirm(`すべての${termWord()}とカードを削除します。元に戻せません。よろしいですか？`)) return;
       await Store.wipe();
       state.sets = []; state.cards = []; state.folders = []; state.binder = null;
       state.oshi = { list: [], selected: '' };
+      state.term = { kind: 'season', custom: '' };
       syncAssets([]); applyOshi();
       toast('すべて削除しました'); render();
       break;
@@ -1535,6 +1659,14 @@ async function onChange(e) {
     state.binder.group = t.value;
     state.binder.page = 0;
     render();
+    return;
+  }
+  if (t.dataset.action === 'term-select' || t.dataset.termCustom !== undefined) {
+    const custom = $('[data-term-custom]').value.trim();
+    if (t.dataset.action === 'term-select' && t.value !== 'custom') await saveTermState({ kind: t.value, custom });
+    else if (custom) await saveTermState({ kind: 'custom', custom }); // 自由入力：言葉があるときだけ保存する
+    else if (t.dataset.termCustom !== undefined) await saveTermState({ kind: state.term.kind === 'custom' ? 'season' : state.term.kind, custom: '' });
+    else $('[data-term-custom]').focus();
     return;
   }
   if (t.dataset.import === 'target') { refreshImport(); return; }
@@ -1576,6 +1708,8 @@ async function onChange(e) {
       setPendingPhoto({ id: 'ph' + uid(), blob, url: URL.createObjectURL(blob) });
       $('#preview').style.backgroundImage = `url(${pendingPhoto.url})`;
       $('#preview').textContent = '';
+      const q = $('#modal input[name=qty]'); // 写真を入れたら持っているカード（1枚以上）
+      if (q && !(parseInt(q.value, 10) > 0)) q.value = 1;
     } catch (err) { toast(err.message || '写真を読み込めませんでした。もう一度ためしてください'); }
     t.value = '';
     return;
@@ -1616,10 +1750,10 @@ async function onChange(e) {
   if (t.dataset.action === 'import' && t.files[0]) {
     try {
       const data = JSON.parse(await t.files[0].text());
-      if (data && data.kind === 'catalog-share') { toast('これは共有ファイルです。「弾の共有ファイルを読み込む」から読み込んでください'); t.value = ''; return; }
+      if (data && data.kind === 'catalog-share') { toast(`これは共有ファイルです。「${termWord()}の共有ファイルを読み込む」から読み込んでください`); t.value = ''; return; }
       const b = Store.parseBackup(data);
       if (!b) throw new Error();
-      if (!confirm(`弾 ${b.catalogs.length} 件・カード ${b.cards.length} 種類を復元します。\n今のデータは置き換えられます。よろしいですか？`)) return;
+      if (!confirm(`${termWord()} ${b.catalogs.length} 件・カード ${b.cards.length} 種類を復元します。\n今のデータは置き換えられます。よろしいですか？`)) return;
       await Store.replaceAll(b);
       await load();
       toast(b.skippedAssets ? `復元しました（読み込めない画像が ${b.skippedAssets} 枚ありました）` : '復元しました'); render();
@@ -1637,6 +1771,7 @@ function onInput(e) {
   }
   if (t.name === 'stamptext') { folderDraft.stamp.text = Array.from(t.value.trim()).slice(0, 2).join(''); useStamp(); }
   if (t.name === 'no' && t.closest('[data-form=card]')) refreshGroupHint();
+  if (t.name === 'name' && t.closest('[data-form=card]')) refreshNameHint();
   if (t.dataset.rule !== undefined) refreshRuleBox();
   if (t.dataset.import !== undefined) refreshImport();
   if (t.dataset.filter === 'q') {
@@ -1708,7 +1843,7 @@ async function onSubmit(e) {
     state.cards.push(...res.cards);
     await ensureBinders(); // 新しい弾には、同じ名前のバインダーができる
     closeModal();
-    toast(res.cards.length ? `${res.cards.length}枚の空きポケットを作りました` : old ? '保存しました' : '弾を追加して、バインダーを作りました');
+    toast(res.cards.length ? `${res.cards.length}枚の空きポケットを作りました` : old ? '保存しました' : `${termWord()}を追加して、バインダーを作りました`);
     render();
   } else if (form.dataset.form === 'card') {
     const old = cardById(form.dataset.id);
@@ -1724,14 +1859,14 @@ async function onSubmit(e) {
       wish: fd.get('wish') === 'on',
       memo: fd.get('memo').trim(),
     };
-    if (!c.name) return;
+    if (!c.name && !form.dataset.adding) return;
     const np = pendingPhoto?.blob ? { id: pendingPhoto.id, blob: pendingPhoto.blob } : null;
     if (pendingPhoto === null) c.photo = null;
     const first = !old && state.cards.length === 0;
     try { await saveCard(c, np); } catch (err) { toast(err.message); return; }
     if (first) keep.showA2hs = true;
     setPendingPhoto(undefined);
-    closeModal(); toast(old ? '保存しました' : `「${c.name}」を登録しました`); render();
+    closeModal(); toast(old && !form.dataset.adding ? '保存しました' : `「${c.name || c.no || 'カード'}」を登録しました`); render();
   }
 }
 

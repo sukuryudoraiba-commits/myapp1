@@ -23,7 +23,7 @@ async function addRule(page, r) {
 }
 
 async function newSet(page, name) {
-  await page.getByRole('button', { name: /弾を追加/ }).first().click();
+  await page.getByRole('button', { name: /シーズンを追加/ }).first().click();
   await page.fill('input[name=name]', name);
 }
 
@@ -107,7 +107,7 @@ test('既存の弾にルールを足すと、足りない番号だけ作られ�
   await page.locator('#modal button.primary').click();
 
   // 範囲をのばしたルール（QX 1〜8）は重なるので、続きのルールを足す
-  await page.click('[data-tab=home]');
+  await page.click('[data-tab=settings]'); // シーズンの一覧は設定にある
   await page.getByRole('button', { name: '編集' }).click();
   await addRule(page, { prefix: 'QX', from: 6, to: 8 });
   await addRule(page, { prefix: 'ZZ', from: 1, to: 2 });
@@ -120,7 +120,7 @@ test('既存の弾にルールを足すと、足りない番号だけ作られ�
   await expect(page.locator('.tile', { hasText: 'No.QX-003' })).toContainText('×2');
 
   // もう一度開いて保存しても、二重にはできない
-  await page.click('[data-tab=home]');
+  await page.click('[data-tab=settings]'); // シーズンの一覧は設定にある
   await page.getByRole('button', { name: '編集' }).click();
   await save(page);
   expect(await storedNos(page)).toHaveLength(10);
@@ -136,6 +136,7 @@ test('同じ番号の既存カードがあるときは、その番号は作ら�
   await page.fill('input[name=no]', 'QX-002');
   await page.locator('#modal button.primary').click();
 
+  await page.click('[data-tab=settings]');
   await page.getByRole('button', { name: '編集' }).click();
   await addRule(page, { prefix: 'QX', from: 1, to: 3 });
   await save(page);
