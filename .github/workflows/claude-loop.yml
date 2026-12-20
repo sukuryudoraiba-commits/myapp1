@@ -26,7 +26,7 @@ env:
   RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
   GH_TOKEN: ${{ github.token }}
   CLAUDE_ARGS: >-
-    --max-turns 80
+    --max-turns 150
     --permission-mode acceptEdits
     --allowedTools "Read,Write,Edit,Glob,Grep,Bash(npm test),Bash(npm run check),Bash(npm run test:e2e),Bash(npx playwright test:*),Bash(node --check:*),Bash(git status),Bash(git diff:*),Bash(git log:*),Bash(git add:*),Bash(git commit:*),Bash(ls:*)"
     --disallowedTools "Bash(git push:*)"
@@ -104,6 +104,8 @@ jobs:
       # ---------- 1回目：実装 ----------
       - name: Claude 1回目（実装）
         id: claude1
+        # ターン数の上限をわずかに超えただけでも「失敗」になるため、ここで止めずに成果を PR に残す
+        continue-on-error: true
         uses: anthropics/claude-code-action@v1
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -188,8 +190,10 @@ jobs:
 
       # ---------- 結果を PR にする ----------
       - name: PR の作成・更新
-        if: always() && steps.claude1.outcome == 'success'
+        id: pr
+        if: always()
         env:
+          CLAUDE1: ${{ steps.claude1.outcome }}
           TITLE: ${{ github.event.issue.title }}
           PASSED: ${{ steps.test1.outcome == 'success' || steps.test2.outcome == 'success' || steps.test3.outcome == 'success' }}
         run: |
@@ -203,14 +207,18 @@ jobs:
 
           git fetch origin "$BASE"
           if [ "$(git rev-list --count "origin/$BASE..HEAD")" = "0" ]; then
+            # Claude 自体が失敗して何も作れなかった場合は、下の「失敗時の通知」に任せる
+            [ "$CLAUDE1" = "success" ] || exit 0
             gh issue comment "$ISSUE" --body "🤖 変更が発生しませんでした。指示を具体的にして、もう一度「claude-loop」ラベルを付けてください。[実行ログ]($RUN_URL)"
             gh issue edit "$ISSUE" --remove-label claude-loop
             exit 0
           fi
           git push origin "HEAD:refs/heads/$BRANCH"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
 
           SUMMARY=$(cat .loop/pr-summary.md 2>/dev/null || echo "（Claude の要約はありません）")
           if [ "$PASSED" = "true" ]; then STATUS="✅ テストはすべて通りました"; else STATUS="⚠️ 3回修正してもテストが通りませんでした。人の確認が必要です"; fi
+          [ "$CLAUDE1" = "success" ] || STATUS="$STATUS（※ Claude 1回目は上限などで途中終了しました。内容をよく確認してください）"
           printf '%s\n\n%s\n\nCloses #%s\n\n---\n%s\n\n[実行ログ](%s)\n' "$STATUS" "$SUMMARY" "$ISSUE" \
             "このPRは Claude loop が自動で作成しました。修正したい点は、このPRに「@claude 〜を直して」とコメントしてください。" "$RUN_URL" > .loop/pr-body.md
 
@@ -237,7 +245,7 @@ jobs:
           fi
 
       - name: 失敗時の通知
-        if: failure() || steps.claude1.outcome != 'success'
+        if: always() && steps.pr.outputs.pushed != 'true' && (failure() || steps.claude1.outcome != 'success')
         env:
           EXEC_FILE: ${{ steps.claude1.outputs.execution_file }}
           CLAUDE_OK: ${{ steps.claude1.outcome == 'success' }}
