@@ -53,7 +53,7 @@ function dump(page) {
 // 弾1つと、持っているカード1枚を作る
 async function seedCard(page) {
   await page.goto('/');
-  await page.getByRole('button', { name: /最初の弾を追加/ }).click();
+  await page.getByRole('button', { name: /最初のシーズンを追加/ }).click();
   await page.fill('input[name=name]', 'テスト弾');
   await page.fill('input[name=total]', '2');
   await page.locator('#modal button.primary').click();
@@ -305,7 +305,7 @@ test('360px 幅：ホームの弾の見出しボタンが途中で折り返さ�
   for (const scheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto('/');
-    for (const name of ['＋ 弾を追加', '📋 リストから取り込む']) {
+    for (const name of ['＋ シーズンを追加', '📋 リストから取り込む']) {
       const btn = page.locator('.h2-actions .btn', { hasText: name });
       await expect(btn).toBeVisible();
       const h = await btn.evaluate((el) => el.getBoundingClientRect().height);

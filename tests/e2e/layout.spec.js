@@ -19,7 +19,7 @@ for (const scheme of ['light', 'dark']) {
     });
     expect(rects).toBe(1);
 
-    await page.getByRole('button', { name: /弾を追加/ }).first().click();
+    await page.getByRole('button', { name: /シーズンを追加/ }).first().click();
     await page.fill('input[name=name]', 'ほしぞら弾');
     await page.fill('input[name=total]', '3');
     await page.locator('#modal button.primary').click();

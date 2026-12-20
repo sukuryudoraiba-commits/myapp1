@@ -254,6 +254,9 @@ a.btn { color: var(--text); text-decoration: none; }
 .binderview { border-radius: 10px 18px 18px 10px; padding: 10px; box-shadow: inset 10px 0 0 rgba(0,0,0,.12); }
 .bhead { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: grid; gap: 8px; margin-bottom: 10px; }
 .btop { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.bactions { justify-content: flex-start; margin-top: 8px; }
+.termlist { display: grid; gap: 6px; }
+.termlist input[data-term-custom] { max-width: 14em; }
 .btitle { margin: 0; justify-content: flex-start; overflow-wrap: anywhere; }
 .bprog { display: grid; gap: 4px; font-size: 13px; }
 .bprog .bar { height: 10px; background: var(--line); border-radius: 99px; overflow: hidden; }

@@ -19,7 +19,7 @@ async function makePng(page) {
 
 // 番号ルール（QX-01〜QX-count）つきの弾を作る。入口は引数で選べる（上のボタン／棚の「＋ 新しい弾」）
 async function newSetWithRule(page, name, count, entry = 'top') {
-  if (entry === 'top') await page.getByRole('button', { name: /弾を追加/ }).first().click();
+  if (entry === 'top') await page.getByRole('button', { name: /シーズンを追加/ }).first().click();
   else await page.locator('.shelf .binder.add').click();
   await page.fill('input[name=name]', name);
   await page.fill('[data-rule=prefix]', 'QX');
@@ -42,7 +42,7 @@ const dumpFolders = (page) => page.evaluate(() => new Promise((resolve) => {
 test('弾を保存すると同じ名前のバインダーが棚にでき、開くと空きポケットが並ぶ。棚の「＋ 新しい弾」も同じ画面', async ({ page }) => {
   const w = watch(page);
   await page.goto('/');
-  await expect(page.locator('.shelf .binder.add .nm')).toHaveText('＋ 新しい弾');
+  await expect(page.locator('.shelf .binder.add .nm')).toHaveText('＋ 新しいシーズン');
 
   await newSetWithRule(page, 'ほしぞら弾', 4);
   await expect(page.locator('#toast')).toContainText('空きポケット');
@@ -50,7 +50,7 @@ test('弾を保存すると同じ名前のバインダーが棚にでき、開�
 
   // 棚の「＋ 新しい弾」：弾の名前・番号ルール・取り込みへの入口が同じ画面にある
   await page.locator('.shelf .binder.add').click();
-  await expect(page.locator('#modal h3')).toHaveText('弾を追加');
+  await expect(page.locator('#modal h3')).toHaveText('シーズンを追加');
   await expect(page.locator('#modal input[name=name]')).toBeVisible();
   await expect(page.locator('#modal [data-rule=prefix]')).toBeVisible();
   await page.click('#modal [data-action=close]');
@@ -131,10 +131,13 @@ test('古いデータ：どのバインダーにも入っていない弾にだ�
   expect(await dumpFolders(page)).toHaveLength(2);
 });
 
-test('ホーム：弾の一覧は短い1行で、棚のバインダーにコンプ率がある（重複するカードの一覧は出さない）', async ({ page }) => {
+test('ホームは棚だけ（シーズンの一覧は設定へ移した）。棚のバインダーにコンプ率がある', async ({ page }) => {
   await page.goto('/');
   await newSetWithRule(page, 'ほしぞら弾', 4);
-  await expect(page.getByRole('heading', { name: '弾の一覧' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'シーズンの一覧' })).toHaveCount(0);
+  await expect(page.locator('.setline')).toHaveCount(0);
+  await page.click('[data-tab=settings]');
+  await expect(page.getByRole('heading', { name: 'シーズンの一覧' })).toBeVisible();
   await expect(page.locator('.setline')).toHaveCount(1);
   await expect(page.locator('.setline .count')).toHaveText('0 / 4枚');
   await expect(page.locator('.set .bar')).toHaveCount(0);
@@ -203,12 +206,12 @@ test('はじめての案内：カードも弾もないときだけ、3つの手�
   const g = page.locator('#first-guide');
   await expect(g).toBeVisible();
   await expect(g.locator('li')).toHaveText([
-    /① 弾を作る（番号のルールを入れると、空きポケットができます）/,
+    /① シーズンを作る（番号のルールを入れると、空きポケットができます）/,
     /② バインダーを開く/,
     /③ 持っているカードのポケットをタップして、写真を撮る/,
   ]);
-  await g.getByRole('button', { name: /最初の弾を追加/ }).click();
-  await expect(page.locator('#modal h3')).toHaveText('弾を追加');
+  await g.getByRole('button', { name: /最初のシーズンを追加/ }).click();
+  await expect(page.locator('#modal h3')).toHaveText('シーズンを追加');
   await page.fill('input[name=name]', 'ほしぞら弾');
   await page.locator('#modal button.primary').click();
   await expect(page.locator('#first-guide')).toHaveCount(0);
@@ -231,7 +234,7 @@ test('言葉が「バインダー」「弾」にそろっている（ホーム�
     await page.click(`[data-tab=${tab}]`);
     expect(await text()).not.toMatch(bad);
   }
-  await page.click('[data-tab=home]');
+  await page.click('[data-tab=settings]');
   await page.locator('[data-action=edit-set]').first().click();
   expect(await text()).not.toMatch(bad);
 });

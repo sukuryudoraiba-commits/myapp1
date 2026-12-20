@@ -149,7 +149,7 @@ test('推しの画像：正方形に切り抜かれて上のバーに出る・�
   const w = watch(page);
   await page.goto('/');
   // 共有ファイルを書き出す弾
-  await page.getByRole('button', { name: /弾を追加/ }).first().click();
+  await page.getByRole('button', { name: /シーズンを追加/ }).first().click();
   await page.fill('input[name=name]', 'ほしぞら弾');
   await page.fill('input[name=total]', '2');
   await page.locator('#modal button.primary').click();
@@ -190,7 +190,7 @@ test('推しの画像：正方形に切り抜かれて上のバーに出る・�
   expect(backup.assets.find((a) => a.id === backup.oshi.list[0].image).data).toMatch(/^data:image\/jpeg;base64,/);
 
   // 共有ファイル：推しの名前・画像・色は入らない
-  await page.click('[data-tab=home]');
+  await page.click('[data-tab=settings]');
   await page.locator('[data-action=edit-set]').first().click();
   const dl2 = page.waitForEvent('download');
   await page.click('#modal [data-action=export-share]');
@@ -239,6 +239,7 @@ test('古いデータ（v3）を開いても、データはそのままで推し
     rq.onerror = () => rej(rq.error);
   }));
   await page.goto('/');
+  await page.click('[data-tab=settings]');
   await expect(page.locator('.setline .name')).toContainText('旧データの弾');
   const names = await page.evaluate(() => new Promise((res) => { const q = indexedDB.open('card-closet'); q.onsuccess = () => { res({ v: q.result.version, n: [...q.result.objectStoreNames] }); q.result.close(); }; }));
   expect(names.v).toBe(4);

@@ -31,7 +31,7 @@ async function makePng(page) {
 // 弾を作るとバインダーができる（Issue #35）。その弾のバインダーの編集画面を開く
 let fresh = false;
 async function startFolder(page, name) {
-  await page.getByRole('button', { name: /弾を追加/ }).first().click();
+  await page.getByRole('button', { name: /シーズンを追加/ }).first().click();
   await page.fill('input[name=name]', name);
   await page.locator('#modal button.primary').click();
   await editBinder(page, name);

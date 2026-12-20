@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function addSet(page, name, total) {
-  await page.getByRole('button', { name: /弾を追加/ }).first().click();
+  await page.getByRole('button', { name: /シーズンを追加/ }).first().click();
   await page.fill('input[name=name]', name);
   await page.fill('input[name=total]', String(total));
   await page.locator('#modal button.primary').click();
@@ -121,23 +121,25 @@ test('バインダーを編集でき、削除しても弾とカードは消え�
   await page.click('.binder .open');
   await page.click('[data-action=edit-folder]');
   await page.click('[data-action=delete-folder]');
+  await page.click('[data-action=delete-folder-only]'); // 「バインダーだけ消す」（Issue #36）
   await expect(page.locator('.binderview')).toHaveCount(0); // 削除後は棚にもどる
   await expect(page.locator('.shelf')).toBeVisible();
   await expect(page.locator('.shelf .binder:not(.add)')).toHaveCount(0);
-  // 弾とカードは残る
+  // シーズンとカードは残る
+  await page.click('[data-tab=settings]');
   await expect(page.locator('.setline .count')).toHaveText('1 / 2枚');
   await page.click('[data-tab=cards]');
   await expect(page.locator('.tile .nm')).toHaveText(['ブーツ']);
-  // どのバインダーにも入っていない弾には、起動時にバインダーができる（Issue #35）
+  // 「バインダーだけ消す」を選んだシーズンは、起動してもバインダーを作り直さない（詳しくは season-term.spec.js）
   await page.reload();
-  await expect(page.locator('.shelf .binder:not(.add) .nm')).toHaveText('テスト第1弾');
+  await expect(page.locator('.shelf .binder:not(.add)')).toHaveCount(0);
 });
 
 test('360px幅で横スクロールが出ない（長い名前・複数のバインダー）', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto('/');
   for (let i = 0; i < 3; i++) {
-    await page.getByRole('button', { name: /弾を追加/ }).first().click();
+    await page.getByRole('button', { name: /シーズンを追加/ }).first().click();
     await page.fill('input[name=name]', `とてもながいなまえの弾${i}`.repeat(2).slice(0, 40));
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
     expect(overflow).toBe(false);

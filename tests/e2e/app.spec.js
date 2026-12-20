@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function addSet(page, name, total) {
-  await page.getByRole('button', { name: /弾を追加/ }).first().click();
+  await page.getByRole('button', { name: /シーズンを追加/ }).first().click();
   await page.fill('input[name=name]', name);
   await page.fill('input[name=total]', String(total));
   await page.locator('#modal button.primary').click();
@@ -29,7 +29,7 @@ test('空の状態でホームが表示され、エラーも外部通信もな�
   const w = watch(page);
   await page.goto('/');
   await expect(page.locator('#first-guide')).toContainText('はじめての使いかた'); // 3ステップの案内（Issue #35）
-  await expect(page.getByRole('button', { name: /最初の弾を追加/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /最初のシーズンを追加/ })).toBeVisible();
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });
@@ -43,11 +43,13 @@ test('弾とカードを登録するとコンプ率・ダブり・欲しいが�
   await addCard(page, { name: 'ブーツ', no: '03', rarity: 'N', category: 'シューズ', qty: 3 });
   await addCard(page, { name: 'ティアラ', no: '04', rarity: 'SR', category: 'アクセサリー', qty: 0, wish: true });
 
-  await expect(page.locator('.setline .count')).toHaveText('3 / 6枚');
   const stats = page.locator('.stat b');
   await expect(stats).toHaveText(['3', '6', '3', '1']);
+  await page.click('[data-tab=settings]'); // 「シーズンの一覧」は設定にある
+  await expect(page.locator('.setline .count')).toHaveText('3 / 6枚');
 
   await page.reload();
+  await page.click('[data-tab=settings]');
   await expect(page.locator('.setline .count')).toHaveText('3 / 6枚');
   expect(w.errors).toEqual([]);
 });
@@ -58,6 +60,7 @@ test('カード一覧で枚数変更・検索・絞り込みができる', async
   await addCard(page, { name: 'リボンブラウス', no: '01', rarity: 'PR', category: 'トップス', qty: 1 });
   await addCard(page, { name: 'ブーツ', no: '02', rarity: 'N', category: 'シューズ', qty: 0 });
 
+  await page.click('[data-tab=settings]');
   await page.click('.setline .name');
   await expect(page.locator('#results p')).toHaveText('2 種類を表示中');
 

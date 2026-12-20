@@ -11,7 +11,7 @@ const DB_NAME = 'card-closet';
 const DB_VERSION = 4; // v4：推しの設定を入れる prefs を追加
 
 // 保存時の文字数の上限（長文が入り込まないようにする。P4）
-const LIMITS = { name: 40, no: 12, rarity: 12, tag: 40, memo: 200, ruleLabel: 20, rulePrefix: 8, ruleSep: 2, ruleCount: 500, ruleDigits: 4, ruleNoMax: 9999, tagName: 20, source: 40, importRows: 1000, importChars: 100000, stampText: 2, oshiName: 20, oshiCount: 3, assetBytes: 1500000, assetCount: 100, photoCount: 3000, shareCards: 5000, shareRules: 20, shareBytes: 3000000 };
+const LIMITS = { name: 40, no: 12, rarity: 12, tag: 40, memo: 200, ruleLabel: 20, rulePrefix: 8, ruleSep: 2, ruleCount: 500, ruleDigits: 4, ruleNoMax: 9999, tagName: 20, source: 40, importRows: 1000, importChars: 100000, stampText: 2, oshiName: 20, oshiCount: 3, termCustom: 6, assetBytes: 1500000, assetCount: 100, photoCount: 3000, shareCards: 5000, shareRules: 20, shareBytes: 3000000 };
 // v0.1 の「ブランド」「部位」は、カードの tags に入れる
 const TAG_NAMES = ['ブランド', '部位'];
 
@@ -94,6 +94,7 @@ function normCatalog(s) {
     createdAt: Number(s.createdAt) || 0,
   };
   if (typeof s.source === 'string' && s.source.trim()) out.source = clip(s.source, LIMITS.source);
+  if (s.noBinder === true) out.noBinder = true; // 「バインダーだけ消す」を選んだ印。起動時にバインダーを自動で作らない
   return out;
 }
 
@@ -157,6 +158,15 @@ function normOshi(o, assetIds = null) {
     list.push({ id: clip(x.id, 40), name, color: HEX_RE.test(x.color) ? x.color.toLowerCase() : OSHI_COLORS[0], image: img });
   }
   return { list, selected: list.some((x) => x.id === src.selected) ? src.selected : '' };
+}
+
+/* ---------- カードのまとまりの呼び方（Issue #36）：prefs の { key: 'term' } に1件。端末内だけ・共有ファイルには入れない ---------- */
+const TERM_WORDS = { season: 'シーズン', dan: '弾', series: 'シリーズ', pack: 'パック' };
+function normTerm(t) {
+  const src = t && typeof t === 'object' ? t : {};
+  const custom = Array.from(String(src.custom ?? '').trim()).slice(0, LIMITS.termCustom).join('');
+  if (src.kind === 'custom' && custom) return { kind: 'custom', custom };
+  return { kind: Object.hasOwn(TERM_WORDS, src.kind) ? src.kind : 'season', custom };
 }
 
 /* ---------- 自分の画像（assets）：Blob で保存。種類は png / jpeg / webp / gif だけ（SVG は不可） ---------- */
@@ -334,7 +344,7 @@ function fromView(v) {
   };
 }
 
-const toSetView = (c) => ({ id: c.id, name: c.name, total: c.total || 0, createdAt: c.createdAt, rules: c.rules || [] });
+const toSetView = (c) => ({ id: c.id, name: c.name, total: c.total || 0, createdAt: c.createdAt, rules: c.rules || [], noBinder: c.noBinder === true });
 
 /* ---------- IndexedDB ---------- */
 const STORES = { folders: 'id', catalogs: 'id', cards: 'id', owned: 'cardId', assets: 'id', prefs: 'key' };
@@ -473,7 +483,16 @@ const Store = {
       folders: folders.map((f, i) => normFolder(f, i)).sort((a, b) => a.order - b.order || a.createdAt - b.createdAt),
       assets,
       oshi: normOshi(prefs.find((p) => p.key === 'oshi')),
+      term: normTerm(prefs.find((p) => p.key === 'term')),
     };
+  },
+
+  TERM_WORDS,
+
+  async saveTerm(term) {
+    const d = normTerm(term);
+    await tx(['prefs'], 'readwrite', (s) => s.prefs.put({ key: 'term', ...d }));
+    return d;
   },
 
   async loadAssets() { return getAll('assets'); },
@@ -503,11 +522,32 @@ const Store = {
     return d;
   },
 
-  // フォルダだけ消す。カタログとカードはそのまま。使われなくなった画像は消す
-  async deleteFolder(id) {
-    await tx(['folders', 'assets', 'owned', 'prefs'], 'readwrite', (s) => {
-      s.folders.delete(id);
-      pruneAssets(s);
+  // フォルダを消す。withSets が true なら、このフォルダにだけ入っている弾（と中のカード・持っている枚数・写真）も消す。
+  // false なら弾とカードは残し、どこにも入らなくなる弾に noBinder の印を付ける（起動時にバインダーを作り直さない）。
+  // 他のバインダーにも入っている弾は、どちらでも消さない。使われなくなった画像は消す
+  async deleteFolder(id, withSets = false) {
+    await tx(['folders', 'catalogs', 'cards', 'owned', 'assets', 'prefs'], 'readwrite', (s) => {
+      const fReq = s.folders.getAll();
+      fReq.onsuccess = () => {
+        const me = fReq.result.find((f) => f.id === id);
+        s.folders.delete(id);
+        const other = new Set(fReq.result.filter((f) => f.id !== id).flatMap((f) => f.catalogIds || []));
+        const alone = (me?.catalogIds || []).filter((c) => !other.has(c));
+        if (withSets) {
+          const cReq = s.cards.getAll();
+          cReq.onsuccess = () => {
+            for (const d of cReq.result) if (alone.includes(d.catalogId)) { s.cards.delete(d.id); s.owned.delete(d.id); }
+            pruneAssets(s); // 写真は owned が消えたあと、使われなくなったものとして消える
+          };
+          for (const c of alone) s.catalogs.delete(c);
+        } else {
+          for (const c of alone) {
+            const r = s.catalogs.get(c);
+            r.onsuccess = () => { if (r.result) s.catalogs.put({ ...r.result, noBinder: true }); };
+          }
+          pruneAssets(s);
+        }
+      };
     });
   },
 
@@ -583,7 +623,7 @@ const Store = {
   async exportData() {
     const [folders, catalogs, cards, owned, assets, prefs] = await Promise.all(Object.keys(STORES).map(getAll));
     const imgs = await Promise.all(assets.map(async (a) => ({ id: a.id, kind: a.kind, data: await blobToDataUrl(a.blob) })));
-    return { app: 'card-closet', version: 3, exportedAt: new Date().toISOString(), folders, catalogs, cards, owned, assets: imgs, oshi: normOshi(prefs.find((p) => p.key === 'oshi')) };
+    return { app: 'card-closet', version: 3, exportedAt: new Date().toISOString(), folders, catalogs, cards, owned, assets: imgs, oshi: normOshi(prefs.find((p) => p.key === 'oshi')), term: normTerm(prefs.find((p) => p.key === 'term')) };
   },
 
   // カタログ1つ分の共有ファイルの中身（文字情報だけ）
@@ -608,7 +648,7 @@ const Store = {
     if (Array.isArray(data.sets) && Array.isArray(data.cards)) {
       const conv = convertLegacy(data.sets, data.cards);
       const r = resolvePhotos(conv.owned, []);
-      return { ...conv, owned: r.owned, folders: [], assets: r.assets, skippedAssets: r.skipped, oshi: normOshi(null) };
+      return { ...conv, owned: r.owned, folders: [], assets: r.assets, skippedAssets: r.skipped, oshi: normOshi(null), term: normTerm(null) };
     }
     if (Array.isArray(data.catalogs) && Array.isArray(data.cards) && Array.isArray(data.owned)) {
       // 画像は1枚ずつ確かめる。合わないもの（種類・大きさ・中身）は読み込まずに捨て、数だけ知らせる
@@ -631,6 +671,7 @@ const Store = {
         owned: r.owned,
         folders: (Array.isArray(data.folders) ? data.folders : []).filter((f) => f && typeof f.id === 'string').map((f, i) => normFolder(f, i, ids)),
         oshi: normOshi(data.oshi, ids),
+        term: normTerm(data.term),
       };
     }
     return null;
@@ -646,6 +687,7 @@ const Store = {
       for (const o of b.owned) s.owned.put(o);
       for (const a of b.assets || []) s.assets.put(a);
       s.prefs.put({ key: 'oshi', ...normOshi(b.oshi) });
+      s.prefs.put({ key: 'term', ...normTerm(b.term) });
     });
   },
 };

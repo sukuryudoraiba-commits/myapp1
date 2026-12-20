@@ -30,7 +30,7 @@ test('360px幅・ダークモードでも「権利について」が読めて横
   expect(fg).not.toBe(bg);
 });
 
-test('360px幅で、ホームの最後の弾の「編集」が「＋」ボタンに隠れずクリックできる', async ({ page }) => {
+test('360px幅で、設定のシーズン一覧の最後の「編集」が「＋」ボタンに隠れずクリックできる', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 700 });
   await page.goto('/');
   await page.getByRole('button', { name: /リストから取り込む/ }).click();
@@ -38,6 +38,7 @@ test('360px幅で、ホームの最後の弾の「編集」が「＋」ボタン
   await page.locator('#modal [data-import=text]').fill('QX-001, ためしカード, R');
   await page.locator('#import-go').click();
   await expect(page.locator('#modal')).toBeHidden();
+  await page.click('[data-tab=settings]');
   const btn = page.locator('[data-action=edit-set]').last();
   await btn.scrollIntoViewIfNeeded();
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));

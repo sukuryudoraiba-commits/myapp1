@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function addSet(page, name, total) {
-  await page.getByRole('button', { name: /弾を追加/ }).first().click();
+  await page.getByRole('button', { name: /シーズンを追加/ }).first().click();
   await page.fill('input[name=name]', name);
   await page.fill('input[name=total]', String(total));
   await page.locator('#modal button.primary').click();
@@ -186,12 +186,12 @@ test('カードのない弾のバインダー：棚の表示とバインダー�
   await openMore(page);
   await page.getByLabel('からっぽ弾2').uncheck();
   await saveToShelf(page);
-  await expect(page.locator('.binder:not(.add) .pc')).toHaveText(['まだカードがありません', '弾が入っていません']);
+  await expect(page.locator('.binder:not(.add) .pc')).toHaveText(['まだカードがありません', 'シーズンが入っていません']);
   await page.locator('.binder:not(.add) .open >> nth=0').click();
   await expect(page.locator('.bempty')).toContainText('まだカードがありません');
   await page.click('[data-action=close-folder]');
   await page.locator('.binder:not(.add) .open >> nth=1').click();
-  await expect(page.locator('.bempty')).toContainText('弾がまだ入っていません');
+  await expect(page.locator('.bempty')).toContainText('シーズンがまだ入っていません');
 });
 
 test('ダークモード・360px幅：横スクロールなし、表紙の色の見本に枠線がある', async ({ browser }) => {

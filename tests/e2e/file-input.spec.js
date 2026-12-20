@@ -19,7 +19,7 @@ async function makeImg(page) {
 
 async function seed(page, qty) {
   await page.goto('/');
-  await page.getByRole('button', { name: /最初の弾を追加/ }).click();
+  await page.getByRole('button', { name: /最初のシーズンを追加/ }).click();
   await page.fill('input[name=name]', 'テスト弾');
   await page.fill('input[name=total]', '2');
   await page.locator('#modal button.primary').click();
