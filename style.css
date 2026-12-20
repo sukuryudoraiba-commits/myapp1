@@ -331,3 +331,6 @@ a.btn { color: var(--text); text-decoration: none; }
 .keep-hint { margin: 0 0 12px; }
 .keep-hint .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .keep-hint .small { margin: 4px 0 8px; }
+/* 写真から読み取る（#37） */
+#scan-bar { width: 100%; height: 14px; accent-color: var(--pink); }
+.src { font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 4px; }

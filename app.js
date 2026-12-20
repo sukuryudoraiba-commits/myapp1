@@ -252,6 +252,8 @@ function openModal(html) {
   document.body.style.overflow = 'hidden';
 }
 function closeModal() {
+  if (scanSession) { CardOcr.cancel(scanSession); scanSession = null; } // 読み取り中に閉じたら、読み取りもやめる
+  if (scanDraft?.photo?.url) { URL.revokeObjectURL(scanDraft.photo.url); scanDraft = null; }
   releasePending();
   setPendingPhoto(undefined);
   $('#modal').hidden = true;
@@ -447,6 +449,10 @@ function searchUrl(c) {
 }
 
 // 「カメラで撮る」（すぐ背面カメラ）と「写真を選ぶ」の2つ。input は見えないだけで押せる形（.vh）
+// 「🔎 写真から読み取る」：番号と名前を写真から読む（端末の中だけ。docs/design.md 5.12）
+const scanButton = () => `<label class="btn block filebtn" id="scan-btn">🔎 写真から読み取る<input type="file" accept="image/*" data-action="scan" class="vh"></label>
+  <p class="muted small">写真の文字は、この端末の中だけで読み取ります。</p>`;
+
 function photoButtons(action) {
   return `<div class="photobtns">
     <label class="btn filebtn">📷 カメラで撮る<input type="file" accept="image/*" capture="environment" data-action="${action}-camera" class="vh"></label>
@@ -487,6 +493,7 @@ function cardDetail(id) {
             <small class="muted">写真はこの端末の中だけに保存されます。</small>
           </div>
         </div>
+        ${scanButton()}
         <div class="field"><span>持っている枚数</span>
           <div class="stepper">
             <button type="button" data-action="detail-dec" aria-label="1枚減らす">−</button>
@@ -503,6 +510,7 @@ function cardDetail(id) {
       <div class="dbody">
         <label class="btn primary block filebtn bigcam" id="shoot">📷 撮って登録<input type="file" accept="image/*" capture="environment" data-action="detail-photo-camera" class="vh"></label>
         <p class="muted small">撮ると写真が入って、持っているカード（1枚）になります。写真はこの端末の中だけに保存されます。</p>
+        ${scanButton()}
         <div class="notice">まだ持っていません。</div>
         <div class="photo">
           <div class="preview" id="dphoto" style="${photoUrl(c) ? `background-image:url(${esc(photoUrl(c))})` : ''}">${photoUrl(c) ? '' : '📷'}</div>
@@ -882,6 +890,7 @@ function viewSettings() {
       <ul class="rights-list">
         <li>このアプリは、個人がつくった<b>非公式</b>の整理ツールです。どの作品や会社とも、関係はありません。</li>
         <li>データも写真も、この端末の中だけに入っています。この端末の外には送られません。</li>
+        <li>写真の文字の読み取りは、この端末の中だけで行います。</li>
         <li>このアプリは、ネットから画像や情報を取ってきません。参考のページは、新しいタブで開くだけです。</li>
         <li>入れた内容は、使う人の責任です。自分ひとりで楽しむ範囲で使ってください。</li>
         <li>他のサイトのカードリストを、そのまま人に配らないでください。共有ファイルには、自分でつくったリストだけを入れてください。</li>
@@ -1148,7 +1157,7 @@ function useStamp() { folderDraft.icon = { type: 'stamp', value: '', ...folderDr
 function usePattern() { folderDraft.cover = { type: 'pattern', ...folderDraft.pattern }; refreshFolderPreview(); }
 
 // 自分の画像を端末の中で加工する（P2：外には出さない）。アイコンは正方形に切り抜き、表紙は縮小
-function makeImageBlob(file, kind) {
+function makeImageBlob(file, kind, maxSide) {
   return new Promise((resolve, reject) => {
     // カードの写真は JPEG に作り直して保存するので、元の種類は SVG 以外の画像なら受け付ける（HEIC など）。バインダーの画像は従来どおり
     const okType = kind === 'photo' ? /^image\//.test(file.type) && file.type !== 'image/svg+xml' : Store.ASSET_MIME.includes(file.type);
@@ -1165,7 +1174,7 @@ function makeImageBlob(file, kind) {
         ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
         ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, cv.width, cv.height);
       } else {
-        const sc = Math.min(1, (kind === 'photo' ? 520 : 720) / Math.max(img.width, img.height));
+        const sc = Math.min(1, (maxSide || (kind === 'photo' ? 520 : 720)) / Math.max(img.width, img.height));
         cv.width = Math.max(1, Math.round(img.width * sc));
         cv.height = Math.max(1, Math.round(img.height * sc));
         ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
@@ -1297,6 +1306,7 @@ function cardForm(card, opts = {}) {
     <form class="form" data-form="card" data-id="${c.id}" ${adding ? 'data-adding="1"' : ''}>
       ${adding ? `<label class="btn primary block filebtn bigcam" id="shoot">📷 撮って登録<input type="file" accept="image/*" capture="environment" data-action="photo-camera" class="vh"></label>
       <p class="muted small">撮ると写真が入って、持っているカード（1枚）になります。写真はこの端末の中だけに保存されます。</p>` : ''}
+      ${scanButton()}
       <div class="photo">
         <div class="preview" id="preview" style="${photoUrl(c) ? `background-image:url(${esc(photoUrl(c))})` : ''}">${photoUrl(c) ? '' : '📷'}</div>
         <div class="stack">
@@ -1422,6 +1432,119 @@ function addInBinder() {
   cardForm(card, { adding: true });
 }
 
+/* ---------- 写真から読み取る（Issue #37、docs/design.md 5.12） ---------- */
+let scanSession = null;
+let scanDraft = null; // { ctx, photo: {id, blob, url}, found, failed }
+
+// 自分の一覧（番号ルール・取り込み・共有ファイルで用意したカード）から、番号に合うカードを探す。同じまとまりを優先
+function lookupInList(no, setId) {
+  if (!no) return null;
+  const hit = (c) => c.no === no && c.name;
+  return state.cards.find((c) => c.setId === setId && hit(c)) || state.cards.find(hit) || null;
+}
+
+// 読み取った文字 → 確認画面に出す内容（画面に関係しない部分）
+function interpretScan(text, setId) {
+  const set = setById(setId);
+  const rules = set?.rules?.length ? set.rules : state.sets.flatMap((s) => s.rules || []);
+  const no = CardOcr.findNoCandidates(text, rules, Store.ruleNo)[0] || '';
+  const read = CardOcr.findNameCandidate(text);
+  const hit = lookupInList(no, setId);
+  return {
+    no, noFrom: no ? '読み取り' : '',
+    name: hit ? hit.name : read, nameFrom: hit ? '一覧から' : read ? '読み取り' : '',
+    rarity: hit?.rarity || '', rarityFrom: hit?.rarity ? '一覧から' : '',
+  };
+}
+
+function scanScreen(msg, pct) {
+  openModal(`<h3>写真から読み取る</h3>
+    <p id="scan-msg" role="status">${esc(msg)}</p>
+    <progress id="scan-bar" max="1" value="${pct}" aria-label="進み具合"></progress>
+    <div class="actions"><div class="right"><button type="button" class="btn" data-action="scan-cancel">キャンセル</button></div></div>`);
+}
+
+async function startScan(file) {
+  const form = $('#modal form[data-form=card]');
+  const ctx = form
+    ? { kind: 'form', setId: $('#modal select[name=setId]').value, cardId: form.dataset.id }
+    : { kind: 'detail', setId: cardById(detailId)?.setId || '', cardId: detailId };
+  const session = { cancelled: false, worker: null };
+  scanSession = session;
+  let photo;
+  let image;
+  try {
+    image = await makeImageBlob(file, 'photo', 1600); // 読む速さのため、長い辺 1600px ほどに縮める
+    const pb = await makeImageBlob(file, 'photo'); // カードの写真として残す大きさ
+    photo = { id: 'ph' + uid(), blob: pb, url: URL.createObjectURL(pb) };
+  } catch (err) { scanSession = null; toast(err.message || '写真を読み込めませんでした。もう一度ためしてください'); return; }
+  scanScreen('読み取りの準備をしています（はじめてだけ少し時間がかかります）', 0);
+  let text = '';
+  let failed = false;
+  try {
+    text = await CardOcr.recognize(image, session, (msg, pct) => {
+      if (scanSession !== session) return;
+      const m = $('#scan-msg'), b = $('#scan-bar');
+      if (m) m.textContent = msg;
+      if (b) b.value = pct || 0;
+    });
+  } catch { failed = true; }
+  if (session.cancelled || scanSession !== session) { URL.revokeObjectURL(photo.url); return; }
+  scanSession = null;
+  const found = interpretScan(failed ? '' : text, ctx.setId);
+  scanDraft = { ctx, photo, found, failed: !found.no && !found.name };
+  scanConfirm();
+}
+
+// 確認画面：どこから来た内容かを見せ、直せる入力欄にする
+function scanConfirm() {
+  const { found: f, photo, failed } = scanDraft;
+  const max = { no: Store.LIMITS.no, name: Store.LIMITS.name, rarity: Store.LIMITS.rarity };
+  const row = (label, name, value, from, extra = '') => `<label>${label}<span class="src" data-src="${name}">（${from ? esc(from) : '手で入力'}）</span>
+      <input name="${name}" maxlength="${max[name]}" value="${esc(value)}" ${extra}></label>`;
+  openModal(`<h3>この内容でいいですか？</h3>
+    <form class="form" data-form="scan">
+      ${failed ? '<p class="notice" id="scan-fail" role="alert">うまく読み取れませんでした。番号が写るように、明るい場所でまっすぐ撮ってみてください</p><p class="muted small">手で入力することもできます。</p>' : ''}
+      <div class="photo"><div class="preview" style="background-image:url(${esc(photo.url)})"></div></div>
+      ${row('番号', 'no', f.no, f.noFrom)}
+      ${row('名前', 'name', f.name, f.nameFrom)}
+      ${row('レアリティ', 'rarity', f.rarity, f.rarityFrom, 'list="dl-rarity"')}
+      <datalist id="dl-rarity">${RARITIES.map((r) => `<option value="${esc(r)}">`).join('')}</datalist>
+      <p class="muted small">登録すると、この写真がカードの写真になり、持っている枚数は1枚になります。写真はこの端末の中だけに保存されます。</p>
+      <div class="actions"><div class="right">
+        <button type="button" class="btn" data-action="scan-cancel">やめる</button>
+        <button class="btn primary">この内容で登録</button>
+      </div></div>
+    </form>`);
+}
+
+async function saveScan(fd) {
+  const { ctx, photo } = scanDraft;
+  const no = String(fd.get('no') ?? '').trim();
+  const name = String(fd.get('name') ?? '').trim();
+  const rarity = String(fd.get('rarity') ?? '').trim();
+  // 詳細から来たときはそのカード。登録画面から来たときは、同じ番号のカード（空きポケットなど）→編集中のカード→新しいカード
+  const byNo = no ? state.cards.find((c) => c.setId === ctx.setId && c.no === no) : null;
+  const target = ctx.kind === 'detail' ? cardById(ctx.cardId) : byNo || cardById(ctx.cardId);
+  const base = target || { id: uid(), setId: ctx.setId, createdAt: Date.now(), brand: '', category: '', memo: '' };
+  const c = { ...base, no, name: name || base.name || '', rarity: rarity || base.rarity || '', qty: Math.max(1, base.qty || 0), wish: false };
+  const first = !target && state.cards.length === 0;
+  try { await saveCard(c, { id: photo.id, blob: photo.blob }); } catch (err) { toast(err.message); return; }
+  if (first) keep.showA2hs = true;
+  URL.revokeObjectURL(photo.url);
+  scanDraft = null;
+  closeModal();
+  toast(`「${c.name || c.no || 'カード'}」を登録しました`);
+  render();
+}
+
+function cancelScan() {
+  if (scanSession) { CardOcr.cancel(scanSession); scanSession = null; }
+  if (scanDraft?.photo?.url) URL.revokeObjectURL(scanDraft.photo.url);
+  scanDraft = null;
+  closeModal();
+}
+
 async function changeQty(id, d) {
   const c = cardById(id);
   if (!c) return;
@@ -1466,6 +1589,7 @@ async function onClick(e) {
 
   switch (action) {
     case 'close': closeModal(); break;
+    case 'scan-cancel': cancelScan(); break;
     case 'new-set': setForm(); break;
     case 'add-rule': addRule(); break;
     case 'open-import': importDialog(); break;
@@ -1702,6 +1826,12 @@ async function onChange(e) {
     t.value = '';
     return;
   }
+  if (t.dataset.action === 'scan' && t.files[0]) {
+    const file = t.files[0];
+    t.value = '';
+    await startScan(file);
+    return;
+  }
   if ((t.dataset.action === 'photo' || t.dataset.action === 'photo-camera') && t.files[0]) {
     try {
       const blob = await makeImageBlob(t.files[0], 'photo');
@@ -1785,6 +1915,7 @@ async function onSubmit(e) {
   const form = e.target;
   const fd = new FormData(form);
   if (form.dataset.form === 'import') { await runImport(); return; }
+  if (form.dataset.form === 'scan') { await saveScan(fd); return; }
   if (form.dataset.form === 'refurl') {
     const raw = String(fd.get('url') ?? '').trim();
     const url = Store.safeUrl(raw);
