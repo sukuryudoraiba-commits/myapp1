@@ -11,7 +11,7 @@ const DB_NAME = 'card-closet';
 const DB_VERSION = 4; // v4：推しの設定を入れる prefs を追加
 
 // 保存時の文字数の上限（長文が入り込まないようにする。P4）
-const LIMITS = { name: 40, no: 12, rarity: 12, tag: 40, memo: 200, ruleLabel: 20, rulePrefix: 8, ruleSep: 2, ruleCount: 500, ruleDigits: 4, ruleNoMax: 9999, tagName: 20, source: 40, importRows: 1000, importChars: 100000, stampText: 2, oshiName: 20, oshiCount: 3, termCustom: 6, assetBytes: 1500000, assetCount: 100, photoCount: 3000, shareCards: 5000, shareRules: 20, shareBytes: 3000000 };
+const LIMITS = { name: 40, no: 12, rarity: 12, tag: 40, memo: 200, ruleLabel: 20, rulePrefix: 8, ruleSep: 2, ruleCount: 500, ruleDigits: 4, ruleNoMax: 9999, tagName: 20, source: 40, importRows: 1000, importChars: 100000, stampText: 2, oshiName: 20, oshiCount: 3, oshiCards: 5000, termCustom: 6, assetBytes: 1500000, assetCount: 100, photoCount: 3000, shareCards: 5000, shareRules: 20, shareBytes: 3000000 };
 // v0.1 の「ブランド」「部位」は、カードの tags に入れる
 const TAG_NAMES = ['ブランド', '部位'];
 
@@ -155,9 +155,16 @@ function normOshi(o, assetIds = null) {
     if (!name) continue;
     seen.add(x.id);
     const img = typeof x.image === 'string' && x.image && (!assetIds || assetIds.has(x.image)) ? clip(x.image, 40) : '';
-    list.push({ id: clip(x.id, 40), name, color: HEX_RE.test(x.color) ? x.color.toLowerCase() : OSHI_COLORS[0], image: img });
+    // 推しのカードの印（Issue #33）：カードの id の並び。古いデータには無いので空にする。推しを消せば印も一緒に消える
+    const cs = [...new Set((Array.isArray(x.cards) ? x.cards : []).filter((v) => typeof v === 'string' && v).map((v) => clip(v, 60)))].slice(0, LIMITS.oshiCards);
+    list.push({ id: clip(x.id, 40), name, color: HEX_RE.test(x.color) ? x.color.toLowerCase() : OSHI_COLORS[0], image: img, cards: cs });
   }
   return { list, selected: list.some((x) => x.id === src.selected) ? src.selected : '' };
+}
+
+// 存在しないカードの印を外す（バックアップの復元用）
+function dropUnknownMarks(o, cardIds) {
+  return { ...o, list: o.list.map((x) => ({ ...x, cards: x.cards.filter((id) => cardIds.has(id)) })) };
 }
 
 /* ---------- カードのまとまりの呼び方（Issue #36）：prefs の { key: 'term' } に1件。端末内だけ・共有ファイルには入れない ---------- */
@@ -670,7 +677,7 @@ const Store = {
         cards: data.cards.filter((x) => x && x.id != null).map(normCardDef),
         owned: r.owned,
         folders: (Array.isArray(data.folders) ? data.folders : []).filter((f) => f && typeof f.id === 'string').map((f, i) => normFolder(f, i, ids)),
-        oshi: normOshi(data.oshi, ids),
+        oshi: dropUnknownMarks(normOshi(data.oshi, ids), new Set(data.cards.filter((x) => x && x.id != null).map((x) => String(x.id)))),
         term: normTerm(data.term),
       };
     }

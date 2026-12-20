@@ -258,6 +258,9 @@ test('バックアップで rules が残り、復元時に上限がかかる', a
   const out = JSON.parse(fs.readFileSync(path, 'utf8'));
   expect(out.catalogs.find((c) => c.id === 'k1').rules).toEqual(RULES);
   await page.click('[data-action=wipe]');
+  // 最初の復元の「復元しました」がまだ残っていると、2回目の復元の完了と取り違えて先へ進んでしまう。
+  // 削除が終わった合図を待ってから、もう一度復元する
+  await expect(page.locator('#toast')).toHaveText('すべて削除しました');
   await page.setInputFiles('input[data-action=import]', path);
   await expect(page.locator('#toast')).toHaveText('復元しました');
   await page.click('[data-tab=home]');

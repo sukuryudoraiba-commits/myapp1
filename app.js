@@ -47,7 +47,7 @@ const state = {
   tab: 'home',
   binder: null, // 開いているバインダー { id, page, show: 'all' | 'missing' | 'dupes' }
   filter: { setId: '', group: '', rarity: '', category: '', own: 'all', q: '' },
-  coll: { view: 'all', setId: '', group: '', rarity: '' }, // コレクション画面（all | missing | wish | dupes）
+  coll: { view: 'all', setId: '', group: '', rarity: '', oshiId: '' }, // コレクション画面（all | missing | wish | dupes）
   oshi: { list: [], selected: '' }, // 推し（最大3人）と、いま表示する推しの id
   term: { kind: 'season', custom: '' }, // カードのまとまりの呼び方（Issue #36）
 };
@@ -302,7 +302,8 @@ function backupLabel() {
   return `${d.getMonth() + 1}月${d.getDate()}日（${ago === 0 ? '今日' : `${ago}日前`}）`;
 }
 function needBackupNotice() {
-  if (!state.cards.length || keepGet(KEEP.laterDay) === dayKey()) return false;
+  // 持っているカードが1枚以上あるときだけ（番号ルールの空きポケットだけでは出さない）
+  if (!state.cards.some((c) => c.qty > 0) || keepGet(KEEP.laterDay) === dayKey()) return false;
   const t = lastBackup();
   return !t || Date.now() - t >= BACKUP_DAYS * DAY_MS;
 }
@@ -358,6 +359,49 @@ function render() {
   view.innerHTML = hintsHtml() + fn();
 }
 
+/* ---------- 推しのカード（Issue #33、docs/design.md 5.9） ---------- */
+// 推しの印は推しごとの cards（カードの id）に持つ。いま画面にあるカードだけを数える
+const oshiCards = (o) => {
+  const ids = new Set(o?.cards || []);
+  return state.cards.filter((c) => ids.has(c.id));
+};
+
+function oshiHomeHtml() {
+  const o = currentOshi();
+  if (!o) return '';
+  const all = oshiCards(o);
+  const have = all.filter((c) => c.qty > 0);
+  const miss = all.length - have.length;
+  const done = all.length > 0 && miss === 0;
+  const pct = all.length ? Math.round((have.length / all.length) * 100) : 0;
+  const thumbs = have.map((c) => {
+    const u = photoUrl(c);
+    return `<button class="othumb ${u ? 'photo' : ''}" style="${u ? thumbStyle(c) : ''}" data-action="open-card" data-id="${esc(c.id)}" aria-label="${esc(c.no)} ${esc(c.name)}を開く">${u ? '' : `<span>${esc(c.no || '？')}</span>`}</button>`;
+  }).join('');
+  return `<section class="oshicard" id="oshi-progress" aria-label="推しのカード">
+      <h2>${ic('heart')} 推しのカード</h2>
+      ${all.length ? `
+        <div><b id="oshi-count">推しのカード ${have.length} / ${all.length} 枚</b></div>
+        <div class="obar" role="progressbar" aria-valuemin="0" aria-valuemax="${all.length}" aria-valuenow="${have.length}" aria-label="推しのカードの進み具合"><i style="width:${pct}%"></i></div>
+        ${done ? '<div class="ocomplete" id="oshi-complete">👑 推しコンプリート！</div>' : ''}
+        ${thumbs ? `<div class="othumbs" id="oshi-thumbs">${thumbs}</div>` : ''}
+        ${miss ? `<button class="btn block" id="oshi-missing" data-action="oshi-missing">あと${miss}枚（足りないカードを見る）</button>` : ''}`
+        : '<p class="muted small" id="oshi-empty">まだ推しのカードがありません。カードの詳細で「推しのカード」にチェックを入れてね。</p>'}
+    </section>`;
+}
+
+// カード詳細：どの推しのカードか（印の付け外し）
+function oshiMarkHtml(c) {
+  const list = state.oshi.list;
+  if (!list.length) {
+    return `<div class="field" id="oshi-mark"><span>${ic('heart')} 推しのカード</span>
+      <p class="muted small">まだ推しが登録されていません。設定で推しを登録すると、ここで選べます。</p>
+      <button type="button" class="btn small" data-action="goto-oshi-settings">設定で推しを登録する</button></div>`;
+  }
+  return `<div class="field" id="oshi-mark"><span>${ic('heart')} 推しのカード</span>
+    ${list.map((o) => `<label class="check"><input type="checkbox" data-action="oshi-mark" data-oshi="${esc(o.id)}" ${o.cards.includes(c.id) ? 'checked' : ''}> ${esc(o.name)}の推しカード</label>`).join('')}</div>`;
+}
+
 function viewHome() {
   const kinds = state.cards.filter((c) => c.qty > 0).length;
   const total = state.cards.reduce((n, c) => n + c.qty, 0);
@@ -394,6 +438,7 @@ function viewHome() {
       <div class="stat"><b>${wish}</b><small>${ic('heart')} 欲しい</small></div>
     </div>
     ${guide}
+    ${oshiHomeHtml()}
     <h2>バインダー棚</h2>
     <div class="shelf">
       ${shelf}
@@ -526,6 +571,7 @@ function cardDetail(id) {
         </div>
         <label class="check"><input type="checkbox" data-detail="trade" ${c.trade ? 'checked' : ''}> 🔁 交換に出す</label>
         <label>メモ<textarea data-detail="memo" rows="2" maxlength="200" placeholder="交換の約束、入手した場所など">${esc(c.memo)}</textarea></label>
+        ${oshiMarkHtml(c)}
         ${ref}
       </div>${foot}`);
   } else {
@@ -535,6 +581,7 @@ function cardDetail(id) {
         <p class="muted small">撮ると写真が入って、持っているカード（1枚）になります。写真はこの端末の中だけに保存されます。</p>
         ${scanButton()}
         <div class="notice">まだ持っていません。</div>
+        ${oshiMarkHtml(c)}
         <div class="photo">
           <div class="preview" id="dphoto" style="${photoUrl(c) ? `background-image:url(${esc(photoUrl(c))})` : ''}">${photoUrl(c) ? '' : ic('camera')}</div>
           <div class="stack">
@@ -735,7 +782,10 @@ function collAllHtml() {
     ${sections || '<div class="empty">まだカードがありません。</div>'}`;
 }
 
-const missingList = () => sortCards(state.cards.filter((c) => c.qty <= 0 && (!state.coll.setId || c.setId === state.coll.setId)));
+const missingList = () => {
+  const marks = state.coll.oshiId ? new Set(state.oshi.list.find((x) => x.id === state.coll.oshiId)?.cards || []) : null;
+  return sortCards(state.cards.filter((c) => c.qty <= 0 && (!state.coll.setId || c.setId === state.coll.setId) && (!marks || marks.has(c.id))));
+};
 function missingFiltered() {
   const k = state.coll;
   return missingList().filter((c) => (!k.group || groupNameOf(c) === k.group) && (!k.rarity || c.rarity === k.rarity));
@@ -744,13 +794,16 @@ const missingLine = (c) => [c.no, c.name].filter(Boolean).join(' ') + (c.rarity 
 
 function collMissingHtml() {
   const k = state.coll;
+  if (k.oshiId && !state.oshi.list.some((x) => x.id === k.oshiId)) k.oshiId = '';
+  const oshiF = state.oshi.list.find((x) => x.id === k.oshiId);
   const base = missingList();
   const groups = groupNames(base);
   const rars = [...new Set(base.map((c) => c.rarity).filter(Boolean))];
   if (k.group && !groups.includes(k.group)) k.group = '';
   if (k.rarity && !rars.includes(k.rarity)) k.rarity = '';
   const list = missingFiltered();
-  return `<div class="filters">
+  return `${oshiF ? `<p><button class="chipbtn" id="oshi-filter" data-action="oshi-filter-off" aria-pressed="true">${ic('heart')} ${esc(oshiF.name)}のカードだけ（✕ はずす）</button></p>` : ''}
+    <div class="filters">
       ${collSetSelect(true, k.setId)}
       ${groups.length ? `<select data-coll-filter="group" aria-label="グループ">${option('', '全グループ', k.group)}${groups.map((g) => option(g, g, k.group)).join('')}</select>` : ''}
       ${rars.length ? `<select data-coll-filter="rarity" aria-label="レアリティ">${option('', '全レアリティ', k.rarity)}${rars.map((r) => option(r, r, k.rarity)).join('')}</select>` : ''}
@@ -1644,6 +1697,15 @@ async function onClick(e) {
     case 'pick-grad': folderDraft.cover = { type: 'gradient', value: el.dataset.v }; refreshFolderPreview(); break;
     case 'oshi-edit': oshiForm(state.oshi.list.find((x) => x.id === id)); break;
     case 'oshi-new': oshiForm(null); break;
+    case 'oshi-missing': {
+      const o = currentOshi();
+      if (!o) break;
+      state.tab = 'collection'; state.binder = null;
+      state.coll = { view: 'missing', setId: '', group: '', rarity: '', oshiId: o.id };
+      render(); window.scrollTo(0, 0); break;
+    }
+    case 'oshi-filter-off': state.coll.oshiId = ''; render(); break;
+    case 'goto-oshi-settings': closeModal(); state.tab = 'settings'; state.binder = null; render(); $('#oshi-box')?.scrollIntoView(); break;
     case 'oshi-color': oshiDraft.color = el.dataset.v; refreshOshiForm(); break;
     case 'oshi-image-clear': oshiDraft.image = ''; refreshOshiForm(); break;
     case 'oshi-delete': {
@@ -1828,6 +1890,16 @@ async function onChange(e) {
     return;
   }
   if (t.name === 'setId' && t.closest('[data-form=card]')) { refreshGroupHint(); return; }
+  if (t.dataset.action === 'oshi-mark') {
+    const c = cardById(detailId);
+    if (!c) return;
+    const list = state.oshi.list.map((o) => (o.id !== t.dataset.oshi ? o
+      : { ...o, cards: t.checked ? [...new Set([...o.cards, c.id])] : o.cards.filter((x) => x !== c.id) }));
+    await saveOshiState({ ...state.oshi, list });
+    render();
+    cardDetail(detailId);
+    return;
+  }
   if (t.dataset.action === 'oshi-select') {
     await saveOshiState({ ...state.oshi, selected: t.value });
     render();
@@ -1950,7 +2022,7 @@ async function onSubmit(e) {
     const name = Array.from(String(fd.get('name') ?? '').trim()).slice(0, Store.LIMITS.oshiName).join('');
     if (!name) return;
     const old = state.oshi.list.find((x) => x.id === oshiDraft.id);
-    const item = { id: oshiDraft.id || 'o' + uid(), name, color: oshiDraft.color, image: oshiDraft.image };
+    const item = { id: oshiDraft.id || 'o' + uid(), name, color: oshiDraft.color, image: oshiDraft.image, cards: old?.cards || [] };
     if (!old && state.oshi.list.length >= Store.LIMITS.oshiCount) { toast('推しは3人までです'); return; }
     const list = old ? state.oshi.list.map((x) => (x.id === old.id ? item : x)) : [...state.oshi.list, item];
     const p = oshiDraft.image && pendingImages[oshiDraft.image];
