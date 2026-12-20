@@ -281,3 +281,131 @@ test('スマホ幅（360px）でも、ダークモードでも、横にはみ出
   expect(w.errors).toEqual([]);
   await ctx.close();
 });
+
+/* ============================================================
+ * 本物に近い写真（Issue #50）：木目の机・明るい無地の机・小さく写ったカード
+ * ============================================================ */
+// 写真を作る。desk＝'wood'（木目）か 'light'（明るい無地）。返す quad が本当の角
+async function realPhoto(page, opts = {}) {
+  return page.evaluate(({ W = 1200, H = 1600, desk = 'wood', cw = 630, ch = 880, cx = W / 2, cy = H / 2, rot = -0.12, squeeze = 0.94 }) => {
+    let seed = 12345;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const x = cv.getContext('2d');
+    if (desk === 'wood') {
+      const g = x.createLinearGradient(0, 0, W * 0.4, H);
+      g.addColorStop(0, '#8a5a34'); g.addColorStop(0.5, '#a8744a'); g.addColorStop(1, '#6e4426');
+      x.fillStyle = g; x.fillRect(0, 0, W, H);
+      for (let i = 0; i < 4000; i++) { // 細い横線の木目
+        const y = rnd() * H, x0 = rnd() * W * 0.8, len = 150 + rnd() * W;
+        x.strokeStyle = rnd() < 0.5 ? 'rgba(40,20,5,' + (0.08 + rnd() * 0.25) + ')' : 'rgba(230,180,120,' + (0.06 + rnd() * 0.2) + ')';
+        x.lineWidth = 0.6 + rnd() * 1.8;
+        x.beginPath(); x.moveTo(x0, y); x.lineTo(x0 + len, y + (rnd() - 0.5) * 6); x.stroke();
+      }
+    } else { // 明るい無地の机（白っぽいカードとの差が小さい）
+      x.fillStyle = '#dcd8cf'; x.fillRect(0, 0, W, H);
+      const g = x.createLinearGradient(0, 0, W, H);
+      g.addColorStop(0, 'rgba(255,255,255,.25)'); g.addColorStop(1, 'rgba(0,0,0,.06)');
+      x.fillStyle = g; x.fillRect(0, 0, W, H);
+    }
+    // カードそのもの（まっすぐな絵）
+    const card = document.createElement('canvas');
+    card.width = cw; card.height = ch;
+    const c = card.getContext('2d');
+    c.fillStyle = '#f4f1ea'; c.fillRect(0, 0, cw, ch);
+    const m = cw * 0.06;
+    const g2 = c.createLinearGradient(m, m, cw - m, ch * 0.7);
+    g2.addColorStop(0, '#3b6fd8'); g2.addColorStop(0.5, '#a24bd1'); g2.addColorStop(1, '#f08a5d');
+    c.fillStyle = g2; c.fillRect(m, m, cw - 2 * m, ch * 0.7 - m);
+    c.fillStyle = 'rgba(255,255,255,.55)';
+    [[0.3, 0.25, 0.12], [0.65, 0.4, 0.17], [0.4, 0.55, 0.08]].forEach(([a, b, r]) => { c.beginPath(); c.arc(cw * a, ch * b, cw * r, 0, 7); c.fill(); });
+    c.fillStyle = '#111'; c.textBaseline = 'middle'; c.textAlign = 'center';
+    c.font = 'bold ' + Math.round(cw * 0.1) + 'px sans-serif'; c.fillText('ほしぞらドレス', cw / 2, ch * 0.80);
+    c.font = 'bold ' + Math.round(cw * 0.085) + 'px sans-serif'; c.fillText('QX-012', cw / 2, ch * 0.91);
+    // 本当の角（上の辺を squeeze 倍に縮めた台形を、rot だけ回す）
+    const pts = [[-cw / 2 * squeeze, -ch / 2], [cw / 2 * squeeze, -ch / 2], [cw / 2, ch / 2], [-cw / 2, ch / 2]];
+    const R = (px, py) => ({ x: cx + px * Math.cos(rot) - py * Math.sin(rot), y: cy + px * Math.sin(rot) + py * Math.cos(rot) });
+    const quad = pts.map(([px, py]) => R(px, py));
+    x.save();
+    x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 30; x.shadowOffsetX = 12; x.shadowOffsetY = 16;
+    x.beginPath(); quad.forEach((p, i) => (i ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y))); x.closePath();
+    x.fillStyle = '#f4f1ea'; x.fill();
+    x.restore();
+    // 1行ずつ、台形に合わせて幅を変えて貼る
+    for (let row = 0; row < ch; row++) {
+      const s = squeeze + (1 - squeeze) * (row / ch);
+      x.save();
+      x.translate(cx, cy); x.rotate(rot);
+      x.drawImage(card, 0, row, cw, 1, -cw / 2 * s, -ch / 2 + row, cw * s, 1.5);
+      x.restore();
+    }
+    return { b64: cv.toDataURL('image/jpeg', 0.9).split(',')[1], quad };
+  }, opts);
+}
+const jpg = (b64) => ({ name: 'p.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(b64, 'base64') });
+
+// 確認画面を開いて、見つけた角と かかった時間を調べる
+async function fitOf(page, img, label) {
+  const t0 = Date.now();
+  await page.setInputFiles('#view .easycam input', jpg(img.b64));
+  await expect(page.locator('#fit-main')).toBeVisible();
+  const ms = Date.now() - t0;
+  const cur = await page.evaluate(() => FitUi.current());
+  const gap = Math.max(...img.quad.map((t) => Math.min(...cur.corners.map((f) => Math.hypot(f.x - t.x, f.y - t.y))))) / Math.hypot(cur.width, cur.height);
+  expect(ms, 'スマホで 1 秒以内が目安。テスト環境でも大きく超えないこと').toBeLessThan(2500);
+  console.log('[写真をととのえる] ' + label + '：' + ms + 'ms（見つけた=' + cur.found + '、角のずれ=' + (gap * 100).toFixed(2) + '%）');
+  return cur;
+}
+const diag = (cur) => Math.hypot(cur.width, cur.height);
+
+test.describe('本物に近い写真でも、カードを見つける（Issue #50）', () => {
+  test.setTimeout(120_000);
+
+  test('木目の机：カードの角が、対角線の 2% 以内で見つかる', async ({ page }) => {
+    await openShelf(page);
+    const img = await realPhoto(page, {});
+    const cur = await fitOf(page, img, '木目の机');
+    expect(cur.found).toBe(true);
+    expectNear(cur.corners, img.quad, diag(cur) * 0.02);
+  });
+
+  test('明るい無地の机（白っぽいカードとの差が小さい）：角が 2% 以内で見つかる', async ({ page }) => {
+    await openShelf(page);
+    const img = await realPhoto(page, { desk: 'light', rot: 0.1, squeeze: 0.95 });
+    const cur = await fitOf(page, img, '明るい無地の机');
+    expect(cur.found).toBe(true);
+    expectNear(cur.corners, img.quad, diag(cur) * 0.02);
+  });
+
+  test('カードが写真の高さの半分くらいの大きさでも、角が 2% 以内で見つかる', async ({ page }) => {
+    await openShelf(page);
+    const img = await realPhoto(page, { cw: 573, ch: 800, cx: 520, cy: 760, rot: -0.1 });
+    const cur = await fitOf(page, img, '小さく写ったカード');
+    expect(cur.found).toBe(true);
+    expectNear(cur.corners, img.quad, diag(cur) * 0.02);
+  });
+
+  test('かどを うごかすモードの前は、つまみが見えない。ボタンを押すと出る', async ({ page }) => {
+    await openShelf(page);
+    const img = await realPhoto(page, {});
+    await fitOf(page, img, 'つまみ');
+    await expect(page.locator('#fit-editbox')).toBeHidden();
+    await expect(page.locator('.fithandle')).toHaveCount(4);
+    for (let i = 0; i < 4; i++) await expect(page.locator('.fithandle').nth(i)).toBeHidden();
+    await page.click('#fit-adjust');
+    for (let i = 0; i < 4; i++) await expect(page.locator('.fithandle').nth(i)).toBeVisible();
+  });
+
+  test('木目の机の写真：かんたんモードで「これでOK」のあと、なまえ・番号が入る', async ({ page }) => {
+    test.setTimeout(240_000);
+    await openShelf(page);
+    const img = await realPhoto(page, {});
+    await fitOf(page, img, '名前を読む');
+    await page.click('#fit-ok');
+    await expect(page.locator('#easy-preview')).toBeVisible();
+    await expect(page.locator('#modal input[name=name]')).toHaveValue(/ほしぞらドレス/, { timeout: 150_000 });
+    await expect.poll(() => page.evaluate(() => easyDraft && easyDraft.no), { timeout: 30_000 }).toBe('QX-012');
+  });
+
+});

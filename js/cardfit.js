@@ -85,19 +85,20 @@ const CardFit = (() => {
         ang[i] = Math.floor(((Math.atan2(gy, gx) / RAD) % 180 + 180) % 180) % 180;
       }
     }
-    // しきい値：強いエッジの 3 割。弱い模様は拾わない
+    // 強いエッジ（上位 0.5%）の強さ p を返す。しきい値は detect が、p の何割かで段階的に決める
     const hist = new Uint32Array(256);
     for (let i = 0; i < mag.length; i++) hist[Math.min(255, mag[i] | 0)]++;
     let acc = 0, p = 255;
     const top = mag.length * 0.005;
     for (; p > 0; p--) { acc += hist[p]; if (acc >= top) break; }
-    return { mag, ang, w, h, thr: Math.max(16, p * 0.3) };
+    return { mag, ang, w, h, p };
   }
 
   const angDiff = (a, b) => { const d = Math.abs(a - b) % 180; return Math.min(d, 180 - d); };
 
   // ハフ変換：エッジの点から、まっすぐな線の候補を集める
-  function findLines(e, maxLines = 24) {
+  const PER_BIN = 10;
+  function findLines(e, maxLines = 100) {
     const { mag, ang, w, h, thr } = e;
     const diag = Math.ceil(Math.hypot(w, h));
     const R = 2 * diag + 1;
@@ -108,9 +109,10 @@ const CardFit = (() => {
       for (let x = 1; x < w - 1; x++) {
         const i = y * w + x;
         if (mag[i] < thr) continue;
+        const wt = Math.min(3, mag[i] / thr); // 強いエッジ（カードのふち）ほど重く、ぎりぎりの弱い線（木目）は軽く
         for (let d = -1; d <= 1; d++) {
           const t = (ang[i] + d + 180) % 180;
-          acc[t * R + Math.round(x * cos[t] + y * sin[t]) + diag]++;
+          acc[t * R + Math.round(x * cos[t] + y * sin[t]) + diag] += wt;
         }
       }
     }
@@ -142,17 +144,66 @@ const CardFit = (() => {
     }
     cand.sort((a, b) => b.score - a.score);
     const lines = [];
+    const perBin = new Array(12).fill(0); // 向き（15度ずつ）ごとに数を決める。木目のように同じ向きの線が山ほどあっても、ほかの向き（カードの辺）が押し出されない
     for (const c of cand) {
+      const bin = Math.floor(c.t / 15);
+      if (perBin[bin] >= PER_BIN) continue;
       const near = lines.some((l) => {
         const dt = angDiff(c.t, l.t);
-        if (dt > 8) return false;
+        if (dt > 5) return false;
         const wrapped = Math.abs(c.t - l.t) > 90; // 0度と179度のあいだは、向きが逆になる
-        return Math.abs(c.rho - (wrapped ? -l.rho : l.rho)) <= 20;
+        return Math.abs(c.rho - (wrapped ? -l.rho : l.rho)) <= 7; // カードのふちと、すぐ内側の絵の枠は、べつの線として残す
       });
-      if (!near) lines.push(c);
+      if (!near) { lines.push(c); perBin[bin]++; }
       if (lines.length >= maxLines) break;
     }
     return lines;
+  }
+
+  // ハフ変換の線は ±数px ずれる。線のまわりのエッジの点から、最小二乗で線をぴったり合わせ直す（2回）
+  function refine(e, l) {
+    let t = l.t, rho = l.rho;
+    for (let it = 0; it < 2; it++) {
+      const nx = Math.cos(t * RAD), ny = Math.sin(t * RAD), dx = -ny, dy = nx;
+      const reach = it === 0 ? 5 : 3;
+      let sw = 0, sx = 0, sy = 0, sxx = 0, sxy = 0, syy = 0;
+      const diag = Math.hypot(e.w, e.h);
+      for (let s = -diag; s <= diag; s++) {
+        const cx = rho * nx + s * dx, cy = rho * ny + s * dy;
+        if (cx < 2 || cy < 2 || cx > e.w - 3 || cy > e.h - 3) continue;
+        let bm = 0, bx = 0, by = 0;
+        for (let k = -reach; k <= reach; k++) { // 線に直角な向きに、いちばん強いエッジを1つ探す
+          const x = Math.round(cx + k * nx), y = Math.round(cy + k * ny);
+          const i = y * e.w + x;
+          if (e.mag[i] >= e.thr && e.mag[i] > bm && angDiff(e.ang[i], t) <= 15) { bm = e.mag[i]; bx = x; by = y; }
+        }
+        if (bm > 0) { sw++; sx += bx; sy += by; sxx += bx * bx; sxy += bx * by; syy += by * by; }
+      }
+      if (sw < 12) break;
+      const mx = sx / sw, my = sy / sw;
+      const cxx = sxx / sw - mx * mx, cxy = sxy / sw - mx * my, cyy = syy / sw - my * my;
+      let th = 0.5 * Math.atan2(2 * cxy, cxx - cyy); // 点が並ぶ向き
+      let ax = -Math.sin(th), ay = Math.cos(th); // 直角の向き（線の法線）
+      if (ax * nx + ay * ny < 0) { ax = -ax; ay = -ay; }
+      t = Math.atan2(ay, ax) / RAD;
+      rho = mx * ax + my * ay;
+      if (t < 0) { t += 180; rho = -rho; } else if (t >= 180) { t -= 180; rho = -rho; }
+    }
+    return { ...l, t, rho };
+  }
+
+  // ほとんど同じになった線をまとめる（強いほうを残す）
+  function dedupe(lines) {
+    const out = [];
+    for (const c of lines.slice().sort((a, b) => b.score - a.score)) {
+      const same = out.some((l) => {
+        if (angDiff(c.t, l.t) > 1.5) return false;
+        const wrapped = Math.abs(c.t - l.t) > 90;
+        return Math.abs(c.rho - (wrapped ? -l.rho : l.rho)) <= 2.5;
+      });
+      if (!same) out.push(c);
+    }
+    return out;
   }
 
   const lineN = (l) => ({ x: Math.cos(l.t * RAD), y: Math.sin(l.t * RAD) });
@@ -203,12 +254,35 @@ const CardFit = (() => {
   };
 
   // 画像（ImageData）からカードの4つの角を見つける。見つからない・自信が低いときは found:false と、真ん中の切り抜き
+  // 段階：まず強いエッジだけ（木目などの弱い模様を拾わない）。見つからないときだけ、しきい値を下げる（明るい机など）
+  const LEVELS = [0.35, 0.18, 0.09];
+  const GOOD_CONF = 0.72;
+  const MIN_THR = 3; // これより弱い差は、ノイズとして見る
+
   function detect(img) {
     const w = img.width, h = img.height;
     const fallback = { found: false, confidence: 0, corners: centerCorners(w, h) };
     if (w < 40 || h < 40) return fallback;
-    const e = edges(img);
-    const lines = findLines(e);
+    const base = edges(img);
+    let top = null;
+    for (const f of LEVELS) {
+      const thr = Math.max(MIN_THR, base.p * f);
+      let n = 0;
+      for (let i = 0; i < base.mag.length; i++) if (base.mag[i] >= thr) n++;
+      if (n > base.mag.length * 0.3) break; // ほとんどが「エッジ」では、模様かノイズ。これ以上さげない
+      const r = detectAt({ ...base, thr });
+      if (r && (!top || r.score > top.score)) top = r;
+      if (top && top.score >= GOOD_CONF) break; // 4辺ともはっきり見つかったら、ここまで。自信が足りないときは、弱いエッジも使って もう一度
+    }
+    if (!top || top.score < MIN_CONF) return { ...fallback, confidence: top ? top.score : 0 };
+    // 線は「ピクセルの真ん中」を 0 とした座標で求めた。warp は「ピクセルの左上の角」を 0 とするので、0.5 だけずらす
+    return { found: true, confidence: top.score, corners: top.corners.map((p) => ({ x: p.x + 0.5, y: p.y + 0.5 })) };
+  }
+
+  // あるしきい値のエッジから、いちばんカードらしい四角形（{score, corners}）を選ぶ。なければ null
+  function detectAt(e) {
+    const { w, h } = e;
+    const lines = dedupe(findLines(e).map((l) => refine(e, l)));
     const pairs = [];
     for (let i = 0; i < lines.length; i++) {
       for (let j = i + 1; j < lines.length; j++) {
@@ -239,8 +313,7 @@ const CardFit = (() => {
         if (!best || score > best.score) best = { score, corners: o };
       }
     }
-    if (!best || best.score < MIN_CONF) return { ...fallback, confidence: best ? best.score : 0 };
-    return { found: true, confidence: best.score, corners: best.corners };
+    return best;
   }
 
   /* ---------- まっすぐにする（射影変換） ---------- */
