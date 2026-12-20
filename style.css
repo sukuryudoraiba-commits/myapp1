@@ -286,3 +286,8 @@ a.btn { color: var(--text); text-decoration: none; }
 .itable th:nth-child(1) { width: 28%; }
 .itable th:nth-child(3) { width: 16%; }
 .itable th:nth-child(4) { width: 14%; }
+
+/* データの守り（お知らせ） */
+.keep-hint { margin: 0 0 12px; }
+.keep-hint .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.keep-hint .small { margin: 4px 0 8px; }
