@@ -9,6 +9,28 @@ const APP_VERSION = '0.1.0'; // package.json の version と同じ値にする
 const RARITIES =['N', 'R', 'PR', 'CP', 'SR', 'その他'];
 const CATEGORIES = ['トップス', 'ボトムス', 'ワンピース', 'シューズ', 'アクセサリー', 'その他'];
 const CAT_ICON = { 'トップス': '👚', 'ボトムス': '👖', 'ワンピース': '👗', 'シューズ': '👠', 'アクセサリー': '💍', 'その他': '✨' };
+/* ---------- 画面のアイコン（自作の線画SVG。docs/design.md 5.13） ----------
+ * 24x24・線の太さ2・角は丸め。色は currentColor なので、ダークモードや推しの色にそのまま合う */
+const ICON_PATHS = {
+  home: '<path d="M3.5 11 12 3.5 20.5 11"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/>',
+  cards: '<rect x="5" y="3.5" width="11" height="15" rx="2.5"/><path d="M8.5 21h8a2.5 2.5 0 0 0 2.5-2.5V8"/><path d="M10.5 9.5l.6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6z"/>',
+  chart: '<path d="M4 20h16"/><rect x="5" y="12" width="3.5" height="6" rx="1"/><rect x="10.25" y="7" width="3.5" height="11" rx="1"/><rect x="15.5" y="10" width="3.5" height="8" rx="1"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  stack: '<rect x="4" y="9" width="13" height="11" rx="2.5"/><path d="M7 6h12a1 1 0 0 1 1 1v10"/><path d="M9.5 3.5H20"/>',
+  copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"/>',
+  heart: '<path d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.6 4.2 4.2 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
+  swap: '<path d="M5 9h13l-3-3M19 15H6l3 3"/>',
+  party: '<path d="M12 3.5l1.7 4.3 4.3 1.7-4.3 1.7L12 15.5l-1.7-4.3L6 9.5l4.3-1.7z"/><path d="M18.5 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
+  warn: '<path d="M12 4 3.5 19h17z"/><path d="M12 10v4M12 16.8v.2"/>',
+  camera: '<path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.3-2h5.4L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.3"/>',
+  image: '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/>',
+  scan: '<path d="M4 8V6.5A2.5 2.5 0 0 1 6.5 4H8M16 4h1.5A2.5 2.5 0 0 1 20 6.5V8M20 16v1.5a2.5 2.5 0 0 1-2.5 2.5H16M8 20H6.5A2.5 2.5 0 0 1 4 17.5V16"/><circle cx="11.5" cy="11.5" r="3.2"/><path d="M14 14l2.5 2.5"/>',
+};
+// 自作アイコンのSVG文字列。cls で大きさなどを指定できる（色は currentColor）
+function ic(name, cls = '') {
+  return `<svg class="svgic ${cls}" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICON_PATHS[name]}</svg>`;
+}
 const RAR_COLOR = {
   N: ['#e9e4ee', '#d7cde2'], R: ['#cfe6ff', '#a9cdfa'], PR: ['#ffd1e6', '#ffa6cc'],
   CP: ['#ffe9b8', '#ffc96b'], SR: ['#e7d2ff', '#c69cff'],
@@ -87,6 +109,7 @@ function applyOshi() {
   // 上のバー：推しの画像（なければ頭文字のスタンプ）とタイトルの横の「◯◯推し」
   const av = $('#oshi-av'), lb = $('#oshi-label');
   av.hidden = lb.hidden = !o;
+  $('#app-ic').hidden = !!o; // 推しを表示しているときは推しの画像を優先
   if (o) {
     av.innerHTML = oshiAvatar(o);
     lb.textContent = `${o.name}推し`;
@@ -365,10 +388,10 @@ function viewHome() {
 
   return `
     <div class="stats">
-      <div class="stat"><b>${kinds}</b><small>所持種類</small></div>
-      <div class="stat"><b>${total}</b><small>総枚数</small></div>
-      <div class="stat"><b>${extra}</b><small>ダブり</small></div>
-      <div class="stat"><b>${wish}</b><small>欲しい</small></div>
+      <div class="stat"><b>${kinds}</b><small>${ic('cards')} 所持種類</small></div>
+      <div class="stat"><b>${total}</b><small>${ic('stack')} 総枚数</small></div>
+      <div class="stat"><b>${extra}</b><small>${ic('copy')} ダブり</small></div>
+      <div class="stat"><b>${wish}</b><small>${ic('heart')} 欲しい</small></div>
     </div>
     ${guide}
     <h2>バインダー棚</h2>
@@ -450,13 +473,13 @@ function searchUrl(c) {
 
 // 「カメラで撮る」（すぐ背面カメラ）と「写真を選ぶ」の2つ。input は見えないだけで押せる形（.vh）
 // 「🔎 写真から読み取る」：番号と名前を写真から読む（端末の中だけ。docs/design.md 5.12）
-const scanButton = () => `<label class="btn block filebtn" id="scan-btn">🔎 写真から読み取る<input type="file" accept="image/*" data-action="scan" class="vh"></label>
+const scanButton = () => `<label class="btn block filebtn" id="scan-btn">${ic('scan')} 写真から読み取る<input type="file" accept="image/*" data-action="scan" class="vh"></label>
   <p class="muted small">写真の文字は、この端末の中だけで読み取ります。</p>`;
 
 function photoButtons(action) {
   return `<div class="photobtns">
-    <label class="btn filebtn">📷 カメラで撮る<input type="file" accept="image/*" capture="environment" data-action="${action}-camera" class="vh"></label>
-    <label class="btn filebtn">🖼 写真を選ぶ<input type="file" accept="image/*" data-action="${action}" class="vh"></label>
+    <label class="btn filebtn">${ic('camera')} カメラで撮る<input type="file" accept="image/*" capture="environment" data-action="${action}-camera" class="vh"></label>
+    <label class="btn filebtn">${ic('image')} 写真を選ぶ<input type="file" accept="image/*" data-action="${action}" class="vh"></label>
   </div>`;
 }
 
@@ -487,7 +510,7 @@ function cardDetail(id) {
     openModal(`${head}
       <div class="dbody">
         <div class="photo">
-          <div class="preview" id="dphoto" style="${photoUrl(c) ? `background-image:url(${esc(photoUrl(c))})` : ''}">${photoUrl(c) ? '' : '📷'}</div>
+          <div class="preview" id="dphoto" style="${photoUrl(c) ? `background-image:url(${esc(photoUrl(c))})` : ''}">${photoUrl(c) ? '' : ic('camera')}</div>
           <div class="stack">
             ${photoButtons('detail-photo')}
             <small class="muted">写真はこの端末の中だけに保存されます。</small>
@@ -508,14 +531,14 @@ function cardDetail(id) {
   } else {
     openModal(`${head}
       <div class="dbody">
-        <label class="btn primary block filebtn bigcam" id="shoot">📷 撮って登録<input type="file" accept="image/*" capture="environment" data-action="detail-photo-camera" class="vh"></label>
+        <label class="btn primary block filebtn bigcam" id="shoot">${ic('camera')} 撮って登録<input type="file" accept="image/*" capture="environment" data-action="detail-photo-camera" class="vh"></label>
         <p class="muted small">撮ると写真が入って、持っているカード（1枚）になります。写真はこの端末の中だけに保存されます。</p>
         ${scanButton()}
         <div class="notice">まだ持っていません。</div>
         <div class="photo">
-          <div class="preview" id="dphoto" style="${photoUrl(c) ? `background-image:url(${esc(photoUrl(c))})` : ''}">${photoUrl(c) ? '' : '📷'}</div>
+          <div class="preview" id="dphoto" style="${photoUrl(c) ? `background-image:url(${esc(photoUrl(c))})` : ''}">${photoUrl(c) ? '' : ic('camera')}</div>
           <div class="stack">
-            <label class="btn filebtn">🖼 写真を選ぶ<input type="file" accept="image/*" data-action="detail-photo" class="vh"></label>
+            <label class="btn filebtn">${ic('image')} 写真を選ぶ<input type="file" accept="image/*" data-action="detail-photo" class="vh"></label>
             <small class="muted">選んだ写真でも、持っているカードになります。</small>
           </div>
         </div>
@@ -640,7 +663,7 @@ function viewWish() {
     ${list.length ? `<div class="list">${list.map((c) =>
       listItem(c, `<button class="btn small primary" data-action="got" data-id="${c.id}">ゲット！</button>`)).join('')}</div>
       <p><button class="btn block" data-action="copy-wish">📋 リストをテキストでコピー</button></p>` : `
-      <div class="empty"><span class="big">💖</span>
+      <div class="empty"><span class="big">${ic('heart')}</span>
         欲しいカードはまだありません。<br>カード登録時に「欲しい」にチェックするとここに出ます。
       </div>`}
   `;
@@ -654,7 +677,7 @@ function viewDupes() {
     ${list.length ? `<div class="list">${list.map((c) =>
       listItem(c, `<span class="badge">余り ×${c.qty - 1}</span>`)).join('')}</div>
       <p><button class="btn block" data-action="copy-dupes">📋 交換用リストをテキストでコピー</button></p>` : `
-      <div class="empty"><span class="big">🔁</span>ダブっているカードはありません。</div>`}
+      <div class="empty"><span class="big">${ic('swap')}</span>ダブっているカードはありません。</div>`}
   `;
 }
 
@@ -687,7 +710,7 @@ function collSetSelect(allowAll, selected) {
 
 // ぜんぶ：弾の全カードを番号順のマス目で見渡す（1回の描画でまとめて作る）
 function collAllHtml() {
-  if (!state.sets.length) return `<div class="empty"><span class="big">📊</span>${termH()}がまだありません。<br>ホームから「${termH()}を追加」しましょう。</div>`;
+  if (!state.sets.length) return `<div class="empty"><span class="big">${ic('chart')}</span>${termH()}がまだありません。<br>ホームから「${termH()}を追加」しましょう。</div>`;
   const set = setById(state.coll.setId) || state.sets[0];
   const cards = sortCards(state.cards.filter((c) => c.setId === set.id));
   const byGroup = new Map();
@@ -739,7 +762,7 @@ function collMissingHtml() {
           <div class="s">${esc(setName(c.setId))}${groupNameOf(c) ? ` · ${esc(groupNameOf(c))}` : ''}</div>
         </button></div>`).join('')}</div>
       <p><button class="btn block" data-action="copy-missing">📋 文字でコピー</button></p>` : `
-      <div class="empty"><span class="big">🎉</span>足りないカードはありません。</div>`}`;
+      <div class="empty"><span class="big">${ic('party')}</span>足りないカードはありません。</div>`}`;
 }
 
 function viewCollection() {
@@ -811,7 +834,7 @@ function oshiForm(o) {
         <label class="check">自由に選ぶ <input type="color" name="color" value="${esc(oshiDraft.color)}" aria-label="自由に色を選ぶ"></label>
       </div>
       <div class="field"><span>推しの画像（なくてもOK。正方形に切り抜きます）</span>
-        <div class="stack"><label class="btn filebtn">🖼 画像を選ぶ<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-action="oshi-image" class="vh"></label>
+        <div class="stack"><label class="btn filebtn">${ic('image')} 画像を選ぶ<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-action="oshi-image" class="vh"></label>
         <button type="button" class="btn small" data-action="oshi-image-clear">画像をはずす</button></div>
         <p class="muted">推しの画像は、この端末の中だけで使われ、共有されません。</p>
       </div>
@@ -1304,11 +1327,11 @@ function cardForm(card, opts = {}) {
   openModal(`
     <h3>${adding ? 'カードを追加' : card ? 'カードを編集' : 'カードを登録'}</h3>
     <form class="form" data-form="card" data-id="${c.id}" ${adding ? 'data-adding="1"' : ''}>
-      ${adding ? `<label class="btn primary block filebtn bigcam" id="shoot">📷 撮って登録<input type="file" accept="image/*" capture="environment" data-action="photo-camera" class="vh"></label>
+      ${adding ? `<label class="btn primary block filebtn bigcam" id="shoot">${ic('camera')} 撮って登録<input type="file" accept="image/*" capture="environment" data-action="photo-camera" class="vh"></label>
       <p class="muted small">撮ると写真が入って、持っているカード（1枚）になります。写真はこの端末の中だけに保存されます。</p>` : ''}
       ${scanButton()}
       <div class="photo">
-        <div class="preview" id="preview" style="${photoUrl(c) ? `background-image:url(${esc(photoUrl(c))})` : ''}">${photoUrl(c) ? '' : '📷'}</div>
+        <div class="preview" id="preview" style="${photoUrl(c) ? `background-image:url(${esc(photoUrl(c))})` : ''}">${photoUrl(c) ? '' : ic('camera')}</div>
         <div class="stack">
           ${photoButtons('photo')}
           <button type="button" class="linkbtn" data-action="clear-photo">写真を外す</button>
@@ -1684,7 +1707,7 @@ async function onClick(e) {
     case 'clear-photo':
       setPendingPhoto(null);
       $('#preview').style.backgroundImage = '';
-      $('#preview').textContent = '📷';
+      $('#preview').innerHTML = ic('camera');
       break;
     case 'delete-card': {
       const form = $('#modal form');
@@ -2038,6 +2061,8 @@ async function init() {
   });
   // ダークモードとの切り替えで、推しの色の濃さを選び直す
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyOshi);
+  // index.html の data-ic に自作アイコンを入れる（タブ・＋ボタン・上のバー）
+  document.querySelectorAll('[data-ic]').forEach((el) => { el.innerHTML = ic(el.dataset.ic); });
   render();
   initKeep();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
@@ -2046,5 +2071,5 @@ async function init() {
 }
 
 init().catch((err) => {
-  $('#view').innerHTML = `<div class="empty"><span class="big">⚠️</span>データを開けませんでした。<br>${esc(err.message)}</div>`;
+  $('#view').innerHTML = `<div class="empty"><span class="big">${ic('warn')}</span>データを開けませんでした。<br>${esc(err.message)}</div>`;
 });

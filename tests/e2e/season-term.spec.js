@@ -178,7 +178,7 @@ test('＋ カードを追加：下の「＋」ボタンも同じ動きで、写�
   await page.click('#fab');
   await expect(page.locator('#modal h3')).toHaveText('カードを追加');
   await expect(page.locator('#modal input[name=no]')).toHaveValue('QX-01');
-  await expect(page.locator('#modal #shoot')).toContainText('📷 撮って登録');
+  await expect(page.locator('#modal #shoot')).toContainText('撮って登録');
   await saveForm(page);
   // 一覧のタブでは、これまでどおり「カードを登録」
   await page.click('[data-tab=cards]');

@@ -12,6 +12,7 @@
 </head>
 <body>
   <header class="topbar">
+    <img id="app-ic" class="app-ic" src="icons/icon.svg" alt="" width="28" height="28">
     <span id="oshi-av" hidden></span>
     <h1>カードクローゼット</h1>
     <span id="oshi-label" class="oshi-label" hidden></span>
@@ -19,13 +20,13 @@
 
   <main id="view" aria-live="polite"></main>
 
-  <button id="fab" class="fab" data-action="new-card" aria-label="カードを追加">＋</button>
+  <button id="fab" class="fab" data-action="new-card" aria-label="カードを追加"><span data-ic="plus"></span></button>
 
   <nav class="tabbar" aria-label="メニュー">
-    <button data-tab="home" class="active"><span>🏠</span>ホーム</button>
-    <button data-tab="cards"><span>🃏</span>カード</button>
-    <button data-tab="collection"><span>📊</span>コレクション</button>
-    <button data-tab="settings"><span>⚙️</span>設定</button>
+    <button data-tab="home" class="active"><span data-ic="home"></span>ホーム</button>
+    <button data-tab="cards"><span data-ic="cards"></span>カード</button>
+    <button data-tab="collection"><span data-ic="chart"></span>コレクション</button>
+    <button data-tab="settings"><span data-ic="gear"></span>設定</button>
   </nav>
 
   <div id="modal" class="modal" hidden>
