@@ -26,6 +26,7 @@ const state = {
   binder: null, // 開いているフォルダ { id, page, show: 'all' | 'missing' | 'dupes' }
   filter: { setId: '', group: '', rarity: '', category: '', own: 'all', q: '' },
   coll: { view: 'all', setId: '', group: '', rarity: '' }, // コレクション画面（all | missing | wish | dupes）
+  oshi: { list: [], selected: '' }, // 推し（最大3人）と、いま表示する推しの id
 };
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -34,6 +35,63 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const setById = (id) => state.sets.find((s) => s.id === id);
 const cardById = (id) => state.cards.find((c) => c.id === id);
 const setName = (id) => setById(id)?.name || '未分類';
+
+/* ---------- 推しの色（Issue #31、docs/design.md 5.9） ---------- */
+// 色は #rrggbb だけ（Store が確かめた値）。文字が読めるよう、コントラスト比を計算して文字色・濃さを決める
+const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const toHex = (rgb) => '#' + rgb.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+function lum(h) {
+  const [r, g, b] = hexRgb(h).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const mixColor = (a, b, t) => { const q = hexRgb(b); return toHex(hexRgb(a).map((v, i) => v + (q[i] - v) * t)); };
+const INK = '#1a1118';
+const onColor = (bg) => (contrast('#ffffff', bg) >= contrast(INK, bg) ? '#ffffff' : INK);
+// bg の上で文字として読める（コントラスト比 target 以上）まで、色を暗く（明るい背景）／明るく（暗い背景）する
+function readableOn(c, bg, target = 5) {
+  const toward = lum(bg) > 0.5 ? '#000000' : '#ffffff';
+  let out = c;
+  for (let t = 0.05; contrast(out, bg) < target && t <= 1.0001; t += 0.05) out = mixColor(c, toward, t);
+  return out;
+}
+const OSHI_VARS = ['--pink', '--pink-d', '--on-pink', '--on-pink-d', '--bar-a', '--bar-b', '--bar-ink'];
+const currentOshi = () => state.oshi.list.find((x) => x.id === state.oshi.selected) || null;
+const firstChar = (s) => Array.from(String(s)).slice(0, 1).join('');
+
+function applyOshi() {
+  const root = document.documentElement.style;
+  const o = currentOshi();
+  const meta = document.querySelector('meta[name=theme-color]');
+  if (!o) {
+    OSHI_VARS.forEach((n) => root.removeProperty(n));
+    if (meta) meta.content = '#ff6fae';
+  } else {
+    const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const c = o.color;
+    const d = readableOn(c, dark ? '#2a2030' : '#ffffff'); // 文字・強調に使う色（カードの上で読める）
+    const ink = onColor(c);
+    const vars = {
+      '--pink': c, '--on-pink': ink, '--pink-d': d, '--on-pink-d': onColor(d),
+      '--bar-a': c, '--bar-b': mixColor(c, ink === '#ffffff' ? '#000000' : '#ffffff', 0.25), '--bar-ink': ink,
+    };
+    for (const [k, v] of Object.entries(vars)) root.setProperty(k, v);
+    if (meta) meta.content = c;
+  }
+  // 上のバー：推しの画像（なければ頭文字のスタンプ）とタイトルの横の「◯◯推し」
+  const av = $('#oshi-av'), lb = $('#oshi-label');
+  av.hidden = lb.hidden = !o;
+  if (o) {
+    av.innerHTML = oshiAvatar(o);
+    lb.textContent = `${o.name}推し`;
+    lb.title = `${o.name}推し`;
+  }
+}
+function oshiAvatar(o) {
+  const u = o.image ? assetUrl(o.image) : '';
+  return u ? `<img class="oshi-av" alt="" src="${esc(u)}">`
+    : `<span class="oshi-av stamp" style="background:${o.color};color:${onColor(o.color)}" aria-hidden="true">${esc(firstChar(o.name))}</span>`;
+}
 
 /* ---------- 番号ルールのグループ（docs/design.md 5.5） ---------- */
 const ruleName = (r) => r.label || r.prefix || '番号だけ';
@@ -676,8 +734,74 @@ function keepSettingsHtml() {
     ${a2}`;
 }
 
+/* ---------- 推しの登録（設定画面） ---------- */
+let oshiDraft = { id: '', color: '', image: '' };
+
+async function saveOshiState(next, newAssets = []) {
+  state.oshi = await Store.saveOshi(next, newAssets);
+  syncAssets(await Store.loadAssets());
+  applyOshi();
+}
+
+function oshiSettingsHtml() {
+  const o = state.oshi;
+  const rows = o.list.map((x) => `<div class="oshi-row">
+      <label><input type="radio" name="oshi-sel" value="${esc(x.id)}" data-action="oshi-select" ${o.selected === x.id ? 'checked' : ''}>
+        ${oshiAvatar(x)}<span class="oshi-nm">${esc(x.name)}</span></label>
+      <button class="btn small" data-action="oshi-edit" data-id="${esc(x.id)}" aria-label="${esc(x.name)}を編集">編集</button></div>`).join('');
+  return `
+    <h2>💗 推し</h2>
+    <div class="notice" id="oshi-box">
+      <p class="muted small">推しの名前と色で、アプリの見た目が変わります（3人まで）。<br>推しの画像は、この端末の中だけで使われ、共有されません。</p>
+      <div class="oshi-list" role="radiogroup" aria-label="いま表示する推し">
+        <div class="oshi-row"><label><input type="radio" name="oshi-sel" value="" data-action="oshi-select" ${o.selected ? '' : 'checked'}>
+          <span class="oshi-nm">推しを使わない（ふつうの色）</span></label></div>
+        ${rows}
+      </div>
+      ${o.list.length < Store.LIMITS.oshiCount ? '<button class="btn block" data-action="oshi-new">＋ 推しを登録する</button>'
+        : '<p class="muted small">推しは3人まで登録できます。</p>'}
+    </div>`;
+}
+
+function oshiForm(o) {
+  releasePending();
+  oshiDraft = { id: o?.id || '', color: o?.color || Store.OSHI_COLORS[0], image: o?.image || '' };
+  openModal(`
+    <h3>${o ? '推しを編集' : '推しを登録'}</h3>
+    <form class="form" data-form="oshi">
+      <div class="preview" id="oshi-preview"></div>
+      <label>推しの名前（20字まで）<input name="name" required maxlength="20" value="${esc(o?.name || '')}" placeholder="例：ほしぞらさん"></label>
+      <div class="field"><span>推しの色</span>
+        <div class="swatches" id="oshi-colors">${Store.OSHI_COLORS.map((c, i) => swatchHtml('oshi-color', c, `色${i + 1}`, `background:${c}`).replace('data-action="pick-oshi-color"', 'data-action="oshi-color"')).join('')}</div>
+        <label class="check">自由に選ぶ <input type="color" name="color" value="${esc(oshiDraft.color)}" aria-label="自由に色を選ぶ"></label>
+      </div>
+      <div class="field"><span>推しの画像（なくてもOK。正方形に切り抜きます）</span>
+        <div class="stack"><label class="btn filebtn">🖼 画像を選ぶ<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-action="oshi-image" class="vh"></label>
+        <button type="button" class="btn small" data-action="oshi-image-clear">画像をはずす</button></div>
+        <p class="muted">推しの画像は、この端末の中だけで使われ、共有されません。</p>
+      </div>
+      <div class="actions">
+        ${o ? '<button type="button" class="btn danger" data-action="oshi-delete">削除</button>' : ''}
+        <div class="right"><button type="button" class="btn" data-action="close">キャンセル</button>
+        <button class="btn primary" type="submit">保存</button></div>
+      </div>
+    </form>`);
+  refreshOshiForm();
+}
+
+function refreshOshiForm() {
+  const d = oshiDraft;
+  const name = $('#modal input[name=name]')?.value.trim() || '';
+  const url = d.image ? assetUrl(d.image) : '';
+  const prev = $('#oshi-preview');
+  if (prev) prev.innerHTML = `${oshiAvatar({ name: name || '推', color: d.color, image: url ? d.image : '' })}<div class="nm">${esc(name || 'なまえ')}推し</div>`;
+  document.querySelectorAll('#oshi-colors .sw').forEach((b) => { const v = b.dataset.v === d.color; b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); });
+  const ci = $('#modal input[name=color]');
+  if (ci && ci.value !== d.color) ci.value = d.color;
+}
+
 function viewSettings() {
-  return keepSettingsHtml() + `
+  return oshiSettingsHtml() + keepSettingsHtml() + `
     <h2>データの管理</h2>
     <div class="stack">
       <button class="btn block" data-action="export">⬇️ バックアップを保存（JSON）</button>
@@ -1243,6 +1367,18 @@ async function onClick(e) {
     case 'pick-pbase': folderDraft.pattern.value = el.dataset.v; usePattern(); break;
     case 'pick-color': folderDraft.cover = { type: 'color', value: el.dataset.v }; refreshFolderPreview(); break;
     case 'pick-grad': folderDraft.cover = { type: 'gradient', value: el.dataset.v }; refreshFolderPreview(); break;
+    case 'oshi-edit': oshiForm(state.oshi.list.find((x) => x.id === id)); break;
+    case 'oshi-new': oshiForm(null); break;
+    case 'oshi-color': oshiDraft.color = el.dataset.v; refreshOshiForm(); break;
+    case 'oshi-image-clear': oshiDraft.image = ''; refreshOshiForm(); break;
+    case 'oshi-delete': {
+      const o = state.oshi.list.find((x) => x.id === oshiDraft.id);
+      if (!o || !confirm(`推し「${o.name}」を削除しますか？`)) return;
+      const list = state.oshi.list.filter((x) => x.id !== o.id);
+      await saveOshiState({ list, selected: state.oshi.selected === o.id ? '' : state.oshi.selected });
+      closeModal(); toast('推しを削除しました'); render();
+      break;
+    }
     case 'delete-folder': {
       const f = folderById($('#modal form').dataset.id);
       if (!confirm(`フォルダ「${f.name}」を削除しますか？\nカタログとカードは消えません。`)) return;
@@ -1351,7 +1487,8 @@ async function onClick(e) {
       if (!confirm('すべての弾とカードを削除します。元に戻せません。よろしいですか？')) return;
       await Store.wipe();
       state.sets = []; state.cards = []; state.folders = []; state.binder = null;
-      syncAssets([]);
+      state.oshi = { list: [], selected: '' };
+      syncAssets([]); applyOshi();
       toast('すべて削除しました'); render();
       break;
   }
@@ -1389,6 +1526,22 @@ async function onChange(e) {
     return;
   }
   if (t.name === 'setId' && t.closest('[data-form=card]')) { refreshGroupHint(); return; }
+  if (t.dataset.action === 'oshi-select') {
+    await saveOshiState({ ...state.oshi, selected: t.value });
+    render();
+    return;
+  }
+  if (t.dataset.action === 'oshi-image' && t.files[0]) {
+    try {
+      const blob = await makeImageBlob(t.files[0], 'icon'); // 正方形に切り抜く
+      const id = 'img' + uid();
+      pendingImages[id] = { id, kind: 'oshi', blob, url: URL.createObjectURL(blob) };
+      oshiDraft.image = id;
+      refreshOshiForm();
+    } catch (err) { toast(err.message); }
+    t.value = '';
+    return;
+  }
   if ((t.dataset.action === 'icon-image' || t.dataset.action === 'cover-image') && t.files[0]) {
     await pickOwnImage(t.files[0], t.dataset.action === 'icon-image' ? 'icon' : 'cover');
     t.value = '';
@@ -1453,6 +1606,10 @@ async function onChange(e) {
 function onInput(e) {
   const t = e.target;
   if (t.name === 'name' && t.closest('[data-form=folder]')) refreshFolderPreview();
+  if (t.closest('[data-form=oshi]')) {
+    if (t.name === 'color') oshiDraft.color = t.value;
+    refreshOshiForm();
+  }
   if (t.name === 'stamptext') { folderDraft.stamp.text = Array.from(t.value.trim()).slice(0, 2).join(''); useStamp(); }
   if (t.name === 'no' && t.closest('[data-form=card]')) refreshGroupHint();
   if (t.dataset.rule !== undefined) refreshRuleBox();
@@ -1473,6 +1630,19 @@ async function onSubmit(e) {
     const url = Store.safeUrl(raw);
     if (raw && !url) { toast('http:// か https:// で始まるURLを入れてください'); return; }
     await detailUpdate({ refPageUrl: url }, url ? '参考ページを登録しました' : '参考ページを消しました');
+    return;
+  }
+  if (form.dataset.form === 'oshi') {
+    const name = Array.from(String(fd.get('name') ?? '').trim()).slice(0, Store.LIMITS.oshiName).join('');
+    if (!name) return;
+    const old = state.oshi.list.find((x) => x.id === oshiDraft.id);
+    const item = { id: oshiDraft.id || 'o' + uid(), name, color: oshiDraft.color, image: oshiDraft.image };
+    if (!old && state.oshi.list.length >= Store.LIMITS.oshiCount) { toast('推しは3人までです'); return; }
+    const list = old ? state.oshi.list.map((x) => (x.id === old.id ? item : x)) : [...state.oshi.list, item];
+    const p = oshiDraft.image && pendingImages[oshiDraft.image];
+    await saveOshiState({ list, selected: old ? state.oshi.selected : state.oshi.selected || item.id },
+      p ? [{ id: p.id, kind: 'oshi', blob: p.blob }] : []);
+    closeModal(); toast('推しを保存しました'); render();
     return;
   }
   if (form.dataset.form === 'folder') {
@@ -1541,6 +1711,7 @@ async function load() {
   const { assets, ...rest } = await Store.load();
   Object.assign(state, rest);
   syncAssets(assets);
+  applyOshi();
 }
 
 async function init() {
@@ -1570,6 +1741,8 @@ async function init() {
     // ルール欄で Enter：カタログを保存せず、ルールの追加にする
     if (e.key === 'Enter' && e.target.dataset?.rule !== undefined) { e.preventDefault(); addRule(); }
   });
+  // ダークモードとの切り替えで、推しの色の濃さを選び直す
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyOshi);
   render();
   initKeep();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {

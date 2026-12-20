@@ -8,10 +8,10 @@
  * ============================================================ */
 
 const DB_NAME = 'card-closet';
-const DB_VERSION = 3;
+const DB_VERSION = 4; // v4：推しの設定を入れる prefs を追加
 
 // 保存時の文字数の上限（長文が入り込まないようにする。P4）
-const LIMITS = { name: 40, no: 12, rarity: 12, tag: 40, memo: 200, ruleLabel: 20, rulePrefix: 8, ruleSep: 2, ruleCount: 500, ruleDigits: 4, ruleNoMax: 9999, tagName: 20, source: 40, importRows: 1000, importChars: 100000, stampText: 2, assetBytes: 1500000, assetCount: 100, photoCount: 3000, shareCards: 5000, shareRules: 20, shareBytes: 3000000 };
+const LIMITS = { name: 40, no: 12, rarity: 12, tag: 40, memo: 200, ruleLabel: 20, rulePrefix: 8, ruleSep: 2, ruleCount: 500, ruleDigits: 4, ruleNoMax: 9999, tagName: 20, source: 40, importRows: 1000, importChars: 100000, stampText: 2, oshiName: 20, oshiCount: 3, assetBytes: 1500000, assetCount: 100, photoCount: 3000, shareCards: 5000, shareRules: 20, shareBytes: 3000000 };
 // v0.1 の「ブランド」「部位」は、カードの tags に入れる
 const TAG_NAMES = ['ブランド', '部位'];
 
@@ -139,8 +139,28 @@ function normFolder(f, i = 0, assetIds = null) {
   };
 }
 
+/* ---------- 推し（Issue #31）：名前・色・画像（assets の id）。3人まで。prefs の { key: 'oshi' } に1件で持つ ---------- */
+// 色は自作の12色（特定の作品の色の組み合わせではない）。自由に選んだ色も #rrggbb なら使える
+const OSHI_COLORS = ['#ff6fae', '#ff7a7a', '#ff9f4a', '#ffd84a', '#9bd84a', '#3cb48a', '#3cc4d0', '#4a9bff', '#7a6bff', '#b46bff', '#8a6a55', '#4a4a5a'];
+const HEX_RE = /^#[0-9a-f]{6}$/i;
+// assetIds を渡したときは、存在しない画像を「画像なし」にする（バックアップの復元用）
+function normOshi(o, assetIds = null) {
+  const src = o && typeof o === 'object' ? o : {};
+  const seen = new Set();
+  const list = [];
+  for (const x of Array.isArray(src.list) ? src.list : []) {
+    if (!x || typeof x.id !== 'string' || !x.id || seen.has(x.id) || list.length >= LIMITS.oshiCount) continue;
+    const name = Array.from(String(x.name ?? '').trim()).slice(0, LIMITS.oshiName).join('');
+    if (!name) continue;
+    seen.add(x.id);
+    const img = typeof x.image === 'string' && x.image && (!assetIds || assetIds.has(x.image)) ? clip(x.image, 40) : '';
+    list.push({ id: clip(x.id, 40), name, color: HEX_RE.test(x.color) ? x.color.toLowerCase() : OSHI_COLORS[0], image: img });
+  }
+  return { list, selected: list.some((x) => x.id === src.selected) ? src.selected : '' };
+}
+
 /* ---------- 自分の画像（assets）：Blob で保存。種類は png / jpeg / webp / gif だけ（SVG は不可） ---------- */
-const ASSET_KINDS = ['icon', 'cover', 'photo'];
+const ASSET_KINDS = ['icon', 'cover', 'photo', 'oshi'];
 const ASSET_MIME = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
 // 先頭のバイトが宣言した種類と合っているか（SVG などを画像のふりで入れられないように）
@@ -317,7 +337,7 @@ function fromView(v) {
 const toSetView = (c) => ({ id: c.id, name: c.name, total: c.total || 0, createdAt: c.createdAt, rules: c.rules || [] });
 
 /* ---------- IndexedDB ---------- */
-const STORES = { folders: 'id', catalogs: 'id', cards: 'id', owned: 'cardId', assets: 'id' };
+const STORES = { folders: 'id', catalogs: 'id', cards: 'id', owned: 'cardId', assets: 'id', prefs: 'key' };
 
 function openDB() {
   return new Promise((resolve, reject) => {
@@ -394,8 +414,12 @@ function pruneAssets(s) {
     const oReq = s.owned.getAll();
     oReq.onsuccess = () => {
       for (const o of oReq.result) if (o.photo) used.add(o.photo);
-      const kReq = s.assets.getAllKeys();
-      kReq.onsuccess = () => { for (const k of kReq.result) if (!used.has(k)) s.assets.delete(k); };
+      const pReq = s.prefs.get('oshi');
+      pReq.onsuccess = () => {
+        for (const x of pReq.result?.list || []) if (x.image) used.add(x.image);
+        const kReq = s.assets.getAllKeys();
+        kReq.onsuccess = () => { for (const k of kReq.result) if (!used.has(k)) s.assets.delete(k); };
+      };
     };
   };
 }
@@ -441,23 +465,37 @@ const Store = {
 
   // 画面用の { sets, cards, folders } を返す
   async load() {
-    const [catalogs, defs, owned, folders, assets] = await Promise.all([getAll('catalogs'), getAll('cards'), getAll('owned'), getAll('folders'), getAll('assets')]);
+    const [catalogs, defs, owned, folders, assets, prefs] = await Promise.all([getAll('catalogs'), getAll('cards'), getAll('owned'), getAll('folders'), getAll('assets'), getAll('prefs')]);
     const om = new Map(owned.map((o) => [o.cardId, o]));
     return {
       sets: catalogs.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).map(toSetView),
       cards: defs.map((d) => toView(d, om.get(d.id))),
       folders: folders.map((f, i) => normFolder(f, i)).sort((a, b) => a.order - b.order || a.createdAt - b.createdAt),
       assets,
+      oshi: normOshi(prefs.find((p) => p.key === 'oshi')),
     };
   },
 
   async loadAssets() { return getAll('assets'); },
 
+  OSHI_COLORS,
+
+  // 推しの設定と、新しく選んだ画像（{id, kind:'oshi', blob}）を1回で保存する。使われなくなった画像は消す
+  async saveOshi(oshi, newAssets = []) {
+    const d = normOshi(oshi);
+    await tx(['folders', 'assets', 'owned', 'prefs'], 'readwrite', (s) => {
+      for (const a of newAssets) if (okBlob(a) && a.kind === 'oshi') s.assets.put({ id: String(a.id), kind: 'oshi', blob: a.blob });
+      s.prefs.put({ key: 'oshi', ...d });
+      pruneAssets(s);
+    });
+    return d;
+  },
+
   // newAssets＝このフォルダで新しく選んだ自分の画像（{id, kind, blob}）。フォルダと一緒に1回で保存し、
   // どのフォルダからも使われなくなった画像は消す
   async saveFolder(f, newAssets = []) {
     const d = normFolder(f);
-    await tx(['folders', 'assets', 'owned'], 'readwrite', (s) => {
+    await tx(['folders', 'assets', 'owned', 'prefs'], 'readwrite', (s) => {
       for (const a of newAssets) if (okBlob(a)) s.assets.put({ id: String(a.id), kind: a.kind, blob: a.blob });
       s.folders.put(d);
       pruneAssets(s);
@@ -467,7 +505,7 @@ const Store = {
 
   // フォルダだけ消す。カタログとカードはそのまま。使われなくなった画像は消す
   async deleteFolder(id) {
-    await tx(['folders', 'assets', 'owned'], 'readwrite', (s) => {
+    await tx(['folders', 'assets', 'owned', 'prefs'], 'readwrite', (s) => {
       s.folders.delete(id);
       pruneAssets(s);
     });
@@ -521,7 +559,7 @@ const Store = {
     const photo = newPhoto ? { id: String(newPhoto.id), kind: 'photo', blob: newPhoto.blob } : null;
     if (photo && !okBlob(photo)) throw new Error('写真を保存できませんでした');
     if (photo) owned.photo = photo.id;
-    await tx(['cards', 'owned', 'assets', 'folders'], 'readwrite', (s) => {
+    await tx(['cards', 'owned', 'assets', 'folders', 'prefs'], 'readwrite', (s) => {
       if (photo) s.assets.put(photo);
       s.owned.put(owned);
       s.cards.put(def);
@@ -531,7 +569,7 @@ const Store = {
   },
 
   async deleteCard(id) {
-    await tx(['cards', 'owned', 'assets', 'folders'], 'readwrite', (s) => {
+    await tx(['cards', 'owned', 'assets', 'folders', 'prefs'], 'readwrite', (s) => {
       s.owned.delete(id); s.cards.delete(id);
       pruneAssets(s);
     });
@@ -543,9 +581,9 @@ const Store = {
 
   // バックアップ用。写真（所持データ）と自分の画像を含む本人用の全データ。画像は dataURL にして入れる
   async exportData() {
-    const [folders, catalogs, cards, owned, assets] = await Promise.all(Object.keys(STORES).map(getAll));
+    const [folders, catalogs, cards, owned, assets, prefs] = await Promise.all(Object.keys(STORES).map(getAll));
     const imgs = await Promise.all(assets.map(async (a) => ({ id: a.id, kind: a.kind, data: await blobToDataUrl(a.blob) })));
-    return { app: 'card-closet', version: 3, exportedAt: new Date().toISOString(), folders, catalogs, cards, owned, assets: imgs };
+    return { app: 'card-closet', version: 3, exportedAt: new Date().toISOString(), folders, catalogs, cards, owned, assets: imgs, oshi: normOshi(prefs.find((p) => p.key === 'oshi')) };
   },
 
   // カタログ1つ分の共有ファイルの中身（文字情報だけ）
@@ -570,7 +608,7 @@ const Store = {
     if (Array.isArray(data.sets) && Array.isArray(data.cards)) {
       const conv = convertLegacy(data.sets, data.cards);
       const r = resolvePhotos(conv.owned, []);
-      return { ...conv, owned: r.owned, folders: [], assets: r.assets, skippedAssets: r.skipped };
+      return { ...conv, owned: r.owned, folders: [], assets: r.assets, skippedAssets: r.skipped, oshi: normOshi(null) };
     }
     if (Array.isArray(data.catalogs) && Array.isArray(data.cards) && Array.isArray(data.owned)) {
       // 画像は1枚ずつ確かめる。合わないもの（種類・大きさ・中身）は読み込まずに捨て、数だけ知らせる
@@ -592,6 +630,7 @@ const Store = {
         cards: data.cards.filter((x) => x && x.id != null).map(normCardDef),
         owned: r.owned,
         folders: (Array.isArray(data.folders) ? data.folders : []).filter((f) => f && typeof f.id === 'string').map((f, i) => normFolder(f, i, ids)),
+        oshi: normOshi(data.oshi, ids),
       };
     }
     return null;
@@ -606,6 +645,7 @@ const Store = {
       for (const c of b.cards) s.cards.put(c);
       for (const o of b.owned) s.owned.put(o);
       for (const a of b.assets || []) s.assets.put(a);
+      s.prefs.put({ key: 'oshi', ...normOshi(b.oshi) });
     });
   },
 };
