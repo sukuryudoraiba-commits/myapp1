@@ -163,3 +163,19 @@ test('360px幅・ダークモードで、お知らせと設定が読めて横ス
   });
   expect(colors[0]).not.toBe(colors[1]);
 });
+
+test('持っているカードが0枚（空きポケットだけ）のときは、バックアップのお知らせを出さない', async ({ page }) => {
+  await page.goto('/');
+  await page.click('#fab');
+  await page.fill('input[name=name]', 'からのポケット');
+  await page.fill('input[name=no]', '001');
+  await page.fill('input[name=qty]', '0');
+  await page.locator('#modal button.primary').click();
+  await expect(page.locator('#modal')).toBeHidden();
+  await page.click('[data-tab=home]');
+  await expect(page.locator('.stats')).toBeVisible();
+  await expect(page.locator('#backup-notice')).toHaveCount(0);
+  // 1枚持つと出る
+  await addCard(page, 'もっている');
+  await expect(page.locator('#backup-notice')).toBeVisible();
+});
