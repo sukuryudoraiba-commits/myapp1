@@ -242,7 +242,7 @@ function folderCards(f) {
 }
 
 function coverHtml(f, p) {
-  return `<div class="cover" style="${esc(coverStyle(f.cover))}"><div class="ic">${iconHtml(f.icon)}</div>${
+  return `<div class="cover" style="${esc(coverStyle(f.cover))}"><div class="ic">${iconHtml(f.icon)}</div>${stickersHtml(f.stickers, 'cover')}${
     p ? `<div class="prog"><b style="width:${p.pct}%"></b></div>` : ''}</div>`;
 }
 
@@ -273,6 +273,7 @@ function thumbIcon(card) {
 
 function openModal(html) {
   const m = $('#modal');
+  $('.sheet', m).className = 'sheet';
   $('.sheet', m).innerHTML = html;
   m.hidden = false;
   document.body.style.overflow = 'hidden';
@@ -1806,6 +1807,12 @@ async function onClick(e) {
     case 'deco-emoji': decoDraft.icon = { type: 'emoji', value: el.dataset.v }; decoRefresh(); break;
     case 'deco-cardphoto': await decoCardPhoto(el.dataset.v); break;
     case 'deco-save': await decoSave(); break;
+    case 'deco-where': decoWhere(el.dataset.v); break;
+    case 'stk-book': stkBook(true); break;
+    case 'stk-book-close': stkBook(false); break;
+    case 'stk-add': stkAdd(el.dataset.v); break;
+    case 'stk-front': stkFront(); break;
+    case 'stk-del': stkDelete(); break;
     case 'easy-open': state.binder = { id, page: 0, show: 'all' }; render(); window.scrollTo(0, 0); break;
     case 'easy-back': state.binder = null; render(); break;
     case 'easy-add': $('#view .easycam input')?.click(); break; // 「＋」も、下の大きなボタンと同じカメラを開く
@@ -2304,6 +2311,7 @@ async function init() {
   await Store.open();
   await load();
   initDecoLongPress();
+  initStickerDrag();
   document.addEventListener('click', onClick);
   document.addEventListener('change', onChange);
   document.addEventListener('input', onInput);

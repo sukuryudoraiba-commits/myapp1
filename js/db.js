@@ -108,6 +108,34 @@ const STAMP_SHAPES = ['circle', 'star', 'heart', 'flower'];
 const STAMP_COLORS = ['#e0457b', '#f08a24', '#2e9e6b', '#2a7fd4', '#7a55d6', '#3a2a35'];
 const COVER_PATTERNS = ['dots', 'stripes', 'check', 'bubbles'];
 
+// シール（Issue #55）。種類＝「かたち-いろ」。絵は js/stickers.js（自作の SVG）。知らない種類は捨てる
+const STICKER_SHAPES = ['heart', 'star', 'sparkle', 'ribbon', 'crown', 'note', 'flower', 'cloud', 'moon', 'rainbow', 'dot', 'bubble'];
+const STICKER_COLORS = ['pink', 'yellow', 'blue'];
+const STICKER_MAX = 50; // 1つのたなに はれる数
+const STICKER_SCALE = [0.3, 4];
+const isStickerKind = (k) => typeof k === 'string' && STICKER_SHAPES.some((s) => STICKER_COLORS.some((c) => k === `${s}-${c}`));
+const stkNum = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+// 古いデータ（stickers なし）は空。種類が分からないもの・はる場所が分からないものは捨てる。50まい・id の重なりも整える
+function normStickers(list) {
+  const out = [];
+  const ids = new Set();
+  for (const s of Array.isArray(list) ? list : []) {
+    if (!s || typeof s !== 'object' || !isStickerKind(s.kind) || (s.where !== 'cover' && s.where !== 'inside')) continue;
+    let id = clip(s.id, 40) || 'st' + out.length;
+    while (ids.has(id)) id += 'x';
+    ids.add(id);
+    out.push({
+      id, kind: s.kind, where: s.where,
+      x: Math.round(stkNum(s.x, 0, 1, 0.5) * 1000) / 1000, y: Math.round(stkNum(s.y, 0, 1, 0.5) * 1000) / 1000,
+      scale: Math.round(stkNum(s.scale, STICKER_SCALE[0], STICKER_SCALE[1], 1) * 1000) / 1000,
+      rot: Math.round((((stkNum(s.rot, -100000, 100000, 0) % 360) + 360) % 360) * 10) / 10,
+      z: Math.round(stkNum(s.z, 0, 100000, 0)),
+    });
+    if (out.length >= STICKER_MAX) break;
+  }
+  return out;
+}
+
 // assetIds を渡したときは、存在しない画像を指すフォルダを既定の見た目に戻す（バックアップの復元用）
 function normFolder(f, i = 0, assetIds = null) {
   const ic = f.icon || {};
@@ -136,6 +164,7 @@ function normFolder(f, i = 0, assetIds = null) {
     cover,
     pocketsPerPage: FOLDER_POCKETS.includes(Number(f.pocketsPerPage)) ? Number(f.pocketsPerPage) : 9,
     catalogIds: [...new Set((Array.isArray(f.catalogIds) ? f.catalogIds : []).map(String))].slice(0, 100),
+    stickers: normStickers(f.stickers),
     createdAt: Number(f.createdAt) || 0,
   };
 }
@@ -486,7 +515,7 @@ const Store = {
 
   async open() { db = await openDB(); },
 
-  FOLDER_EMOJIS, FOLDER_COLORS, FOLDER_GRADS, FOLDER_POCKETS, STAMP_SHAPES, STAMP_COLORS, COVER_PATTERNS, ASSET_MIME,
+  FOLDER_EMOJIS, FOLDER_COLORS, FOLDER_GRADS, FOLDER_POCKETS, STAMP_SHAPES, STAMP_COLORS, COVER_PATTERNS, STICKER_SHAPES, STICKER_COLORS, STICKER_MAX, STICKER_SCALE, isStickerKind, ASSET_MIME,
 
   // 画面用の { sets, cards, folders } を返す
   async load() {
