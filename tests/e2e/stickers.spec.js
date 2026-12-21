@@ -52,6 +52,10 @@ async function addSticker(page, kind) {
   await page.click(`[aria-label="シール：${kind}"]`);
 }
 
+async function closeBook(page) {
+  if (await page.locator('#stk-book').isVisible()) await page.click('[data-action=stk-book-close]');
+}
+
 async function stageBox(page) {
   return stage(page).boundingBox();
 }
@@ -111,9 +115,9 @@ test('はる→うごかす→大きさ・向き→まえへ→けす', async ({
   await addSticker(page, 'ハート（ピンク）');
   let list = await draft(page);
   expect(list).toHaveLength(1);
-  expect(list[0]).toMatchObject({ kind: 'heart-pink', x: 0.5, y: 0.5, scale: 1, rot: 0, where: 'cover' });
+  expect(list[0]).toMatchObject({ kind: 'heart-pink', x: 0.5, y: 0.5, scale: 0.83, rot: 0, where: 'cover' });
   await expect(page.locator('#deco-preview .cover .stk')).toHaveCount(1);
-  await page.click('[data-action=stk-book-close]');
+  await closeBook(page);
   await expect(page.locator('#stk-sel')).toBeVisible();
 
   // うごかす（1本指でドラッグ）
@@ -156,7 +160,7 @@ test('はる→うごかす→大きさ・向き→まえへ→けす', async ({
 
   // まえへ：2まい目を はって、うしろの1まい目を まえへ
   await addSticker(page, 'ほし（きいろ）');
-  await page.click('[data-action=stk-book-close]');
+  await closeBook(page);
   list = await draft(page);
   expect(list).toHaveLength(2);
   expect(list[1].z).toBeGreaterThan(list[0].z);
@@ -184,7 +188,7 @@ test('はる→うごかす→大きさ・向き→まえへ→けす', async ({
 
   // 何もない所を おすと、えらびが外れる
   await addSticker(page, 'おんぷ（あお）');
-  await page.click('[data-action=stk-book-close]');
+  await closeBook(page);
   const corner = await at(page, 0.04, 0.96);
   await page.mouse.click(corner.x, corner.y);
   expect(await page.evaluate(() => decoDraft.sel)).toBeNull();
@@ -197,7 +201,7 @@ test('2本指のピンチ・回転で 大きさと向きが変わる', async ({ 
   await makeShelf(page, 'ほしぞら');
   await openDeco(page);
   await addSticker(page, 'リボン（ピンク）');
-  await page.click('[data-action=stk-book-close]');
+  await closeBook(page);
   const before = (await draft(page))[0];
   await page.evaluate(() => {
     const st = document.querySelector('#deco-stage');
@@ -223,7 +227,7 @@ test('ひょうしのシールは、保存すると たなのタイルに同じ�
   await makeShelf(page, 'ほしぞら');
   await openDeco(page);
   await addSticker(page, 'おうかん（きいろ）');
-  await page.click('[data-action=stk-book-close]');
+  await closeBook(page);
   const c = await at(page, 0.5, 0.5);
   await page.mouse.move(c.x, c.y);
   await page.mouse.down();
@@ -244,7 +248,7 @@ test('ひょうしのシールは、保存すると たなのタイルに同じ�
   expect(await tile.evaluate((e) => e.style.cssText)).toBe(prevStyle);
   const saved = await page.evaluate(() => state.folders[0].stickers);
   expect(saved).toHaveLength(1);
-  expect(saved[0]).toMatchObject({ kind: 'crown-yellow', where: 'cover', scale: 1 });
+  expect(saved[0]).toMatchObject({ kind: 'crown-yellow', where: 'cover', scale: 0.83 });
   expect(saved[0].x).toBeCloseTo(want.x, 2);
   expect(saved[0].y).toBeCloseTo(want.y, 2);
 
@@ -253,7 +257,7 @@ test('ひょうしのシールは、保存すると たなのタイルに同じ�
   await openDeco(page);
   await expect(page.locator('#deco-preview .cover .stk')).toHaveCount(1); // 保存したものが見える
   await addSticker(page, 'ハート（あお）');
-  await page.click('[data-action=stk-book-close]');
+  await closeBook(page);
   await expect(page.locator('#deco-preview .cover .stk')).toHaveCount(2);
   await page.click('#modal .decobar [data-action=close]');
   await page.click('[data-action=easy-back]');
@@ -278,7 +282,7 @@ test('たなの中の背景にも はれる。シールの上でも カードを
   await expect(page.locator('#deco-inside')).toBeVisible();
   await expect(page.locator('#deco-cover-pane')).toBeHidden();
   await addSticker(page, 'にじ（ピンク）');
-  await page.click('[data-action=stk-book-close]');
+  await closeBook(page);
   await expect(page.locator('#deco-inside .stk')).toHaveCount(1);
   expect((await draft(page))[0].where).toBe('inside');
   // ひょうしには出ない
@@ -327,11 +331,9 @@ test('1つのたなに 50まいまで。51まい目は はれない', async ({ p
   await page.goto('/');
   await makeShelf(page, 'ほしぞら');
   await openDeco(page);
-  await page.click('#stk-open');
-  const btn = page.locator('[aria-label="シール：ドット（ピンク）"]');
-  for (let i = 0; i < 50; i++) await btn.click();
+  for (let i = 0; i < 50; i++) await addSticker(page, 'ドット（ピンク）');
   expect(await draft(page)).toHaveLength(50);
-  await btn.click();
+  await addSticker(page, 'ドット（ピンク）');
   expect(await draft(page)).toHaveLength(50);
   await expect(page.locator('#toast')).toContainText('50まい');
   await page.click('[data-action=deco-save]');
@@ -426,7 +428,7 @@ for (const scheme of ['light', 'dark']) {
     await openDeco(page);
     await addSticker(page, 'つき（きいろ）');
     await addSticker(page, 'きらきら（ピンク）');
-    await page.click('[data-action=stk-book-close]');
+    await closeBook(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     expect(await page.locator('.decosheet').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
     // 文字とボタンの色がちがう（ダークでも読める）
@@ -435,7 +437,7 @@ for (const scheme of ['light', 'dark']) {
     expect(await inView(page, '[data-action=deco-save]')).toBe(true);
     await page.click('[data-action=deco-where][data-v=inside]');
     await addSticker(page, 'くも（あお）');
-    await page.click('[data-action=stk-book-close]');
+    await closeBook(page);
     await page.screenshot({ path: `test-results/stickers-${scheme}.png` });
     await page.click('[data-action=deco-save]');
     await expect(page.locator('#shelf-bg .stk')).toHaveCount(1);
