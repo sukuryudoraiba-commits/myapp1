@@ -1064,7 +1064,6 @@ function viewSettings() {
         <li>みほん画像は、自分で保存した画像を、この端末の中だけで使います。</li>
         <li>自分で撮った写真は、共有ファイルには入りません。でも、バックアップのファイルには入ります。バックアップは、人に渡さないでください。</li>
       </ul>
-      <p class="rights-contact" id="rights-contact"><b>問い合わせ先：</b>準備中</p>
     </div>
   `;
 }
@@ -1799,6 +1798,14 @@ async function onClick(e) {
     case 'easy-sim-pick': await easySimPick(id); break;
     case 'easy-sim-no': if (easyDraft) { easyDraft.simNo = true; easyExtra(); } break;
     case 'easy-new-shelf': easyShelfForm(); break;
+    case 'deco-open': decoForm(id); break;
+    case 'deco-color': decoDraft.cover = { type: 'color', value: el.dataset.v }; decoRefresh(); break;
+    case 'deco-grad': decoDraft.cover = { type: 'gradient', value: el.dataset.v }; decoRefresh(); break;
+    case 'deco-pattern': decoDraft.pattern.pattern = el.dataset.v; decoDraft.cover = { type: 'pattern', ...decoDraft.pattern }; decoRefresh(); break;
+    case 'deco-pbase': decoDraft.pattern.value = el.dataset.v; decoDraft.cover = { type: 'pattern', ...decoDraft.pattern }; decoRefresh(); break;
+    case 'deco-emoji': decoDraft.icon = { type: 'emoji', value: el.dataset.v }; decoRefresh(); break;
+    case 'deco-cardphoto': await decoCardPhoto(el.dataset.v); break;
+    case 'deco-save': await decoSave(); break;
     case 'easy-open': state.binder = { id, page: 0, show: 'all' }; render(); window.scrollTo(0, 0); break;
     case 'easy-back': state.binder = null; render(); break;
     case 'easy-add': $('#view .easycam input')?.click(); break; // 「＋」も、下の大きなボタンと同じカメラを開く
@@ -2067,6 +2074,12 @@ async function onChange(e) {
     t.value = '';
     return;
   }
+  if (t.dataset.action === 'deco-photo' && t.files[0]) {
+    const file = t.files[0];
+    t.value = '';
+    await decoUseBlob(file);
+    return;
+  }
   if (t.dataset.action === 'sample' && t.files[0]) {
     const file = t.files[0];
     t.value = '';
@@ -2290,6 +2303,7 @@ async function load() {
 async function init() {
   await Store.open();
   await load();
+  initDecoLongPress();
   document.addEventListener('click', onClick);
   document.addEventListener('change', onChange);
   document.addEventListener('input', onInput);

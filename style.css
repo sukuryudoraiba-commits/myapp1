@@ -416,6 +416,15 @@ body.easy .field > span, body.easy .field small { font-size: 16px; }
 .edupbody .eph { flex: none; width: 48px; aspect-ratio: 5 / 7; border-radius: 8px; background: var(--line) center/cover no-repeat; display: grid; place-items: center; font-size: 12px; }
 .edupbody b { min-width: 0; overflow-wrap: anywhere; font-size: 18px; }
 
+/* かんたんモードの「かざる」（Issue #54） */
+.decobtn { min-height: 48px; font-weight: 700; }
+.decoprev { position: sticky; top: -16px; z-index: 2; display: grid; justify-items: center; gap: 4px; padding: 8px 0; background: var(--bg); }
+.decoprev .cover { width: 150px; }
+.decoprev .nm { font-size: 16px; font-weight: 700; max-width: 100%; overflow-wrap: anywhere; text-align: center; }
+.decosheet .swatches { gap: 10px; margin: 6px 0; }
+.sw.dsw { width: 48px; height: 48px; border-radius: 50%; font-size: 26px; }
+.decofile { min-height: 48px; width: 100%; font-weight: 700; }
+
 /* 見えないだけで押せる形（display:none にしない。iOS で選択画面が開かなくなるため） */
 .sample-input { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 /* みほん画像（Issue #46）：持っていないカードには、うすく・少し灰色で見せて「みほん」の印を付ける */
