@@ -47,9 +47,11 @@ function easyShelfHtml() {
     </button>`;
   }).join('');
   return `
+    <div class="shelfbg" id="shelf-bg">${stickersHtml(f.stickers, 'inside')}
     <div class="ehead"><button class="btn" data-action="easy-back">‹ たなにもどる</button> <button class="btn decobtn" data-action="deco-open" data-id="${esc(f.id)}">🎀 かざる</button></div>
     <h2 class="etitle" id="easy-shelf-name">${esc(f.name)} <small id="easy-shelf-count">${shelfCount(f)}まい</small></h2>
     ${list.length ? `<div class="ecards" id="easy-cards">${items}</div>` : '<div class="eguide" id="easy-empty">📷 をおして、カードをとってね</div>'}
+    </div>
     <div class="ebar">${easyCamLabel('primary', 'カードをいれる')}</div>`;
 }
 

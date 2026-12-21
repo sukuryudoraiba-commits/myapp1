@@ -1,13 +1,14 @@
 'use strict';
 
 /* ============================================================
- * かんたんモードの「かざる」（Issue #54、docs/design.md 5.18）
- * たなの ひょうし（folder.cover / folder.icon / assets の cover）をかざる。くわしいモードの「バインダーの編集」と同じデータ。
- * もよう・マークは自作（コードだけ。P1・P5）。写真は端末の中だけ（P2）。外には何も取りにいかない（P3）。
+ * かんたんモードの「かざる」（Issue #54、docs/design.md 5.18）と「シール」（Issue #55、5.19）
+ * たなの ひょうし（folder.cover / folder.icon / assets の cover）と、シール（folder.stickers）をかざる。
+ * くわしいモードの「バインダーの編集」と同じデータ。
+ * もよう・マーク・シールは自作（コードだけ。P1・P5）。写真は端末の中だけ（P2）。外には何も取りにいかない（P3）。
  * app.js より前に読み込む（coverHtml・coverStyle・pendingImages などは app.js にある）。
  * ============================================================ */
 
-let decoDraft; // { fid, icon, cover, pattern:{pattern,value} }（保存するまで、たなには入れない）
+let decoDraft; // { fid, icon, cover, pattern:{pattern,value}, stickers, where, sel }（保存するまで、たなには入れない）
 
 // 写真を ひょうしの比率（3:4）で中央を切り抜く。ととのえ（#45）は通さない。端末の中で作る（P2）
 function cropToCoverBlob(blob) {
@@ -46,44 +47,75 @@ function decoForm(fid) {
   decoDraft = {
     fid, icon: { ...f.icon }, cover: { ...f.cover },
     pattern: f.cover.type === 'pattern' ? { pattern: f.cover.pattern, value: f.cover.value } : { pattern: 'dots', value: Store.FOLDER_COLORS[0] },
+    stickers: (f.stickers || []).map((s) => ({ ...s })), where: 'cover', sel: null,
   };
   const withPhoto = shelfCards(f).filter((c) => c.photo && assetUrl(c.photo));
   openModal(`
     <div class="decosheet">
-      <h3>🎀 ひょうしを かざる</h3>
-      <div class="decoprev" id="deco-preview"></div>
-      <div class="field"><span>いろ</span>
-        <div class="swatches" id="deco-colors">${Store.FOLDER_COLORS.map((c, i) => decoBtn('color', c, 'いろ：' + COLOR_NAMES[i], `background:${c}`)).join('')}${
-          GRADS.map(([a, b], i) => decoBtn('grad', String(i), 'グラデーション' + (i + 1), `background:linear-gradient(135deg,${a},${b})`)).join('')}</div>
+      <div class="decotop">
+        <h3>🎀 ひょうしを かざる</h3>
+        <div class="decoprev" id="deco-preview"></div>
+        <div class="decotools">
+          <div class="seg" role="group" aria-label="はる ばしょ">
+            <button type="button" class="btn" data-action="deco-where" data-v="cover" aria-pressed="true">ひょうし</button>
+            <button type="button" class="btn" data-action="deco-where" data-v="inside" aria-pressed="false">たなの中</button>
+          </div>
+          <button type="button" class="btn primary" data-action="stk-book" id="stk-open">⭐ シール</button>
+        </div>
+        <div class="decotools" id="stk-tools">
+          <button type="button" class="btn" data-action="stk-front" id="stk-front" disabled>⬆️ まえへ</button>
+          <button type="button" class="btn" data-action="stk-del" id="stk-del" disabled>🗑️ けす</button>
+        </div>
       </div>
-      <div class="field"><span>もよう</span>
-        <div class="swatches" id="deco-patterns">${Store.COVER_PATTERNS.map((pt) => decoBtn('pattern', pt, 'もよう：' + PATTERN_NAMES[pt], coverStyle({ type: 'pattern', value: '#ffb3d1', pattern: pt }))).join('')}</div>
-        <span>もようの いろ</span>
-        <div class="swatches" id="deco-pbase">${Store.FOLDER_COLORS.map((c, i) => decoBtn('pbase', c, 'もようの いろ：' + COLOR_NAMES[i], `background:${c}`)).join('')}</div>
+      <div class="decoscroll" id="deco-scroll">
+        <p class="muted" id="deco-inside-note" hidden>たなの中の うしろに はれるよ。カードは いつもどおり おせるよ。</p>
+        <div id="deco-cover-pane">
+          <div class="field"><span>いろ</span>
+            <div class="swatches" id="deco-colors">${Store.FOLDER_COLORS.map((c, i) => decoBtn('color', c, 'いろ：' + COLOR_NAMES[i], `background:${c}`)).join('')}${
+              GRADS.map(([a, b], i) => decoBtn('grad', String(i), 'グラデーション' + (i + 1), `background:linear-gradient(135deg,${a},${b})`)).join('')}</div>
+          </div>
+          <div class="field"><span>もよう</span>
+            <div class="swatches" id="deco-patterns">${Store.COVER_PATTERNS.map((pt) => decoBtn('pattern', pt, 'もよう：' + PATTERN_NAMES[pt], coverStyle({ type: 'pattern', value: '#ffb3d1', pattern: pt }))).join('')}</div>
+            <span>もようの いろ</span>
+            <div class="swatches" id="deco-pbase">${Store.FOLDER_COLORS.map((c, i) => decoBtn('pbase', c, 'もようの いろ：' + COLOR_NAMES[i], `background:${c}`)).join('')}</div>
+          </div>
+          <div class="field"><span>しゃしん</span>
+            <label class="btn filebtn decofile">🖼️ じぶんの しゃしんから<input type="file" accept="image/*" data-action="deco-photo" class="vh"></label>
+            <p class="muted">この たんまつの中だけで つかうよ。ほかの人には みえないよ。</p>
+            <span>このたなの カードから</span>
+            ${withPhoto.length ? `<div class="swatches" id="deco-cards">${withPhoto.map((c) => decoBtn('cardphoto', c.id, `${c.name || c.no || 'カード'}の しゃしんを つかう`, `background:center/cover url(${assetUrl(c.photo)})`)).join('')}</div>`
+              : '<p class="muted" id="deco-nocards">しゃしんの あるカードが まだ ないよ</p>'}
+          </div>
+          <div class="field"><span>マーク</span>
+            <div class="swatches" id="deco-marks">${Store.FOLDER_EMOJIS.map((e) => decoBtn('emoji', e, 'マーク：' + e, '', e)).join('')}</div>
+          </div>
+        </div>
       </div>
-      <div class="field"><span>しゃしん</span>
-        <label class="btn filebtn decofile">🖼️ じぶんの しゃしんから<input type="file" accept="image/*" data-action="deco-photo" class="vh"></label>
-        <p class="muted">この たんまつの中だけで つかうよ。ほかの人には みえないよ。</p>
-        <span>このたなの カードから</span>
-        ${withPhoto.length ? `<div class="swatches" id="deco-cards">${withPhoto.map((c) => decoBtn('cardphoto', c.id, `${c.name || c.no || 'カード'}の しゃしんを つかう`, `background:center/cover url(${assetUrl(c.photo)})`)).join('')}</div>`
-          : '<p class="muted" id="deco-nocards">しゃしんの あるカードが まだ ないよ</p>'}
+      <div class="stkbook" id="stk-book" role="group" aria-label="シールちょう" hidden>
+        <div class="stkbookhead"><b>⭐ シールちょう</b><button type="button" class="btn" data-action="stk-book-close">とじる</button></div>
+        <div class="stkgrid" id="stk-grid">${stickerKinds().map((k) => `<button type="button" class="stkbtn" data-action="stk-add" data-v="${esc(k)}" aria-label="シール：${esc(stickerLabel(k))}">${stickerSvg(k)}</button>`).join('')}</div>
       </div>
-      <div class="field"><span>マーク</span>
-        <div class="swatches" id="deco-marks">${Store.FOLDER_EMOJIS.map((e) => decoBtn('emoji', e, 'マーク：' + e, '', e)).join('')}</div>
-      </div>
-      <div class="actions"><div class="right">
+      <div class="decobar">
         <button type="button" class="btn" data-action="close">やめる</button>
         <button type="button" class="btn primary" data-action="deco-save">できた！</button>
-      </div></div>
+      </div>
     </div>`);
-  $('#modal .sheet').scrollTop = 0;
+  $('#modal .sheet').classList.add('deco');
   decoRefresh();
+}
+
+// ふちどりと つまみ（えらんだシールに出る）。つまみは 44px 以上
+const STK_HANDLES = '<span class="stkh stkh-rot" data-h="rot" role="button" aria-label="まわす">↻</span><span class="stkh stkh-size" data-h="size" role="button" aria-label="大きさを かえる">⤡</span>';
+
+function decoInsideHtml() {
+  return `<div class="inprev" id="deco-inside"><div class="ghosts"><i></i><i></i><i></i><i></i><i></i><i></i></div>${stickersHtml(decoDraft.stickers, 'inside')}</div>`;
 }
 
 function decoRefresh() {
   const d = decoDraft;
   const f = folderById(d.fid);
-  $('#deco-preview').innerHTML = coverHtml({ icon: d.icon, cover: d.cover }, null) + `<div class="nm">${esc(f.name)}</div>`;
+  const stage = d.where === 'inside' ? decoInsideHtml() : coverHtml({ icon: d.icon, cover: d.cover, stickers: d.stickers }, null);
+  $('#deco-preview').innerHTML = `<div class="decostage" id="deco-stage">${stage}<div class="stksel" id="stk-sel" hidden>${STK_HANDLES}</div></div><div class="nm">${esc(f.name)}</div>`;
   const mark = (sel, on) => document.querySelectorAll(sel).forEach((b) => { const v = on(b); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); });
   mark('#deco-colors [data-action=deco-color]', (b) => d.cover.type === 'color' && b.dataset.v === d.cover.value);
   mark('#deco-colors [data-action=deco-grad]', (b) => d.cover.type === 'gradient' && b.dataset.v === String(d.cover.value));
@@ -91,6 +123,145 @@ function decoRefresh() {
   mark('#deco-pbase .sw', (b) => d.cover.type === 'pattern' && b.dataset.v === d.cover.value);
   mark('#deco-cards .sw', () => false);
   mark('#deco-marks .sw', (b) => d.icon.type === 'emoji' && b.dataset.v === d.icon.value);
+  mark('[data-action=deco-where]', (b) => b.dataset.v === d.where);
+  $('#deco-cover-pane').hidden = d.where === 'inside';
+  $('#deco-inside-note').hidden = d.where !== 'inside';
+  stkSyncSel();
+}
+
+/* ---------- シール（Issue #55） ---------- */
+const stkSelected = () => decoDraft.stickers.find((s) => s.id === decoDraft.sel && s.where === decoDraft.where) || null;
+const stkMaxZ = (where) => decoDraft.stickers.filter((s) => !where || s.where === where).reduce((m, s) => Math.max(m, s.z), 0);
+
+// えらんだシールの ふちどり・つまみの位置と、「まえへ」「けす」の押せる／押せない
+function stkSyncSel() {
+  const s = stkSelected();
+  if (decoDraft.sel && !s) decoDraft.sel = null;
+  const stage = $('#deco-stage');
+  const box = $('#stk-sel');
+  document.querySelectorAll('#deco-stage .stk').forEach((el) => el.classList.toggle('sel', !!s && el.dataset.sid === s.id));
+  $('#stk-front').disabled = !s;
+  $('#stk-del').disabled = !s;
+  if (!stage || !s) { if (box) box.hidden = true; return; }
+  const W = stage.clientWidth, H = stage.clientHeight;
+  const size = Math.max(56, STICKER_BASE * s.scale * W); // 小さいシールでも つまみが かさならない
+  box.hidden = false;
+  box.style.cssText = `left:${s.x * W}px;top:${s.y * H}px;width:${size}px;height:${size}px;transform:translate(-50%,-50%) rotate(${s.rot}deg)`;
+  const el = stage.querySelector(`.stk[data-sid="${CSS.escape(s.id)}"]`);
+  if (el) el.style.cssText = stickerStyle(s);
+}
+
+function stkAdd(kind) {
+  const d = decoDraft;
+  if (!Store.isStickerKind(kind)) return;
+  if (d.stickers.length >= Store.STICKER_MAX) { toast(`シールは 1つの たなに ${Store.STICKER_MAX}まい までだよ`); return; }
+  const s = { id: 'st' + uid(), kind, x: 0.5, y: 0.5, scale: 1, rot: 0, z: stkMaxZ() + 1, where: d.where };
+  d.stickers.push(s);
+  d.sel = s.id;
+  decoRefresh();
+}
+function stkFront() {
+  const s = stkSelected();
+  if (!s) return;
+  s.z = stkMaxZ(s.where) + 1;
+  decoRefresh();
+}
+function stkDelete() {
+  const s = stkSelected();
+  if (!s) return;
+  decoDraft.stickers = decoDraft.stickers.filter((x) => x !== s);
+  decoDraft.sel = null;
+  decoRefresh();
+}
+function decoWhere(where) {
+  decoDraft.where = where === 'inside' ? 'inside' : 'cover';
+  decoDraft.sel = null;
+  decoRefresh();
+}
+function stkBook(open) {
+  $('#stk-book').hidden = !open;
+  $('#deco-scroll').hidden = open;
+}
+
+// 指（マウス）の位置にある いちばん上のシール。うごかした向きも ふくめて、四角の中かどうかを みる
+function stkHit(px, py, W, H) {
+  const list = decoDraft.stickers.filter((s) => s.where === decoDraft.where).sort((a, b) => b.z - a.z);
+  for (const s of list) {
+    const half = Math.max(40, STICKER_BASE * s.scale * W) / 2;
+    const a = -s.rot * Math.PI / 180;
+    const dx = px - s.x * W, dy = py - s.y * H;
+    const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
+    if (Math.abs(lx) <= half && Math.abs(ly) <= half) return s;
+  }
+  return null;
+}
+
+let stkOp = null;
+const stkPtrs = new Map();
+const stkLimit = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+function initStickerDrag() {
+  const centerOf = (stage, s) => { const r = stage.getBoundingClientRect(); return { r, cx: r.left + s.x * r.width, cy: r.top + s.y * r.height }; };
+  document.addEventListener('pointerdown', (e) => {
+    const stage = decoDraft && e.target.closest?.('#deco-stage');
+    if (!stage) return;
+    e.preventDefault();
+    stkPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { stage.setPointerCapture(e.pointerId); } catch { /* 画面の外の指などは、つかまえなくてよい */ }
+    const cur = stkSelected();
+    if (stkPtrs.size === 2 && cur) { // 2本指：大きさと向き
+      const [p, q] = [...stkPtrs.values()];
+      stkOp = { type: 'pinch', d0: Math.hypot(q.x - p.x, q.y - p.y) || 1, a0: Math.atan2(q.y - p.y, q.x - p.x), scale0: cur.scale, rot0: cur.rot };
+      return;
+    }
+    if (stkPtrs.size > 1) return;
+    const h = e.target.closest('[data-h]');
+    if (h && cur) { // 角のつまみ
+      const { cx, cy } = centerOf(stage, cur);
+      stkOp = { type: h.dataset.h, cx, cy, d0: Math.hypot(e.clientX - cx, e.clientY - cy) || 1, a0: Math.atan2(e.clientY - cy, e.clientX - cx), scale0: cur.scale, rot0: cur.rot };
+      return;
+    }
+    const r = stage.getBoundingClientRect();
+    const hit = stkHit(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
+    decoDraft.sel = hit ? hit.id : null;
+    stkOp = hit ? { type: 'move', ox: hit.x * r.width - (e.clientX - r.left), oy: hit.y * r.height - (e.clientY - r.top) } : null;
+    stkSyncSel();
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!stkPtrs.has(e.pointerId)) return;
+    stkPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const s = decoDraft && stkOp && stkSelected();
+    const stage = s && $('#deco-stage');
+    if (!stage) return;
+    e.preventDefault();
+    const [lo, hi] = Store.STICKER_SCALE;
+    if (stkOp.type === 'move') {
+      const r = stage.getBoundingClientRect();
+      s.x = stkLimit((e.clientX - r.left + stkOp.ox) / r.width, 0, 1);
+      s.y = stkLimit((e.clientY - r.top + stkOp.oy) / r.height, 0, 1);
+    } else if (stkOp.type === 'size') {
+      s.scale = stkLimit(stkOp.scale0 * Math.hypot(e.clientX - stkOp.cx, e.clientY - stkOp.cy) / stkOp.d0, lo, hi);
+    } else if (stkOp.type === 'rot') {
+      s.rot = ((stkOp.rot0 + (Math.atan2(e.clientY - stkOp.cy, e.clientX - stkOp.cx) - stkOp.a0) * 180 / Math.PI) % 360 + 360) % 360;
+    } else if (stkOp.type === 'pinch' && stkPtrs.size >= 2) {
+      const [p, q] = [...stkPtrs.values()];
+      s.scale = stkLimit(stkOp.scale0 * (Math.hypot(q.x - p.x, q.y - p.y) / stkOp.d0), lo, hi);
+      s.rot = ((stkOp.rot0 + (Math.atan2(q.y - p.y, q.x - p.x) - stkOp.a0) * 180 / Math.PI) % 360 + 360) % 360;
+    }
+    stkSyncSel();
+  });
+  const up = (e) => {
+    stkPtrs.delete(e.pointerId);
+    if (!stkPtrs.size) {
+      if (stkOp && decoDraft) { // 保存する値は、なめらかな数字のまま（けたを そろえるのは保存のとき）
+        const s = stkSelected();
+        if (s) { s.x = Math.round(s.x * 1000) / 1000; s.y = Math.round(s.y * 1000) / 1000; s.scale = Math.round(s.scale * 1000) / 1000; s.rot = Math.round(s.rot * 10) / 10; }
+      }
+      stkOp = null;
+    } else if (stkOp?.type === 'pinch') stkOp = null;
+  };
+  document.addEventListener('pointerup', up);
+  document.addEventListener('pointercancel', up);
 }
 
 // 切り抜いた写真を、保存前の画像として持つ（保存するまで assets には入れない）
@@ -114,7 +285,7 @@ async function decoCardPhoto(cardId) {
 async function decoSave() {
   const f = folderById(decoDraft.fid);
   if (!f) { closeModal(); return; }
-  const draft = { ...f, icon: decoDraft.icon, cover: decoDraft.cover };
+  const draft = { ...f, icon: decoDraft.icon, cover: decoDraft.cover, stickers: decoDraft.stickers };
   const used = [draft.cover].filter((x) => x.type === 'image').map((x) => pendingImages[x.value]).filter(Boolean);
   try {
     const saved = await Store.saveFolder(draft, used.map(({ id, kind, blob }) => ({ id, kind, blob })));
