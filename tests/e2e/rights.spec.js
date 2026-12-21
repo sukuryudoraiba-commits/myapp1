@@ -1,7 +1,7 @@
 // 設定「権利について」（Issue #11）
 const { test, expect } = require('@playwright/test');
 
-test('設定に「権利について」が表示され、問い合わせ先は準備中', async ({ page }) => {
+test('設定に「権利について」が表示され、問い合わせ先の行は出ない', async ({ page }) => {
   await page.goto('/');
   await page.click('[data-tab=settings]');
   const r = page.locator('#rights');
@@ -15,7 +15,10 @@ test('設定に「権利について」が表示され、問い合わせ先は�
   await expect(r).toContainText('共有ファイルには入りません');
   await expect(r).toContainText('バックアップは、人に渡さないでください');
   await expect(r).toContainText('ネットから画像や情報を取ってきません');
-  await expect(page.locator('#rights-contact')).toHaveText('問い合わせ先：準備中');
+  // 個人で使うアプリなので、問い合わせ先の行は出さない（Issue #54）
+  await expect(page.locator('#rights-contact')).toHaveCount(0);
+  await expect(r).not.toContainText('問い合わせ先');
+  await expect(r).not.toContainText('準備中');
 });
 
 test('360px幅・ダークモードでも「権利について」が読めて横スクロールが出ない', async ({ page }) => {
