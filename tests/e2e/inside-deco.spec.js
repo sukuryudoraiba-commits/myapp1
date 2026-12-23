@@ -63,7 +63,7 @@ async function saveDeco(page) {
   await expect(page.locator('#modal')).toBeHidden();
 }
 // 背景のボタンの名前は「背景の」で始まる（表紙のボタンと区別するため）。「背景なし」だけはそのまま
-const inPane = (page, label) => page.locator(`#deco-inside-pane [aria-label="${label.startsWith('背景') ? label : '背景の' + label}"]`);
+const inPane = (page, label) => page.locator(`#deco-inside-pane [aria-label="${label === 'なし' || label.startsWith('背景') ? label : '背景の' + label}"]`);
 const bgStyle = (page) => page.locator('#shelf-bg').evaluate((e) => e.style.cssText);
 const savedInside = (page) => page.evaluate(() => state.folders[0].inside);
 const settle = (page) => page.evaluate(() => new Promise((r) => setTimeout(() => requestAnimationFrame(() => r()), 100)));
@@ -125,7 +125,7 @@ test('背景4種（色・グラデーション・模様・なし）が反映さ�
   // 「なし」にもどせる
   await page.click('[data-action=deco-open]');
   await page.click('[data-action=deco-where][data-v=inside]');
-  await inPane(page, '背景なし').click();
+  await inPane(page, 'なし').click();
   await saveDeco(page);
   await expect(page.locator('#shelf-bg')).not.toHaveClass(/hasbg/);
   expect(await page.evaluate(() => state.folders[0].inside.bg)).toEqual({ type: 'none', value: '' });

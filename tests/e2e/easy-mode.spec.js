@@ -91,7 +91,8 @@ test('はじめは かんたんモード：下のタブは「マイ棚」「設�
   await expect(page.locator('[data-action=easy-new-shelf]')).toContainText('＋ 棚を作る');
   await expect(page.locator('#easy-first')).toContainText('最初の棚を作りましょう');
   await expect(page.locator('#fab')).toBeHidden();
-  await expectEasyWords(page);
+  await expectEasyWords(page, ['シーズン']); // 案内カードの例「シーズン1」だけは、Issue #74 の指定どおり出す
+  await expect(page.locator('#easy-guide')).not.toContainText('弾');
   await expectGrownUpWords(page, 'ホーム');
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);

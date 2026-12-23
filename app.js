@@ -26,6 +26,7 @@ const ICON_PATHS = {
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   stack: '<rect x="4" y="9" width="13" height="11" rx="2.5"/><path d="M7 6h12a1 1 0 0 1 1 1v10"/><path d="M9.5 3.5H20"/>',
   copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"/>',
   heart: '<path d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.6 4.2 4.2 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
@@ -37,6 +38,7 @@ const ICON_PATHS = {
   gridL: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
   gridS: '<path d="M4 4h4v4H4zM10 4h4v4h-4zM16 4h4v4h-4zM4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4zM4 16h4v4H4zM10 16h4v4h-4zM16 16h4v4h-4z"/>',
   search: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>',
+  none: '<circle cx="12" cy="12" r="8"/><path d="M6.3 6.3l11.4 11.4"/>',
   scan: '<path d="M4 8V6.5A2.5 2.5 0 0 1 6.5 4H8M16 4h1.5A2.5 2.5 0 0 1 20 6.5V8M20 16v1.5a2.5 2.5 0 0 1-2.5 2.5H16M8 20H6.5A2.5 2.5 0 0 1 4 17.5V16"/><circle cx="11.5" cy="11.5" r="3.2"/><path d="M14 14l2.5 2.5"/>',
 };
 // 自作アイコンのSVG文字列。cls で大きさなどを指定できる（色は currentColor）
@@ -294,12 +296,36 @@ function thumbIcon(card) {
   return photoUrl(card) ? '' : CAT_ICON[card.category] || '✨';
 }
 
+/* ---------- 戻る操作（Issue #74）：スマホの「戻る」で、モーダルを閉じる／棚の中からマイ棚へ戻る ----------
+ * 「棚の中」「モーダルが開いている」の数だけ、履歴に1つずつ積む（history.pushState）。
+ * 画面が先に変わったら、積みすぎた分を history.go(-n) で戻す。戻している間は、新しく積まない。 */
+let histN = 0, histGo = 0, histBusy = false, histReady = false;
+const histWant = () => (state.tab === 'home' && state.binder && folderById(state.binder.id) ? 1 : 0) + ($('#modal').hidden ? 0 : 1);
+function histSync() {
+  if (!histReady || histBusy) return;
+  const want = histWant();
+  while (histN < want) { history.pushState({ cc: histN + 1 }, ''); histN++; }
+  if (histN > want) { histBusy = true; histGo = want; history.go(want - histN); }
+}
+function initHistory() {
+  histReady = true;
+  history.replaceState({ cc: 0 }, '');
+  window.addEventListener('popstate', () => {
+    if (histBusy) { histBusy = false; histN = histGo; histSync(); return; } // 自分で戻した分
+    histN = Math.max(0, histN - 1); // 利用者が「戻る」を押した
+    if (!$('#modal').hidden) closeModal();
+    else if (state.binder) { state.shelfQ = ''; state.shelfSearch = false; state.binder = null; render(); }
+    histSync();
+  });
+}
+
 function openModal(html) {
   const m = $('#modal');
   $('.sheet', m).className = 'sheet';
   $('.sheet', m).innerHTML = html;
   m.hidden = false;
   document.body.style.overflow = 'hidden';
+  histSync();
 }
 function closeModal() {
   if (scanSession) { CardOcr.cancel(scanSession); scanSession = null; } // 読み取り中に閉じたら、読み取りもやめる
@@ -309,10 +335,11 @@ function closeModal() {
   setPendingPhoto(undefined);
   $('#modal').hidden = true;
   document.body.style.overflow = '';
+  histSync();
 }
 
 /* ---------- データの守り（docs/design.md「データの守り」） ---------- */
-const KEEP = { backupAt: 'cc.backupAt', a2hsOff: 'cc.a2hsOff', laterDay: 'cc.backupLaterDay' };
+const KEEP = { backupAt: 'cc.backupAt', a2hsOff: 'cc.a2hsOff', laterDay: 'cc.backupLaterDay', a2hsShown: 'cc.a2hsShown', guideOn: 'cc.guideOn', guideOff: 'cc.guideOff', decoDone: 'cc.decoDone' };
 const BACKUP_DAYS = 14;
 const DAY_MS = 86400000;
 function keepGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
@@ -340,6 +367,12 @@ function a2hsSteps() {
     ? 'Safari の「共有」ボタンを押して、「ホーム画面に追加」を選びます。'
     : 'ブラウザのメニュー（⋮）を開いて、「ホーム画面に追加」または「アプリをインストール」を選びます。';
 }
+// はじめてカードを足したあと、1回だけ「ホーム画面に追加」を帯で案内する（2回目以降のカード追加では出さない）
+function offerA2hs() {
+  if (keepGet(KEEP.a2hsShown)) return;
+  keepSet(KEEP.a2hsShown, '1');
+  keep.showA2hs = true;
+}
 const showA2hs = () => !isStandalone() && keepGet(KEEP.a2hsOff) !== '1';
 function a2hsHtml() {
   return `<div class="notice keep-hint" id="a2hs-hint">
@@ -363,7 +396,7 @@ function hintsHtml() {
   // かんたんモードでは、マイ棚の画面だけに出す（棚の中でカードを押し下げない）
   const a2hsHere = isEasy() ? state.tab === 'home' && !state.binder : state.tab !== 'settings';
   if (!(keep.showA2hs && a2hsHere && showA2hs())) return '';
-  return stripHtml('a2hs-hint', 'ホーム画面に追加すると安心です',
+  return stripHtml('a2hs-hint', 'ホーム画面に追加するとアプリのように使えます',
     `<button type="button" class="btn small" data-action="a2hs-how" aria-expanded="${keep.howOpen}" aria-controls="a2hs-steps">やり方</button>`,
     'a2hs-off', '今は表示しない',
     keep.howOpen ? `<p class="small ststeps" id="a2hs-steps">${a2hsSteps()}</p>` : '');
@@ -394,6 +427,7 @@ function renderEasy() {
   fab.setAttribute('aria-label', 'カードを追加');
   view.innerHTML = hintsHtml() + (state.tab === 'settings' ? easySettingsHtml() : inShelf ? easyShelfHtml() : easyHomeHtml());
   if (inShelf) CardOcr.warm().catch(() => {}); // たなを開いたら、読み取りの部品を うらで先に読み込んでおく（Issue #48）
+  histSync();
 }
 function render() {
   // 下のタブ（モードごとに作りなおす）
@@ -420,6 +454,7 @@ function render() {
   const fn = state.tab === 'home' && state.binder ? viewBinder
     : { home: viewHome, cards: viewCards, collection: viewCollection, settings: viewSettings }[state.tab];
   view.innerHTML = hintsHtml() + fn();
+  histSync();
 }
 
 /* ---------- 推しのカード（Issue #33、docs/design.md 5.9） ---------- */
@@ -1780,7 +1815,7 @@ async function saveScan(fd) {
   const c = { ...base, no, name: name || base.name || '', rarity: rarity || base.rarity || '', qty: more ? Math.min(999, base.qty + 1) : Math.max(1, base.qty || 0), wish: false };
   const first = !target && state.cards.length === 0;
   try { await saveCard(c, { id: photo.id, blob: photo.blob }); } catch (err) { toast(err.message); return; }
-  if (first) keep.showA2hs = true;
+  if (first) offerA2hs();
   URL.revokeObjectURL(photo.url);
   scanDraft = null;
   closeModal();
@@ -2052,6 +2087,7 @@ async function onClick(e) {
     }
     case 'backup-later': keepSet(KEEP.laterDay, dayKey()); render(); break;
     case 'a2hs-how': keep.howOpen = !keep.howOpen; render(); break;
+    case 'guide-off': keepSet(KEEP.guideOff, '1'); render(); break;
     case 'a2hs-off': keepSet(KEEP.a2hsOff, '1'); keep.showA2hs = false; render(); break;
     case 'a2hs-on': keepSet(KEEP.a2hsOff, '0'); render(); break;
     case 'export-share': {
@@ -2388,7 +2424,7 @@ async function onSubmit(e) {
     if (pendingPhoto === null) c.photo = null;
     const first = !old && state.cards.length === 0;
     try { await saveCard(c, np); } catch (err) { toast(err.message); return; }
-    if (first) keep.showA2hs = true;
+    if (first) offerA2hs();
     setPendingPhoto(undefined);
     closeModal(); toast(old && !form.dataset.adding ? '保存しました' : `「${c.name || c.no || 'カード'}」を登録しました`); render();
   }
@@ -2406,6 +2442,9 @@ async function load() {
 async function init() {
   await Store.open();
   await load();
+  // はじめての案内：データがまったくない状態で はじめて開いたときだけ「出す」印をつける（古いデータの人には出ない）
+  if (keepGet(KEEP.guideOn) === null && !state.folders.length && !state.cards.length) keepSet(KEEP.guideOn, '1');
+  initHistory();
   initDecoLongPress();
   initStickerDrag();
   initShelfSwipe();
