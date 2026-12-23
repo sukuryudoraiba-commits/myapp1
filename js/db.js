@@ -260,6 +260,25 @@ function normView(v) {
   };
 }
 
+/* ---------- テーマ（Issue #76）：prefs の { key: 'theme' } に1件。色（#rrggbb）・上のバーの見た目・追加の演出。共有ファイルには入れない ---------- */
+// 色の名前は自作（特定の作品を思わせない）。8色。推しの色（#rrggbb）と同じ値を共有する
+const THEME_COLORS = [
+  { id: 'pink', name: 'ピンク', color: '#ff6fae' }, { id: 'lavender', name: 'ラベンダー', color: '#a98bff' },
+  { id: 'mint', name: 'ミント', color: '#3cb48a' }, { id: 'sky', name: 'スカイ', color: '#4aa8ff' },
+  { id: 'lemon', name: 'レモン', color: '#ffd84a' }, { id: 'coral', name: 'コーラル', color: '#ff7a6b' },
+  { id: 'mono', name: 'モノトーン', color: '#4a4a5a' }, { id: 'midnight', name: 'ミッドナイト', color: '#2b3a67' },
+];
+const THEME_BARS = ['gradient', 'solid', 'dots', 'stripes', 'check', 'bubbles'];
+// 保存がない・読めないときは、今までの見た目（ピンク・グラデーション・演出オン）
+function normTheme(t) {
+  const src = t && typeof t === 'object' ? t : {};
+  return {
+    color: HEX_RE.test(src.color) ? src.color.toLowerCase() : THEME_COLORS[0].color,
+    bar: THEME_BARS.includes(src.bar) ? src.bar : 'gradient',
+    fx: src.fx !== false,
+  };
+}
+
 /* ---------- 自分の画像（assets）：Blob で保存。種類は png / jpeg / webp / gif だけ（SVG は不可） ---------- */
 // sample＝持っていないカードの「みほん画像」（自分で保存した画像。端末の中だけ。Issue #46）
 const ASSET_KINDS = ['icon', 'cover', 'photo', 'oshi', 'sample'];
@@ -583,7 +602,15 @@ const Store = {
       term: normTerm(prefs.find((p) => p.key === 'term')),
       mode: normMode(prefs.find((p) => p.key === 'mode')?.value),
       view: normView(prefs.find((p) => p.key === 'view')),
+      theme: normTheme(prefs.find((p) => p.key === 'theme')),
     };
+  },
+
+  THEME_COLORS, THEME_BARS,
+  async saveTheme(theme) {
+    const d = normTheme(theme);
+    await tx(['prefs'], 'readwrite', (s) => s.prefs.put({ key: 'theme', ...d }));
+    return d;
   },
 
   async saveView(view) {
@@ -739,7 +766,7 @@ const Store = {
   async exportData() {
     const [folders, catalogs, cards, owned, assets, prefs] = await Promise.all(Object.keys(STORES).map(getAll));
     const imgs = await Promise.all(assets.map(async (a) => ({ id: a.id, kind: a.kind, data: await blobToDataUrl(a.blob) })));
-    return { app: 'card-closet', version: 3, exportedAt: new Date().toISOString(), folders, catalogs, cards, owned, assets: imgs, oshi: normOshi(prefs.find((p) => p.key === 'oshi')), term: normTerm(prefs.find((p) => p.key === 'term')), mode: normMode(prefs.find((p) => p.key === 'mode')?.value), view: normView(prefs.find((p) => p.key === 'view')) };
+    return { app: 'card-closet', version: 3, exportedAt: new Date().toISOString(), folders, catalogs, cards, owned, assets: imgs, oshi: normOshi(prefs.find((p) => p.key === 'oshi')), term: normTerm(prefs.find((p) => p.key === 'term')), mode: normMode(prefs.find((p) => p.key === 'mode')?.value), view: normView(prefs.find((p) => p.key === 'view')), theme: normTheme(prefs.find((p) => p.key === 'theme')) };
   },
 
   // カタログ1つ分の共有ファイルの中身（文字情報だけ）
@@ -764,7 +791,7 @@ const Store = {
     if (Array.isArray(data.sets) && Array.isArray(data.cards)) {
       const conv = convertLegacy(data.sets, data.cards);
       const r = resolvePhotos(conv.owned, []);
-      return { ...conv, owned: r.owned, folders: [], assets: r.assets, skippedAssets: r.skipped, oshi: normOshi(null), term: normTerm(null), mode: null };
+      return { ...conv, owned: r.owned, folders: [], assets: r.assets, skippedAssets: r.skipped, oshi: normOshi(null), term: normTerm(null), mode: null, theme: normTheme(null) };
     }
     if (Array.isArray(data.catalogs) && Array.isArray(data.cards) && Array.isArray(data.owned)) {
       // 画像は1枚ずつ確かめる。合わないもの（種類・大きさ・中身）は読み込まずに捨て、数だけ知らせる
@@ -791,6 +818,7 @@ const Store = {
         term: normTerm(data.term),
         mode: normMode(data.mode),
         view: normView(data.view),
+        theme: normTheme(data.theme),
       };
     }
     return null;
@@ -808,6 +836,7 @@ const Store = {
       s.prefs.put({ key: 'oshi', ...normOshi(b.oshi) });
       s.prefs.put({ key: 'term', ...normTerm(b.term) });
       s.prefs.put({ key: 'view', ...normView(b.view) });
+      s.prefs.put({ key: 'theme', ...normTheme(b.theme) });
       if (normMode(b.mode)) s.prefs.put({ key: 'mode', value: b.mode }); // モードのない古いバックアップは、はじめの状態にもどる
     });
   },
