@@ -417,6 +417,8 @@ test('「ホーム画面に追加」のお知らせは、マイ棚の画面だ�
   await addCard(page, '#d33', 'ひかるうさぎ'); // 最初の1枚を追加するとお知らせが出る
   await expect(page.locator('#a2hs-hint')).toHaveCount(0); // 棚の中では、カードを押し下げない
   await page.click('[data-action=easy-back]');
+  await expect(page.locator('#a2hs-hint')).toHaveCount(0); // お知らせは1つだけ：先にバックアップ
+  await page.click('[data-action=backup-later]');
   await expect(page.locator('#a2hs-hint')).toBeVisible();
   await page.locator('.etile:not(.eadd)').click();
   await expect(page.locator('#a2hs-hint')).toHaveCount(0);
@@ -578,7 +580,8 @@ for (const scheme of ['light', 'dark']) {
           if (!vis(e)) continue;
           if (e.closest('[hidden]')) continue;
           const r = e.getBoundingClientRect();
-          if (r.height < 47.5 || r.width < 47.5) out.push(`${e.tagName}.${e.className} ${Math.round(r.width)}x${Math.round(r.height)}`);
+          const min = e.matches('.emore, .stclose') ? 43.5 : 47.5; // ⋯と帯の×は44px以上
+          if (r.height < min || r.width < min) out.push(`${e.tagName}.${e.className} ${Math.round(r.width)}x${Math.round(r.height)}`);
         }
         // 文字：画面にある文字を持つ要素
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);

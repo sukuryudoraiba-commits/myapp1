@@ -29,14 +29,15 @@ test('バインダーの見た目を編集すると棚に並び、プレビュ�
   await editBinder(page, 'おきにいり');
 
   // 選択肢の数
-  await expect(page.locator('#icon-pane .sw')).toHaveCount(12);
+  await expect(page.locator('#icon-pane .sw')).toHaveCount(13); // 「なし」＋12個
+  await expect(page.locator('#folder-preview .ic')).toHaveText(''); // はじめはマークなし
   await expect(page.locator('#color-pane .sw')).toHaveCount(6);
   await expect(page.locator('#grad-pane .sw')).toHaveCount(6);
   await expect(page.locator('input[name=pockets]')).toHaveCount(4);
 
   // プレビューに即反映
   await expect(page.locator('#folder-preview .nm')).toHaveText('おきにいり');
-  await page.click('#icon-pane .sw >> nth=3');
+  await page.click('#icon-pane .sw >> nth=4');
   await expect(page.locator('#folder-preview .ic')).toHaveText('👑');
   await page.click('#color-pane .sw >> nth=2');
   await expect(page.locator('#folder-preview .cover')).toHaveCSS('background-color', 'rgb(168, 230, 207)');
