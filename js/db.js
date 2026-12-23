@@ -211,6 +211,19 @@ const MODES = ['easy', 'detail'];
 // 保存されていない・読めないときは null（呼ぶ側で、はじめの かんたんモード にする）
 const normMode = (m) => (MODES.includes(m) ? m : null);
 
+/* ---------- 棚の中の見かた（Issue #64）：prefs の { key: 'view' } に1件。並べ替えと表示の大きさ。棚ごとではなくアプリ全体 ---------- */
+const VIEW_SORTS = ['added', 'no', 'name', 'rarity', 'qty'];
+const VIEW_SIZES = ['large', 'small'];
+// 保存がない・読めないときは初期値（追加順・昇順・大）
+function normView(v) {
+  const src = v && typeof v === 'object' ? v : {};
+  return {
+    sort: VIEW_SORTS.includes(src.sort) ? src.sort : 'added',
+    dir: src.dir === 'desc' ? 'desc' : 'asc',
+    size: VIEW_SIZES.includes(src.size) ? src.size : 'large',
+  };
+}
+
 /* ---------- 自分の画像（assets）：Blob で保存。種類は png / jpeg / webp / gif だけ（SVG は不可） ---------- */
 // sample＝持っていないカードの「みほん画像」（自分で保存した画像。端末の中だけ。Issue #46）
 const ASSET_KINDS = ['icon', 'cover', 'photo', 'oshi', 'sample'];
@@ -530,7 +543,14 @@ const Store = {
       oshi: normOshi(prefs.find((p) => p.key === 'oshi')),
       term: normTerm(prefs.find((p) => p.key === 'term')),
       mode: normMode(prefs.find((p) => p.key === 'mode')?.value),
+      view: normView(prefs.find((p) => p.key === 'view')),
     };
+  },
+
+  async saveView(view) {
+    const d = normView(view);
+    await tx(['prefs'], 'readwrite', (s) => s.prefs.put({ key: 'view', ...d }));
+    return d;
   },
 
   TERM_WORDS,
@@ -680,7 +700,7 @@ const Store = {
   async exportData() {
     const [folders, catalogs, cards, owned, assets, prefs] = await Promise.all(Object.keys(STORES).map(getAll));
     const imgs = await Promise.all(assets.map(async (a) => ({ id: a.id, kind: a.kind, data: await blobToDataUrl(a.blob) })));
-    return { app: 'card-closet', version: 3, exportedAt: new Date().toISOString(), folders, catalogs, cards, owned, assets: imgs, oshi: normOshi(prefs.find((p) => p.key === 'oshi')), term: normTerm(prefs.find((p) => p.key === 'term')), mode: normMode(prefs.find((p) => p.key === 'mode')?.value) };
+    return { app: 'card-closet', version: 3, exportedAt: new Date().toISOString(), folders, catalogs, cards, owned, assets: imgs, oshi: normOshi(prefs.find((p) => p.key === 'oshi')), term: normTerm(prefs.find((p) => p.key === 'term')), mode: normMode(prefs.find((p) => p.key === 'mode')?.value), view: normView(prefs.find((p) => p.key === 'view')) };
   },
 
   // カタログ1つ分の共有ファイルの中身（文字情報だけ）
@@ -731,6 +751,7 @@ const Store = {
         oshi: dropUnknownMarks(normOshi(data.oshi, ids), new Set(data.cards.filter((x) => x && x.id != null).map((x) => String(x.id)))),
         term: normTerm(data.term),
         mode: normMode(data.mode),
+        view: normView(data.view),
       };
     }
     return null;
@@ -747,6 +768,7 @@ const Store = {
       for (const a of b.assets || []) s.assets.put(a);
       s.prefs.put({ key: 'oshi', ...normOshi(b.oshi) });
       s.prefs.put({ key: 'term', ...normTerm(b.term) });
+      s.prefs.put({ key: 'view', ...normView(b.view) });
       if (normMode(b.mode)) s.prefs.put({ key: 'mode', value: b.mode }); // モードのない古いバックアップは、はじめの状態にもどる
     });
   },

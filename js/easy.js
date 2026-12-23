@@ -46,23 +46,89 @@ function easyHomeHtml() {
 const easyCamInput = '<input type="file" accept="image/*" capture="environment" data-action="easy-photo" class="vh">';
 const easyCamLabel = (cls, text) => `<label class="btn ${cls} filebtn easycam">${ic('camera')} ${text}${easyCamInput}</label>`;
 
+// ---- 棚の中の検索・並べ替え・大きさ（Issue #64）
+// 検索用にそろえる：全角/半角（NFKC）・大文字小文字・カタカナ→ひらがな
+const normKey = (s) => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60)).replace(/\s+/g, ' ').trim();
+const SORT_LABELS = [['added', '追加順'], ['no', '番号順'], ['name', '名前順'], ['rarity', 'レアリティ順'], ['qty', '枚数順']];
+
+// 並べ替えと検索をかけた、棚の中のカード
+function shelfView(f) {
+  const { sort, dir } = state.view;
+  const words = normKey(state.shelfQ).split(' ').filter(Boolean);
+  let list = shelfCards(f);
+  if (words.length) list = list.filter((c) => { const h = normKey(`${c.name} ${c.no} ${c.rarity}`); return words.every((w) => h.includes(w)); });
+  const idx = new Map(list.map((c, i) => [c.id, i]));
+  const rank = (r) => { const i = RARITIES.indexOf(r); return i < 0 ? RARITIES.length : i; };
+  const text = (a, b) => String(a).localeCompare(String(b), 'ja', { numeric: true });
+  const key = {
+    added: (a, b) => (a.createdAt || 0) - (b.createdAt || 0),
+    no: (a, b) => text(a.no, b.no),
+    name: (a, b) => text(a.name, b.name),
+    rarity: (a, b) => rank(a.rarity) - rank(b.rarity) || text(a.rarity, b.rarity),
+    qty: (a, b) => a.qty - b.qty,
+  }[sort];
+  const sign = dir === 'desc' ? -1 : 1;
+  const empty = (c) => (sort === 'no' ? !c.no : sort === 'name' ? !c.name : sort === 'rarity' ? !c.rarity : false);
+  return list.sort((a, b) => (empty(a) - empty(b)) || sign * key(a, b) || (a.createdAt || 0) - (b.createdAt || 0) || idx.get(a.id) - idx.get(b.id)); // 空の項目はいつも最後
+}
+
+function shelfItemsHtml(list) {
+  return list.map((c) => {
+    const u = photoUrl(c);
+    const label = `${c.name || c.no || 'カード'}${c.no && c.name ? `（${c.no}）` : ''}${c.qty > 1 ? `、${c.qty}枚` : ''}`;
+    return `<button class="ecard" data-action="easy-card" data-id="${esc(c.id)}" aria-label="${esc(label)}を見る">
+      <span class="eph" style="${esc(u ? `background-image:url(${u})` : '')}">${u ? '' : esc(c.no || '？')}${c.qty > 1 ? `<span class="eqty">×${c.qty}</span>` : ''}</span>
+      <span class="ecn">${esc(c.name || c.no || 'カード')}</span>${c.no && c.name ? `<span class="eno">${esc(c.no)}</span>` : ''}
+    </button>`;
+  }).join('');
+}
+
+// カードの並びの部分（検索のたびに、ここだけ入れ替える。入力欄のフォーカスを保つため）
+function shelfListHtml(f) {
+  const total = shelfCards(f).length;
+  const list = shelfView(f);
+  const hits = state.shelfQ.trim() ? `<p class="ehits" id="easy-hits" role="status">${list.length}件</p>` : '';
+  if (!total) return `<div class="eguide" id="easy-empty"><p>まだカードがありません。</p>${easyCamLabel('primary', 'カードを追加')}</div>`;
+  if (!list.length) return `${hits}<p class="eguide" id="easy-nohit">見つかりません</p>`;
+  return `${hits}<div class="ecards ${state.view.size}" id="easy-cards">${shelfItemsHtml(list)}</div>`;
+}
+
+function refreshShelfList() {
+  const f = state.binder && folderById(state.binder.id);
+  const box = document.getElementById('easy-list');
+  if (f && box) box.innerHTML = shelfListHtml(f);
+}
+
+function shelfToolbarHtml() {
+  const v = state.view;
+  const asc = v.dir === 'asc';
+  return `<div class="etools" id="shelf-tools" role="toolbar" aria-label="棚の表示">
+    <button class="btn etool" data-action="shelf-search-toggle" aria-label="検索" aria-expanded="${state.shelfSearch}">${ic('search')}</button>
+    <select class="etool esortby" data-action="shelf-sort-by" aria-label="並べ替え">${SORT_LABELS.map(([k, l]) => `<option value="${k}" ${v.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <button class="btn etool" data-action="shelf-dir" aria-label="${asc ? '昇順（押すと降順）' : '降順（押すと昇順）'}">${ic(asc ? 'up' : 'down')}<span>${asc ? '昇順' : '降順'}</span></button>
+    <span class="esize" role="group" aria-label="表示の大きさ">
+      <button class="btn etool" data-action="shelf-size" data-v="large" aria-pressed="${v.size === 'large'}" aria-label="大きく表示">大</button>
+      <button class="btn etool" data-action="shelf-size" data-v="small" aria-pressed="${v.size === 'small'}" aria-label="小さく表示">小</button>
+    </span>
+  </div>
+  ${state.shelfSearch ? `<input class="esearch" id="shelf-q" type="search" inputmode="search" autocomplete="off" aria-label="名前・番号・レアリティで検索" placeholder="名前・番号・レアリティで検索" value="${esc(state.shelfQ)}">` : ''}`;
+}
+
+async function saveView(part) {
+  state.view = { ...state.view, ...part }; // 先に画面へ。続けて押されても、前の変更を上書きしない
+  render();
+  await Store.saveView(state.view);
+}
+
 function easyShelfHtml() {
   const f = folderById(state.binder.id);
   if (!f) { state.binder = null; return easyHomeHtml(); }
-  const list = shelfCards(f);
-  const items = list.map((c) => {
-    const u = photoUrl(c);
-    return `<button class="ecard" data-action="easy-card" data-id="${esc(c.id)}" aria-label="${esc(c.name || 'カード')}（${c.qty}枚）を見る">
-      <span class="eph" style="${esc(u ? `background-image:url(${u})` : '')}">${u ? '' : esc(c.no || '？')}</span>
-      <span class="ecn">${esc(c.name || c.no || 'カード')}${c.qty > 1 ? ` ×${c.qty}` : ''}</span>
-    </button>`;
-  }).join('');
+  const has = shelfCards(f).length > 0;
   return `
     <div class="shelfbg" id="shelf-bg">${stickersHtml(f.stickers, 'inside')}
     <div class="ehead"><button class="btn" data-action="easy-back">${ic('back')} マイ棚</button> <button class="btn decobtn" data-action="deco-open" data-id="${esc(f.id)}">${ic('party')} デコ</button> ${moreBtn(f.id, f.name)}</div>
     <h2 class="etitle" id="easy-shelf-name">${esc(f.name)} <small id="easy-shelf-count">${shelfCount(f)}枚</small></h2>
-    ${list.length ? `<div class="ecards" id="easy-cards">${items}</div><span class="vh easycam">${easyCamInput}</span>`
-      : `<div class="eguide" id="easy-empty"><p>まだカードがありません。</p>${easyCamLabel('primary', 'カードを追加')}</div>`}
+    ${has ? `${shelfToolbarHtml()}<div id="easy-list">${shelfListHtml(f)}</div><span class="vh easycam">${easyCamInput}</span>` : shelfListHtml(f)}
     </div>`;
 }
 

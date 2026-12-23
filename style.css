@@ -378,6 +378,21 @@ body.easy .sheet h3 { font-size: 20px; }
 .etile.eadd .cover { background: transparent; border: 2px dashed var(--muted); box-shadow: none; color: var(--muted); }
 .ecards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 @media (min-width: 560px) { .ecards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.etools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 10px; }
+.etool { min-height: 48px; min-width: 48px; padding: 4px 10px; font-size: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.etools select.etool { border: 1px solid var(--line); border-radius: 10px; background: var(--card, transparent); color: var(--text); max-width: 100%; }
+.etool[aria-pressed=true] { background: var(--pink); color: var(--on-pink, #fff); border-color: var(--pink); }
+.esize { display: inline-flex; gap: 4px; margin-left: auto; }
+.esearch { width: 100%; box-sizing: border-box; min-height: 48px; margin: 0 0 10px; padding: 6px 12px; font-size: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card, transparent); color: var(--text); }
+.ehits { margin: 0 0 8px; color: var(--muted); font-size: 15px; }
+.ecards.small { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 400px) { .ecards.small { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } }
+.ecard .ecn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+.ecard .eno { font-size: 12px; color: var(--muted); margin-top: -2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ecards.small .ecn { font-size: 13px; }
+.ecards.small .eph { font-size: 15px; border-radius: 8px; }
+.ecard .eph { position: relative; }
+.ecard .eqty { position: absolute; top: 4px; right: 4px; padding: 1px 7px; border-radius: 999px; background: rgba(0,0,0,.72); color: #fff; font-size: 13px; font-weight: 700; }
 .ecard { min-width: 0; min-height: 48px; display: grid; gap: 4px; text-align: left; background: none; border: 0; padding: 0; color: var(--text); }
 .ecard .eph { display: grid; place-items: center; aspect-ratio: 5 / 7; border-radius: 12px; background: var(--line) center/cover no-repeat; box-shadow: 0 3px 8px rgba(0,0,0,.15); font-size: 24px; font-weight: 700; color: var(--muted); }
 .ecard .ecn { font-size: 16px; overflow-wrap: anywhere; }

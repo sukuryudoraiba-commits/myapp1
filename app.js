@@ -34,6 +34,7 @@ const ICON_PATHS = {
   warn: '<path d="M12 4 3.5 19h17z"/><path d="M12 10v4M12 16.8v.2"/>',
   camera: '<path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.3-2h5.4L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.3"/>',
   image: '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>',
   scan: '<path d="M4 8V6.5A2.5 2.5 0 0 1 6.5 4H8M16 4h1.5A2.5 2.5 0 0 1 20 6.5V8M20 16v1.5a2.5 2.5 0 0 1-2.5 2.5H16M8 20H6.5A2.5 2.5 0 0 1 4 17.5V16"/><circle cx="11.5" cy="11.5" r="3.2"/><path d="M14 14l2.5 2.5"/>',
 };
 // 自作アイコンのSVG文字列。cls で大きさなどを指定できる（色は currentColor）
@@ -59,6 +60,8 @@ const state = {
   coll: { view: 'all', setId: '', group: '', rarity: '', oshiId: '' }, // コレクション画面（all | missing | wish | dupes）
   oshi: { list: [], selected: '' }, // 推し（最大3人）と、いま表示する推しの id
   term: { kind: 'season', custom: '' }, // カードのまとまりの呼び方（Issue #36）
+  view: { sort: 'added', dir: 'asc', size: 'large' }, // 棚の中の並べ替えと大きさ（Issue #64）
+  shelfQ: '', shelfSearch: false, // 棚の中の検索（保存しない）
   mode: 'easy', // 'easy'（かんたん・はじめ）| 'detail'（くわしい）。js/easy.js（Issue #44）
 };
 
@@ -1841,8 +1844,11 @@ async function onClick(e) {
     case 'stk-front': stkFront(); break;
     case 'stk-del': stkDelete(); break;
     case 'stk-undo': stkUndo(); break;
-    case 'easy-open': state.binder = { id, page: 0, show: 'all' }; render(); window.scrollTo(0, 0); break;
-    case 'easy-back': state.binder = null; render(); break;
+    case 'easy-open': state.shelfQ = ''; state.shelfSearch = false; state.binder = { id, page: 0, show: 'all' }; render(); window.scrollTo(0, 0); break;
+    case 'easy-back': state.shelfQ = ''; state.shelfSearch = false; state.binder = null; render(); break;
+    case 'shelf-search-toggle': state.shelfSearch = !state.shelfSearch; if (!state.shelfSearch) state.shelfQ = ''; render(); if (state.shelfSearch) $('#shelf-q')?.focus(); break;
+    case 'shelf-dir': await saveView({ dir: state.view.dir === 'asc' ? 'desc' : 'asc' }); break;
+    case 'shelf-size': await saveView({ size: el.dataset.v }); break;
     case 'easy-add': $('#view .easycam input')?.click(); break; // 右下の「＋」＝カメラを開く（棚の中の追加はこれだけ）
     case 'shelf-menu': shelfMenu(id); break;
     case 'shelf-rename': shelfRenameForm(id); break;
@@ -2042,6 +2048,7 @@ async function onClick(e) {
       state.oshi = { list: [], selected: '' };
       state.term = { kind: 'season', custom: '' };
       state.mode = defaultMode();
+      state.view = { sort: 'added', dir: 'asc', size: 'large' };
       syncAssets([]); applyOshi();
       toast('すべて削除しました'); render();
       break;
@@ -2131,6 +2138,7 @@ async function onChange(e) {
     await pickSample(file);
     return;
   }
+  if (t.dataset.action === 'shelf-sort-by') { await saveView({ sort: t.value }); return; }
   if (t.dataset.action === 'mode-toggle') { await setMode(t.checked ? 'detail' : 'easy'); return; }
   if (t.dataset.action === 'easy-photo' && t.files[0]) {
     const file = t.files[0];
@@ -2233,6 +2241,7 @@ async function onChange(e) {
 
 function onInput(e) {
   const t = e.target;
+  if (t.id === 'shelf-q') { state.shelfQ = t.value; refreshShelfList(); return; }
   if (t.name === 'name' && t.closest('[data-form=folder]')) refreshFolderPreview();
   if (easyDraft && t.closest('[data-form=easy-add]')) { // 自分で書いた欄は、読み取りで上書きしない
     easyDraft.touched[t.name] = true;
