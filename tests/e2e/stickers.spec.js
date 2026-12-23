@@ -318,7 +318,7 @@ test('たなの中の背景にも はれる。シールの上でも カードを
   const card = await page.locator('.ecard .eph').boundingBox();
   await page.mouse.click(card.x + card.width / 2, card.y + card.height / 2);
   await expect(page.locator('#modal')).toBeVisible();
-  await expect(page.locator('#modal')).toContainText('まい');
+  await expect(page.locator('#modal')).toContainText('枚');
   await page.click('#modal [data-action=close]');
   // シールは タイルの表紙には出ない
   await page.click('[data-action=easy-back]');
@@ -335,7 +335,7 @@ test('1つのたなに 50まいまで。51まい目は はれない', async ({ p
   expect(await draft(page)).toHaveLength(50);
   await addSticker(page, 'ドット（ピンク）');
   expect(await draft(page)).toHaveLength(50);
-  await expect(page.locator('#toast')).toContainText('50まい');
+  await expect(page.locator('#toast')).toContainText('50枚');
   await page.click('[data-action=deco-save]');
   await expect(page.locator('#modal')).toBeHidden();
   expect(await page.evaluate(() => state.folders[0].stickers.length)).toBe(50);

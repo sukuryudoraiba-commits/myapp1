@@ -32,7 +32,7 @@ test('かんたんモード：みほん画像をえらべる（枚数は変わ�
   await page.click('#modal [data-action=close]');
 
   await page.click('.ecard');
-  await expect(page.locator('#easy-qty')).toHaveText('1まい');
+  await expect(page.locator('#easy-qty')).toHaveText('1枚');
   await page.click('[data-action=sample-pick]');
   await expect(page.locator('#sample-note')).toContainText('この端末の中だけで使われます');
   await page.click('[data-action=sample-ok]');
@@ -40,7 +40,7 @@ test('かんたんモード：みほん画像をえらべる（枚数は変わ�
   await page.setInputFiles('#sample-input', await makeImg(page, '#36c'));
   await page.click('#fit-ok');
   await expect(page.locator('#sample-prev')).toHaveCSS('background-image', /blob:/);
-  await expect(page.locator('#easy-qty')).toHaveText('1まい');
+  await expect(page.locator('#easy-qty')).toHaveText('1枚');
 
   // 選び直しは注意なし
   await page.click('[data-action=sample-pick]');
@@ -52,7 +52,7 @@ test('かんたんモード：みほん画像をえらべる（枚数は変わ�
   await page.click('[data-action=sample-clear]');
   await expect(page.locator('#sample-prev')).toHaveCount(0);
   await expect(page.locator('[data-action=sample-clear]')).toHaveCount(0);
-  await expect(page.locator('#easy-qty')).toHaveText('1まい');
+  await expect(page.locator('#easy-qty')).toHaveText('1枚');
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });

@@ -58,7 +58,7 @@ const openPocket = async (page, no) => {
 async function pickSample(page, img, first = false) {
   await page.click('[data-action=sample-pick]');
   if (first) {
-    await expect(page.locator('#sample-note')).toHaveText('自分で保存した画像は、この端末の中だけで使われます。SNS などに出したり、人にわたしたりしないでね');
+    await expect(page.locator('#sample-note')).toHaveText('自分で保存した画像は、この端末の中だけで使われます。SNS などに出したり、他の人に渡したりしないでください。');
     await page.click('[data-action=sample-ok]');
   } else {
     await expect(page.locator('#sample-note')).toHaveCount(0);

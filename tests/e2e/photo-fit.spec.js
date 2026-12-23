@@ -157,7 +157,7 @@ test('ななめ・台形に撮ったカードを、自動で見つけて 63:88 �
   await page.setInputFiles('#view .easycam input', file(img.b64));
   await expect(page.locator('#fit-msg')).toBeVisible(); // 「ととのえています…」
   await expect(page.locator('#fit-main')).toBeVisible();
-  await expect(page.locator('#fit-note')).toContainText('みつけて');
+  await expect(page.locator('#fit-note')).toContainText('見つけて');
   const cur = await page.evaluate(() => FitUi.current());
   expect(cur.found).toBe(true);
   expectNear(cur.corners, truth, Math.hypot(cur.width, cur.height) * 0.02);
@@ -197,7 +197,7 @@ test('見つからない写真（無地）は、真ん中の切り抜き。か�
   await openShelf(page);
   const img = await scene(page, { quad: quadOf(450, 550, 500, 700, 0), plain: 'gradient' });
   await shoot(page, img);
-  await expect(page.locator('#fit-note')).toContainText('まんなか');
+  await expect(page.locator('#fit-note')).toContainText('中央');
   const cur = await page.evaluate(() => FitUi.current());
   expect(cur.found).toBe(false);
   const w = cur.corners[1].x - cur.corners[0].x, h = cur.corners[3].y - cur.corners[0].y;

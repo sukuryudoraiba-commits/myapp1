@@ -2,38 +2,49 @@
 
 /* ============================================================
  * かんたんモード（Issue #44、docs/design.md 5.14）
- * 画面の言葉は「たな」と「カード」だけ。データの名前は今のまま（たな＝弾＋バインダーを1つずつ）。
+ * 画面の言葉は「棚」と「カード」だけ。データの名前は今のまま（棚＝弾＋バインダーを1つずつ）。
+ * 言葉は中学生以上向け：やさしいが子どもっぽくしない（Issue #60）。
  * 写真は端末の中だけ（P2）。外には何も取りにいかない（P3）。
  * app.js より前に読み込む（関数と const は、app.js と同じ場所にある）。
  * ============================================================ */
 
 const isEasy = () => state.mode === 'easy';
-// 保存されたモードがないときの初期値。ふつうは かんたん。テストが「cc.defaultMode = detail」を入れたときだけ くわしい
+// 保存されたモードがないときの初期値。ふつうは かんたん。テストが「cc.defaultMode = detail」を入れたときだけ 詳細
 const defaultMode = () => (keepGet('cc.defaultMode') === 'detail' ? 'detail' : 'easy');
 
-// たなの中のカード（持っているものだけ）と、たなに入っている枚数
+// 棚の中のカード（持っているものだけ）と、棚に入っている枚数
 const shelfCards = (f) => folderCards(f).filter((c) => c.qty > 0);
 const shelfCount = (f) => shelfCards(f).reduce((n, c) => n + c.qty, 0);
 const shelfOf = (c) => state.folders.find((f) => f.catalogIds.includes(c.setId));
 
+// 消す途中（元に戻せる5秒間）の棚は、画面から隠す
+let pendingDel = null;
+const visibleShelves = () => state.folders.filter((f) => f.id !== pendingDel?.id);
+const moreBtn = (id, name) => `<button class="emore" data-action="shelf-menu" data-id="${esc(id)}" aria-label="棚「${esc(name)}」のメニュー" aria-haspopup="dialog">${ic('dots')}</button>`;
+
 function easyHomeHtml() {
-  const tiles = state.folders.map((f) => `
-    <button class="etile" data-action="easy-open" data-id="${esc(f.id)}" aria-label="たな「${esc(f.name)}」をひらく（${shelfCount(f)}まい）">
-      ${coverHtml(f, null)}
-      <span class="enm">${esc(f.name)}</span>
-      <span class="ecnt">${shelfCount(f)}まい</span>
-    </button>`).join('');
+  const shelves = visibleShelves();
+  const tiles = shelves.map((f) => `
+    <div class="etilewrap">
+      <button class="etile" data-action="easy-open" data-id="${esc(f.id)}" aria-label="棚「${esc(f.name)}」を開く（${shelfCount(f)}枚）">
+        ${coverHtml(f, null)}
+        <span class="enm">${esc(f.name)}</span>
+        <span class="ecnt">${shelfCount(f)}枚</span>
+      </button>
+      ${moreBtn(f.id, f.name)}
+    </div>`).join('');
   return `
-    <h2 class="etitle">わたしのたな</h2>
-    ${state.folders.length ? '' : '<p class="eguide" id="easy-first">まず「＋ たなをつくる」をおして、たなを つくってね。</p>'}
+    <h2 class="etitle">マイ棚</h2>
+    ${shelves.length ? '' : '<p class="eguide" id="easy-first">「＋ 棚を作る」を押して、最初の棚を作りましょう。</p>'}
     <div class="etiles" id="easy-shelves">
       ${tiles}
-      <button class="etile eadd" data-action="easy-new-shelf"><span class="cover">＋</span><span class="enm">＋ たなをつくる</span></button>
+      <button class="etile eadd" data-action="easy-new-shelf"><span class="cover">＋</span><span class="enm">＋ 棚を作る</span></button>
     </div>`;
 }
 
-// たなの中：カードを写真で大きく並べる。下に大きな「📷 カードをいれる」
-const easyCamLabel = (cls, text) => `<label class="btn ${cls} filebtn easycam">${ic('camera')} ${text}<input type="file" accept="image/*" capture="environment" data-action="easy-photo" class="vh"></label>`;
+// 棚の中：カードを写真で大きく並べる。追加は右下の「＋」だけ（空のときは、中央に大きなボタンを1つ）
+const easyCamInput = '<input type="file" accept="image/*" capture="environment" data-action="easy-photo" class="vh">';
+const easyCamLabel = (cls, text) => `<label class="btn ${cls} filebtn easycam">${ic('camera')} ${text}${easyCamInput}</label>`;
 
 function easyShelfHtml() {
   const f = folderById(state.binder.id);
@@ -41,47 +52,159 @@ function easyShelfHtml() {
   const list = shelfCards(f);
   const items = list.map((c) => {
     const u = photoUrl(c);
-    return `<button class="ecard" data-action="easy-card" data-id="${esc(c.id)}" aria-label="${esc(c.name || 'カード')}（${c.qty}まい）をみる">
+    return `<button class="ecard" data-action="easy-card" data-id="${esc(c.id)}" aria-label="${esc(c.name || 'カード')}（${c.qty}枚）を見る">
       <span class="eph" style="${esc(u ? `background-image:url(${u})` : '')}">${u ? '' : esc(c.no || '？')}</span>
       <span class="ecn">${esc(c.name || c.no || 'カード')}${c.qty > 1 ? ` ×${c.qty}` : ''}</span>
     </button>`;
   }).join('');
   return `
     <div class="shelfbg" id="shelf-bg">${stickersHtml(f.stickers, 'inside')}
-    <div class="ehead"><button class="btn" data-action="easy-back">‹ たなにもどる</button> <button class="btn decobtn" data-action="deco-open" data-id="${esc(f.id)}">🎀 かざる</button></div>
-    <h2 class="etitle" id="easy-shelf-name">${esc(f.name)} <small id="easy-shelf-count">${shelfCount(f)}まい</small></h2>
-    ${list.length ? `<div class="ecards" id="easy-cards">${items}</div>` : '<div class="eguide" id="easy-empty">📷 をおして、カードをとってね</div>'}
-    </div>
-    <div class="ebar">${easyCamLabel('primary', 'カードをいれる')}</div>`;
+    <div class="ehead"><button class="btn" data-action="easy-back">${ic('back')} マイ棚</button> <button class="btn decobtn" data-action="deco-open" data-id="${esc(f.id)}">${ic('party')} デコ</button> ${moreBtn(f.id, f.name)}</div>
+    <h2 class="etitle" id="easy-shelf-name">${esc(f.name)} <small id="easy-shelf-count">${shelfCount(f)}枚</small></h2>
+    ${list.length ? `<div class="ecards" id="easy-cards">${items}</div><span class="vh easycam">${easyCamInput}</span>`
+      : `<div class="eguide" id="easy-empty"><p>まだカードがありません。</p>${easyCamLabel('primary', 'カードを追加')}</div>`}
+    </div>`;
 }
 
 function easySettingsHtml() {
   return `
-    <h2 class="etitle">せってい</h2>
+    <h2 class="etitle">設定</h2>
     <div class="notice" id="mode-box">
-      <label class="check emode"><input type="checkbox" data-action="mode-toggle"> くわしいモード（おとなむけ）</label>
-      <p>オンにすると、番号のきまり・リストのとりこみ・ともだちとのファイルなど、いろいろなきのうが つかえます。いれたカードは そのままです。</p>
+      <label class="check emode"><input type="checkbox" data-action="mode-toggle"> 詳細モード</label>
+      <p>オンにすると、リストの取り込みなど、より細かい機能が使えます。追加したカードはそのままです。</p>
+    </div>
+    <h2>バックアップ</h2>
+    <div class="notice" id="easy-backup">
+      <p id="keep-backup">最後に保存した日：${backupLabel()}</p>
+      <div class="stack">
+        <button class="btn block" data-action="export">${ic('download')} バックアップを保存</button>
+        <label class="btn block filebtn">${ic('upload')} バックアップから復元
+          <input type="file" accept="application/json,.json" data-action="import" class="vh">
+        </label>
+      </div>
     </div>
     <h2>このアプリについて</h2>
     <div class="notice" id="rights">
       <ul class="rights-list">
-        <li>このアプリは、じぶんで つくった<b>非公式</b>の かたづけアプリです。どの作品や会社とも、かんけいは ありません。</li>
-        <li>カードの写真は、この たんまつの中だけに はいっています。そとには おくられません。</li>
-        <li>ネットから、がぞうや じょうほうを とってきません。</li>
-        <li>じぶんひとりで たのしむ はんいで つかってね。</li>
+        <li>このアプリは、個人が作った<b>非公式</b>の整理アプリです。特定の作品や会社とは関係ありません。</li>
+        <li>カードの写真は、この端末の中だけに保存されます。外には送られません。</li>
+        <li>ネットから画像や情報を取ってくることはありません。</li>
+        <li>個人で楽しむ範囲で使ってください。</li>
       </ul>
       <div id="app-version">バージョン ${APP_VERSION}</div>
     </div>`;
 }
 
-// ---- たなをつくる（名前だけ）。表紙の色は、できた順にかわる（ensureBinders）
-function easyShelfForm() {
-  openModal(`<h3>たなを つくる</h3>
-    <form class="form" data-form="easy-shelf">
-      <label>たなの なまえ<input name="name" required maxlength="${Store.LIMITS.name}" autocomplete="off" placeholder="れい：ほしぞらシーズン1"></label>
+// ---- 棚の管理：名前の変更・並べ替え・削除（⋯メニュー）
+function shelfMenu(id) {
+  const f = folderById(id);
+  if (!f) return;
+  openModal(`<h3 id="shelf-menu-title">${esc(f.name)}</h3>
+    <div class="estack" id="shelf-menu">
+      <button class="btn" data-action="shelf-rename" data-id="${esc(id)}">${ic('pencil')} 名前を変更</button>
+      <button class="btn" data-action="deco-open" data-id="${esc(id)}">${ic('party')} デコ</button>
+      <button class="btn" data-action="shelf-sort" data-id="${esc(id)}">${ic('swap')} 並べ替え</button>
+      <button class="btn danger" data-action="shelf-delete" data-id="${esc(id)}">${ic('trash')} 削除</button>
+      <button class="btn" data-action="close">閉じる</button>
+    </div>`);
+}
+
+function shelfRenameForm(id) {
+  const f = folderById(id);
+  if (!f) return;
+  openModal(`<h3>名前を変更</h3>
+    <form class="form" data-form="shelf-rename" data-id="${esc(id)}">
+      <label>棚の名前<input name="name" required maxlength="${Store.LIMITS.name}" autocomplete="off" value="${esc(f.name)}"></label>
       <div class="actions"><div class="right">
-        <button type="button" class="btn" data-action="close">やめる</button>
-        <button class="btn primary">つくる</button>
+        <button type="button" class="btn" data-action="close">キャンセル</button>
+        <button class="btn primary">保存</button>
+      </div></div>
+    </form>`);
+  $('#modal input[name=name]').select();
+}
+
+async function shelfRename(id, name) {
+  const f = folderById(id);
+  name = String(name ?? '').trim().slice(0, Store.LIMITS.name);
+  if (!f || !name) return;
+  Object.assign(f, await Store.saveFolder({ ...f, name }));
+  closeModal();
+  toast('名前を変更しました');
+  render();
+}
+
+function shelfSortHtml(id) {
+  const list = visibleShelves();
+  return `<h3>並べ替え</h3>
+    <ol class="esort" id="shelf-sort-list">${list.map((f, i) => `<li class="${f.id === id ? 'on' : ''}">
+      <span class="esn">${esc(f.name)}</span>
+      <button class="btn" data-action="shelf-up" data-id="${esc(f.id)}" aria-label="「${esc(f.name)}」を上へ" ${i === 0 ? 'disabled' : ''}>${ic('up')}</button>
+      <button class="btn" data-action="shelf-down" data-id="${esc(f.id)}" aria-label="「${esc(f.name)}」を下へ" ${i === list.length - 1 ? 'disabled' : ''}>${ic('down')}</button>
+    </li>`).join('')}</ol>
+    <div class="estack"><button class="btn primary" data-action="close">完了</button></div>`;
+}
+const shelfSort = (id) => openModal(shelfSortHtml(id));
+
+// 順番を入れ替えて、order を 0,1,2… に振りなおして保存する
+async function shelfMove(id, dir) {
+  const list = visibleShelves();
+  const i = list.findIndex((f) => f.id === id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  for (const [n, f] of list.entries()) if (f.order !== n) Object.assign(f, await Store.saveFolder({ ...f, order: n }));
+  state.folders.sort((a, b) => a.order - b.order || a.createdAt - b.createdAt);
+  openModal(shelfSortHtml(id));
+  document.querySelector(`#shelf-sort-list [data-action=shelf-${dir < 0 ? 'up' : 'down'}][data-id="${id}"]`)?.focus();
+  render();
+}
+
+function shelfDeleteAsk(id) {
+  const f = folderById(id);
+  if (!f) return;
+  openModal(`<h3>棚を削除</h3>
+    <p id="shelf-delete-msg">「${esc(f.name)}」を削除しますか？ 中のカード ${shelfCount(f)} 枚と写真も消えます。元に戻せません。</p>
+    <div class="estack">
+      <button class="btn danger" id="shelf-delete-go" data-action="shelf-delete-go" data-id="${esc(id)}">削除</button>
+      <button class="btn" data-action="close">キャンセル</button>
+    </div>`);
+}
+
+// 削除は5秒あとに実行する。その間に「元に戻す」を押せば、何も消えない（その間に読み込みなおしても棚は残る）
+const UNDO_MS = 5000;
+async function flushPendingDelete() {
+  const p = pendingDel;
+  if (!p) return;
+  clearTimeout(p.timer);
+  await Store.deleteFolder(p.id, true);
+  pendingDel = null;
+  await load();
+}
+async function shelfDelete(id) {
+  await flushPendingDelete();
+  if (!folderById(id)) return;
+  closeModal();
+  if (state.binder?.id === id) state.binder = null;
+  pendingDel = { id, timer: setTimeout(async () => { try { await flushPendingDelete(); } catch { toast('削除できませんでした'); } render(); }, UNDO_MS) };
+  render();
+  undoToast('削除しました', UNDO_MS);
+}
+function shelfUndoDelete() {
+  if (!pendingDel) return;
+  clearTimeout(pendingDel.timer);
+  pendingDel = null;
+  toast('元に戻しました');
+  render();
+}
+
+// ---- 棚を作る（名前だけ）。表紙の色は、できた順にかわる（ensureBinders）
+function easyShelfForm() {
+  openModal(`<h3>棚を作る</h3>
+    <form class="form" data-form="easy-shelf">
+      <label>棚の名前<input name="name" required maxlength="${Store.LIMITS.name}" autocomplete="off" placeholder="例：ほしぞらシーズン1"></label>
+      <div class="actions"><div class="right">
+        <button type="button" class="btn" data-action="close">キャンセル</button>
+        <button class="btn primary">作る</button>
       </div></div>
     </form>`);
   $('#modal input[name=name]').focus();
@@ -98,7 +221,7 @@ async function easyCreateShelf(name) {
   window.scrollTo(0, 0);
 }
 
-// たなに、カードを入れる「まとまり」がなければ作る（くわしいモードで作った、からっぽのバインダー用）
+// 棚に、カードを入れる「まとまり」がなければ作る（詳細モードで作った、からっぽのバインダー用）
 async function shelfSet(f) {
   const have = f.catalogIds.map(setById).find(Boolean);
   if (have) return have;
@@ -109,7 +232,7 @@ async function shelfSet(f) {
   return set;
 }
 
-// ---- カードをいれる：撮る → 大きく見せる → 「いれる」だけ
+// ---- カードを追加：撮る → 大きく見せる → 「追加」だけ
 let easyDraft = null; // { setId, photo: {id, blob, url}, no, touched }
 function dropEasyDraft() {
   if (easyDraft?.photo?.url) URL.revokeObjectURL(easyDraft.photo.url);
@@ -122,25 +245,25 @@ async function startEasyAdd(file) {
   let image, photo, set;
   try {
     set = await shelfSet(f);
-    const fit = await FitUi.run(file); // 切り抜き・まっすぐ（見つからないときは、もとの写真のままも えらべる）
+    const fit = await FitUi.run(file); // 切り抜き・まっすぐ（見つからないときは、もとの写真のままも選べる）
     if (!fit) return;
     image = fit.image; // 読み取りは、ととのえた大きめの画像で
     photo = { id: 'ph' + uid(), blob: fit.blob, url: URL.createObjectURL(fit.blob) };
-  } catch (err) { toast(err.message || 'しゃしんを よみこめませんでした。もういちど ためしてね'); return; }
+  } catch (err) { toast(err.message || '写真を読み込めませんでした。もう一度試してください'); return; }
   dropEasyDraft();
   easyDraft = { setId: set.id, photo, touched: {}, choice: null, simNo: false, similar: [], found: null, done: false };
-  openModal(`<h3>このカードを いれる？</h3>
+  openModal(`<h3>このカードを追加しますか？</h3>
     <form class="form" data-form="easy-add">
       <div class="ebig" id="easy-preview" style="background-image:url(${esc(photo.url)})"></div>
-      <p class="eread" id="easy-read" data-state="reading" role="status">よみとり中…</p>
+      <p class="eread" id="easy-read" data-state="reading" role="status">読み取り中…</p>
       <div id="easy-extra"></div>
-      <label>なまえ（なくてもOK）<input name="name" maxlength="${Store.LIMITS.name}" autocomplete="off"></label>
-      <label>ばんごう（なくてもOK）<input name="no" maxlength="${Store.LIMITS.no}" autocomplete="off"></label>
-      <label>レアリティ（なくてもOK）<input name="rarity" maxlength="${Store.LIMITS.rarity}" autocomplete="off" list="dl-erarity"></label>
+      <label>名前（任意）<input name="name" maxlength="${Store.LIMITS.name}" autocomplete="off"></label>
+      <label>番号（任意）<input name="no" maxlength="${Store.LIMITS.no}" autocomplete="off"></label>
+      <label>レアリティ（任意）<input name="rarity" maxlength="${Store.LIMITS.rarity}" autocomplete="off" list="dl-erarity"></label>
       <datalist id="dl-erarity">${RARITIES.map((r) => `<option value="${esc(r)}">`).join('')}</datalist>
       <div class="actions"><div class="right">
-        <button type="button" class="btn" data-action="close">やめる</button>
-        <button class="btn primary" id="easy-save">いれる</button>
+        <button type="button" class="btn" data-action="close">キャンセル</button>
+        <button class="btn primary" id="easy-save">追加</button>
       </div></div>
     </form>`);
   easyRead(photo, image, set.id, easyDraft); // 写真から名前・番号・レアリティの候補をさがす（うらで。できなくてもよい）
@@ -160,15 +283,15 @@ async function easyRead(photo, image, setId, draft) {
   const found = ok ? interpretScan(text, setId) : { no: '', name: '', rarity: '' };
   draft.found = found;
   if (found.no || found.name) {
-    easyReadMsg('ok', 'よみとれたよ');
+    easyReadMsg('ok', '読み取れました');
     for (const k of ['name', 'no', 'rarity']) { // 自分で書いた欄は上書きしない
       const input = easyField(k);
       if (input && found[k] && !input.value && !draft.touched[k]) input.value = found[k];
     }
   } else {
-    easyReadMsg('fail', 'よみとれなかったよ。そのまま いれてOK');
+    easyReadMsg('fail', '読み取れませんでした。そのまま追加できます');
   }
-  if (!found.no) { // 番号が読めないときは、同じたなの写真と見た目をくらべる（端末の中だけ）
+  if (!found.no) { // 番号が読めないときは、同じ棚の写真と見た目をくらべる（端末の中だけ）
     const sim = await similarCards(photo.blob, setId);
     if (easyDraft !== draft) return;
     draft.similar = sim;
@@ -177,7 +300,7 @@ async function easyRead(photo, image, setId, draft) {
   easyExtra();
 }
 
-// 「もう もってるよ！」または「このカード？」を出す（なければ消す）
+// 「すでに持っています」または「このカードですか？」を出す（なければ消す）
 function easyExtra() {
   const d = easyDraft, box = $('#easy-extra');
   if (!d || !box) return;
@@ -187,16 +310,16 @@ function easyExtra() {
     const u = photoUrl(dup);
     box.innerHTML = `<div class="notice edup" id="easy-dup" role="alert">
       <div class="edupbody"><span class="eph s" style="${esc(u ? `background-image:url(${u})` : '')}">${u ? '' : esc(dup.no)}</span>
-        <b>もう もってるよ！ ${dup.qty + 1}まいめに する？</b></div>
+        <b>すでに持っています。${dup.qty + 1}枚目にしますか？</b></div>
       <div class="estack">
-        <button type="button" class="btn" id="easy-dup-inc" data-action="easy-dup-inc">ふやす</button>
-        <button type="button" class="btn" id="easy-dup-new" data-action="easy-dup-new">べつのカードとして いれる</button>
+        <button type="button" class="btn" id="easy-dup-inc" data-action="easy-dup-inc">枚数を増やす</button>
+        <button type="button" class="btn" id="easy-dup-new" data-action="easy-dup-new">別のカードとして追加</button>
       </div></div>`;
   } else if (!no && d.similar.length && !d.simNo) {
-    box.innerHTML = `<div class="notice" id="easy-similar"><b>このカード？</b>
-      <div class="esims">${d.similar.map((c) => `<button type="button" class="esim" data-action="easy-sim-pick" data-id="${esc(c.id)}" aria-label="${esc(c.name || c.no || 'カード')}（${c.qty}まい）にする">
+    box.innerHTML = `<div class="notice" id="easy-similar"><b>このカードですか？</b>
+      <div class="esims">${d.similar.map((c) => `<button type="button" class="esim" data-action="easy-sim-pick" data-id="${esc(c.id)}" aria-label="${esc(c.name || c.no || 'カード')}（${c.qty}枚）にする">
         <span class="eph" style="${esc(`background-image:url(${photoUrl(c)})`)}"></span><span class="ecn">${esc(c.name || c.no || 'カード')}</span></button>`).join('')}</div>
-      <div class="estack"><button type="button" class="btn" id="easy-sim-no" data-action="easy-sim-no">ちがう</button></div></div>`;
+      <div class="estack"><button type="button" class="btn" id="easy-sim-no" data-action="easy-sim-no">違う</button></div></div>`;
   } else box.innerHTML = '';
 }
 
@@ -205,12 +328,12 @@ const easyDoneModal = (card, title) => {
   openModal(`<h3 id="easy-done" role="status">${esc(title)}</h3>
     <div class="ebig" style="${esc(url ? `background-image:url(${url})` : '')}"></div>
     <div class="estack">
-      ${easyCamLabel('primary', 'もう1まい いれる')}
-      <button class="btn" data-action="close">おわり</button>
+      ${easyCamLabel('primary', 'もう1枚追加')}
+      <button class="btn" data-action="close">完了</button>
     </div>`);
 };
 
-// もう持っているカードの まい数を1ふやす（新しいカードは作らない）。そのカードに写真がなければ、この写真を使う
+// もう持っているカードの枚数を1増やす（新しいカードは作らない）。そのカードに写真がなければ、この写真を使う
 async function easyIncrease(card) {
   const d = easyDraft;
   if (!d || !card) return;
@@ -219,7 +342,7 @@ async function easyIncrease(card) {
   const saved = cardById(card.id);
   closeModal();
   render();
-  easyDoneModal(saved, `${qty}まいに なったよ！`);
+  easyDoneModal(saved, `${qty}枚になりました`);
 }
 const easyDupInc = () => easyIncrease(ownedByNo(String(easyField('no')?.value ?? '').trim(), easyDraft?.setId));
 const easySimPick = (id) => easyIncrease(cardById(id));
@@ -236,7 +359,7 @@ async function saveEasyAdd(fd) {
   const name = String(fd.get('name') ?? '').trim().slice(0, Store.LIMITS.name);
   const rawNo = String(fd.get('no') ?? '').trim().slice(0, Store.LIMITS.no);
   const rarity = String(fd.get('rarity') ?? '').trim().slice(0, Store.LIMITS.rarity);
-  // 同じ番号のカードを もう持っているなら、まい数をふやすか たずねる（かならず自分で えらぶ）
+  // 同じ番号のカードを もう持っているなら、枚数を増やすかたずねる（かならず自分で選ぶ）
   if (ownedByNo(rawNo, d.setId) && d.choice !== 'new') { easyExtra(); $('#easy-dup')?.scrollIntoView({ block: 'nearest' }); return; }
   // 番号がないとき・もう使っているときは自動。ほかは、書いてある（読めた）番号をそのまま使う
   const no = rawNo && !ownedByNo(rawNo, d.setId) ? rawNo : nextCardNo(d.setId);
@@ -249,10 +372,10 @@ async function saveEasyAdd(fd) {
   const saved = cardById(card.id);
   closeModal(); // 下書きの写真は、ここで手放す
   render();
-  easyDoneModal(saved, '1まい いれたよ！');
+  easyDoneModal(saved, '追加しました');
 }
 
-// ---- カードを見る
+// ---- カードを見る：ふつうのフォーム（ラベル＋入力）
 function easyCard(id) {
   const c = cardById(id);
   if (!c) return;
@@ -260,19 +383,24 @@ function easyCard(id) {
   const u = photoUrl(c);
   openModal(`<h3 id="easy-card-title">${esc(c.name || 'カード')}</h3>
     <div class="ebig" id="easy-card-photo" style="${esc(u ? `background-image:url(${u})` : '')}">${u ? '' : esc(c.no || '？')}</div>
-    <div class="field"><span>もっている まい数</span>
+    <div class="field"><span>枚数</span>
       <div class="stepper">
-        <button type="button" data-action="easy-dec" aria-label="1まい へらす">−</button>
-        <b id="easy-qty">${c.qty}まい</b>
-        <button type="button" data-action="easy-inc" aria-label="1まい ふやす">＋</button>
+        <button type="button" data-action="easy-dec" aria-label="1枚減らす">−</button>
+        <b id="easy-qty">${c.qty}枚</b>
+        <button type="button" data-action="easy-inc" aria-label="1枚増やす">＋</button>
       </div>
     </div>
-    <label class="elabel">なまえ<input data-easy="name" maxlength="${Store.LIMITS.name}" autocomplete="off" value="${esc(c.name)}"></label>
+    <label class="elabel">名前<input data-easy="name" maxlength="${Store.LIMITS.name}" autocomplete="off" value="${esc(c.name)}"></label>
+    <label class="elabel">番号<input data-easy="no" maxlength="${Store.LIMITS.no}" autocomplete="off" value="${esc(c.no)}"></label>
+    <label class="elabel">レアリティ<input data-easy="rarity" maxlength="${Store.LIMITS.rarity}" autocomplete="off" list="dl-erarity" value="${esc(c.rarity)}"></label>
+    <datalist id="dl-erarity">${RARITIES.map((r) => `<option value="${esc(r)}">`).join('')}</datalist>
+    <div class="field"><span>棚</span>
+      <button class="btn" id="easy-shelf-btn" data-action="easy-move">${esc(shelfOf(c)?.name || '')}　別の棚へ移動</button>
+    </div>
     ${sampleBox(c, true)}
     <div class="estack">
-      <button class="btn" data-action="easy-move">ほかのたなへ うごかす</button>
-      <button class="btn danger" data-action="easy-del">けす</button>
-      <button class="btn" data-action="close">とじる</button>
+      <button class="btn danger" data-action="easy-del">${ic('trash')} 削除</button>
+      <button class="btn" data-action="close">閉じる</button>
     </div>`);
 }
 
@@ -281,7 +409,7 @@ async function easyRemove(c) {
   state.cards = state.cards.filter((x) => x.id !== c.id);
   if (c.photo) syncAssets(await Store.loadAssets());
   closeModal();
-  toast('けしたよ');
+  toast('削除しました');
   render();
 }
 
@@ -290,12 +418,12 @@ async function easyQty(d) {
   if (!c) return;
   const qty = Math.min(999, c.qty + d);
   if (qty <= 0) {
-    if (confirm('けす？')) await easyRemove(c);
+    if (confirm('このカードを削除しますか？')) await easyRemove(c);
     return;
   }
   if (qty === c.qty) return;
   await saveCard({ ...c, qty });
-  $('#easy-qty').textContent = `${qty}まい`;
+  $('#easy-qty').textContent = `${qty}枚`;
   render();
 }
 
@@ -303,10 +431,10 @@ function easyMoveList() {
   const c = cardById(detailId);
   const here = c && shelfOf(c);
   const others = state.folders.filter((f) => f !== here);
-  openModal(`<h3>どのたなに うごかす？</h3>
+  openModal(`<h3>移動先の棚</h3>
     ${others.length ? `<div class="estack" id="easy-move-list">${others.map((f) => `<button class="btn" data-action="easy-move-to" data-id="${esc(f.id)}">${esc(f.name)}</button>`).join('')}</div>`
-      : '<p id="easy-move-none">ほかの たなが ありません。さきに たなを つくってね。</p>'}
-    <div class="estack"><button class="btn" data-action="easy-card" data-id="${esc(detailId)}">もどる</button></div>`);
+      : '<p id="easy-move-none">ほかの棚がありません。先に棚を作ってください。</p>'}
+    <div class="estack"><button class="btn" data-action="easy-card" data-id="${esc(detailId)}">戻る</button></div>`);
 }
 
 async function easyMoveTo(folderId) {
@@ -317,7 +445,7 @@ async function easyMoveTo(folderId) {
   const clash = state.cards.some((x) => x.setId === set.id && x.no === c.no);
   await saveCard({ ...c, setId: set.id, no: clash ? nextCardNo(set.id) : c.no });
   closeModal();
-  toast(`「${f.name}」に うごかしたよ`);
+  toast(`「${f.name}」に移動しました`);
   render();
 }
 
@@ -327,5 +455,5 @@ async function setMode(mode) {
   state.binder = null;
   state.tab = 'settings';
   render();
-  toast(state.mode === 'detail' ? 'くわしいモードに しました' : 'かんたんモードに しました');
+  toast(state.mode === 'detail' ? '詳細モードにしました' : 'かんたんモードにしました');
 }

@@ -145,7 +145,7 @@ test('かざる：じぶんの写真と「このたなのカードから」で�
   expect(w.errors).toEqual([]);
 });
 
-test('たなのタイルを長押しすると かざる画面が開く（ひらかない）', async ({ page }) => {
+test('たなのタイルを長押しすると ⋯メニューが開く（ひらかない）', async ({ page }) => {
   await page.goto('/');
   await makeShelf(page, 'ほしぞら');
   await page.click('[data-action=easy-back]');
@@ -155,8 +155,11 @@ test('たなのタイルを長押しすると かざる画面が開く（ひら�
   await page.mouse.down();
   await page.waitForTimeout(900);
   await page.mouse.up();
-  await expect(page.locator('#deco-preview')).toBeVisible();
+  // 長押しは ⋯メニューを出す（デコはそこから開く。Issue #60）
+  await expect(page.locator('#shelf-menu')).toBeVisible();
   await expect(page.locator('#easy-shelf-name')).toHaveCount(0);
+  await page.click('#shelf-menu [data-action=deco-open]');
+  await expect(page.locator('#deco-preview')).toBeVisible();
   await page.click('#modal [data-action=close]');
   // ふつうに おすと たなが ひらく
   await tile.click();
