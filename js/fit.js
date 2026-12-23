@@ -224,9 +224,12 @@ const FitUi = (() => {
           cur.data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
           const r = findCorners(canvas);
           cur.corners = r.corners; cur.found = r.found;
+          cur.whole = !r.found && CardFit.isCardShaped(canvas.width, canvas.height); // カードだけの画像は、切り抜かず全体を使う
+          if (cur.whole) cur.corners = CardFit.wholeCorners(canvas.width, canvas.height);
           drawPreview();
           q('#fit-note').textContent = r.found
             ? 'カードを見つけて、まっすぐにしました'
+            : cur.whole ? 'カードだけの写真のようなので、全体をそのまま使います。「角を動かす」で直せます'
             : 'カードが見つからなかったので、中央を切り抜きました。「角を動かす」で直せます';
           q('#fit-msg').hidden = true;
           q('#fit-main').hidden = false;
@@ -237,7 +240,7 @@ const FitUi = (() => {
   }
 
   // いま開いている確認画面の様子（テスト用）。corners は元の写真（長い辺 1600px 以下）の上の座標
-  const current = () => (cur && cur.corners ? { corners: cur.corners.map((p) => ({ ...p })), width: cur.src.width, height: cur.src.height, found: cur.found, edited: cur.edited } : null);
+  const current = () => (cur && cur.corners ? { corners: cur.corners.map((p) => ({ ...p })), width: cur.src.width, height: cur.src.height, found: cur.found, whole: !!cur.whole, edited: cur.edited } : null);
 
   return { run, current };
 })();

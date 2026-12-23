@@ -1644,18 +1644,24 @@ function lookupInList(no, setId) {
 }
 
 // 読み取った文字 → 確認画面に出す内容（画面に関係しない部分）
-function interpretScan(text, setId) {
+// scan は、文字（画像全体）か、CardOcr.recognize の結果 { text, no, rarity }（すみから読んだ番号・レアリティ）
+function interpretScan(scan, setId) {
+  const { text = '', no: cornerNo = '', rarity: cornerRarity = '' } = typeof scan === 'string' ? { text: scan } : scan || {};
   const set = setById(setId);
   const rules = set?.rules?.length ? set.rules : state.sets.flatMap((s) => s.rules || []);
-  const no = CardOcr.findNoCandidates(text, rules, Store.ruleNo)[0] || '';
-  const read = CardOcr.findNameCandidate(text);
+  const no = cornerNo || CardOcr.findNoCandidates(text, rules, Store.ruleNo)[0] || '';
+  const read = CardOcr.findNameCandidate(text); // 日本語らしくない文字は入らない（空のまま）
   const hit = lookupInList(no, setId);
+  const rarity = hit?.rarity || (cornerNo && cornerNo === no ? cornerRarity : '');
   return {
     no, noFrom: no ? '読み取り' : '',
     name: hit ? hit.name : read, nameFrom: hit ? '一覧から' : read ? '読み取り' : '',
-    rarity: hit?.rarity || '', rarityFrom: hit?.rarity ? '一覧から' : '',
+    rarity, rarityFrom: hit?.rarity ? '一覧から' : rarity ? '読み取り' : '',
   };
 }
+
+// 同じ棚の番号から学んだ番号の形（Issue #67）。この棚を先に、ほかの棚も使う
+const knownShapes = (setId) => CardOcr.learnShapes([...state.cards.filter((c) => c.setId === setId), ...state.cards.filter((c) => c.setId !== setId)].map((c) => c.no));
 
 // 同じ番号で、もう持っているカード（同じまとまりの中だけ）。かんたん・くわしい、どちらの読み取りも これを使う（Issue #48）
 const ownedByNo = (no, setId) => (no ? state.cards.find((c) => c.setId === setId && c.no === no && c.qty > 0) || null : null);
@@ -1713,7 +1719,7 @@ async function startScan(file) {
       const m = $('#scan-msg'), b = $('#scan-bar');
       if (m) m.textContent = msg;
       if (b) b.value = pct || 0;
-    });
+    }, { shapes: knownShapes(ctx.setId) });
   } catch { failed = true; }
   if (session.cancelled || scanSession !== session) { URL.revokeObjectURL(photo.url); return; }
   scanSession = null;
