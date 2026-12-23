@@ -18,6 +18,7 @@ function bulkMenu() {
   openModal(`<h3>カードを追加</h3>
     <div class="estack" id="add-menu">
       <label class="btn primary filebtn easycam">${ic('camera')} 1枚撮る${easyCamInput}</label>
+      <label class="btn filebtn easycam" id="shoot-pick">${ic('camera')} 続けて撮る<input type="file" accept="image/*" capture="environment" data-action="shoot-photo" class="vh"></label>
       <label class="btn filebtn easycam" id="bulk-pick">${ic('image')} 写真をまとめて選ぶ<input type="file" accept="image/*" multiple data-action="bulk-photos" class="vh"></label>
       <button type="button" class="btn" data-action="close">キャンセル</button>
     </div>`);
@@ -54,42 +55,13 @@ async function startBulk(fileList) {
     <p id="bulk-progress" role="status" data-done="0"></p>
     <progress id="bulk-bar" max="${files.length}" value="0" aria-label="進み具合"></progress>
     ${picked > BULK_MAX ? `<p class="notice" id="bulk-limit" role="alert">${picked}枚選ばれました。1回に選べるのは${BULK_MAX}枚までなので、最初の${BULK_MAX}枚だけ使います。</p>` : ''}
-    <p class="muted small">番号が読めなかったカードは、自動の番号になります。まちがいは、ここで直せます。「まとめて追加」を押すまで、何も保存されません。</p>
-    <ul class="blist" id="bulk-list"></ul>
-    <div class="actions"><div class="right">
-      <button type="button" class="btn" data-action="bulk-cancel">やめる</button>
-      <button type="button" class="btn primary" id="bulk-save" data-action="bulk-save" disabled>まとめて追加</button>
-    </div></div>`);
+    ${bulkBodyHtml()}`);
   bulkProgress();
   const shapes = knownShapes(set.id);
   for (const file of files) {
     if (bulk !== mine) return; // 閉じられた
-    const row = { key: 'b' + (++bulkSeq), no: '', name: '', rarity: '', blob: null, url: '', force: null, removed: false, error: false, ready: false };
-    mine.rows.push(row);
-    try {
-      const fit = await FitUi.auto(file); // 確認画面は出さない
-      row.blob = fit.blob;
-      row.url = URL.createObjectURL(fit.blob);
-      if (bulk !== mine) { URL.revokeObjectURL(row.url); return; }
-      bulkAddRow(row);
-      let text = '';
-      if (!window.__bulkNoRead) { // （テスト用：読み取りを止める）
-        const session = { cancelled: false, worker: null };
-        mine.session = session;
-        try { text = await CardOcr.recognize(fit.image, session, () => {}, { shapes }); } catch { text = ''; }
-        mine.session = null;
-      }
-      fit.image = null; // 大きい画像はすぐ手放す。持つのは保存用の小さい画像だけ
-      if (bulk !== mine) return;
-      const found = interpretScan(text, set.id);
-      Object.assign(row, { no: found.no, name: found.name, rarity: found.rarity });
-    } catch {
-      row.error = true;
-      if (!row.url) bulkAddRow(row);
-    }
+    if (!(await bulkProcess(mine, file, shapes))) return;
     mine.done++;
-    row.ready = true;
-    bulkRowUpdate(row, true);
     bulkProgress();
   }
   if (bulk !== mine) return;
@@ -97,12 +69,53 @@ async function startBulk(fileList) {
   bulkProgress();
 }
 
+// 一覧と下のボタン（まとめて選ぶ・続けて撮る で同じ）
+function bulkBodyHtml() {
+  return `<p class="muted small">番号が読めなかったカードは、自動の番号になります。まちがいは、ここで直せます。「まとめて追加」を押すまで、何も保存されません。</p>
+    <ul class="blist" id="bulk-list"></ul>
+    <div class="actions"><div class="right">
+      <button type="button" class="btn" data-action="bulk-cancel">やめる</button>
+      <button type="button" class="btn primary" id="bulk-save" data-action="bulk-save" disabled>まとめて追加</button>
+    </div></div>`;
+}
+
+// 1枚を 整える → 読み取り → 照らし合わせ して、一覧に1行足す（まとめて選ぶ・続けて撮る の共通の処理）。閉じられたら false
+async function bulkProcess(mine, file, shapes) {
+  const row = { key: 'b' + (++bulkSeq), no: '', name: '', rarity: '', blob: null, url: '', force: null, removed: false, error: false, ready: false };
+  mine.rows.push(row);
+  try {
+    const fit = await FitUi.auto(file); // 確認画面は出さない
+    row.blob = fit.blob;
+    row.url = URL.createObjectURL(fit.blob);
+    if (bulk !== mine) { URL.revokeObjectURL(row.url); return false; }
+    bulkAddRow(row);
+    let text = '';
+    if (!window.__bulkNoRead) { // （テスト用：読み取りを止める）
+      const session = { cancelled: false, worker: null };
+      mine.session = session;
+      try { text = await CardOcr.recognize(fit.image, session, () => {}, { shapes }); } catch { text = ''; }
+      mine.session = null;
+    }
+    fit.image = null; // 大きい画像はすぐ手放す。持つのは保存用の小さい画像だけ
+    if (bulk !== mine) return false;
+    const found = interpretScan(text, mine.setId);
+    Object.assign(row, { no: found.no, name: found.name, rarity: found.rarity });
+  } catch {
+    row.error = true;
+    if (!row.url) bulkAddRow(row);
+  }
+  row.ready = true;
+  bulkRowUpdate(row, true);
+  mine.last = row;
+  return true;
+}
+
 function bulkProgress() {
   const b = bulk;
   if (!b) return;
   const p = $('#bulk-progress');
   if (p) {
-    p.textContent = b.finished ? `${b.total} / ${b.total} 枚 処理が終わりました` : `${b.done} / ${b.total} 枚 処理中…`;
+    p.textContent = b.shoot ? `${bulkLive().length}枚撮りました` : b.finished ? `${b.total} / ${b.total} 枚 処理が終わりました` : `${b.done} / ${b.total} 枚 処理中…`;
     p.dataset.done = String(b.done);
     p.dataset.state = b.finished ? 'finished' : 'working';
   }
@@ -245,4 +258,96 @@ async function saveBulk() {
   openModal(`<h3 id="bulk-done" role="status">${count}枚追加しました</h3>
     <p id="bulk-done-detail">（新しいカード ${added.size} 種類・枚数を増やした ${increased.size} 種類）</p>
     <div class="estack"><button class="btn primary" data-action="close">完了</button></div>`);
+}
+
+/* ---------- 続けて撮る（Issue #86）：撮るたびに1枚ずつ、同じ処理（bulkProcess）で同じ一覧にためる ---------- */
+
+// 「続けて撮る」のカメラ入力。最初の1枚で画面を開き、2枚目からは同じ画面にためる
+async function shootPhoto(file) {
+  if (!file || !/^image\//.test(file.type)) { toast('写真（画像のファイル）を選んでください'); return; }
+  if (bulk && bulk.shoot) { await shootAdd(file); return; }
+  const f = state.binder && folderById(state.binder.id);
+  if (!f) return;
+  let set;
+  try { set = await shelfSet(f); } catch (err) { toast(err.message || '追加できませんでした'); return; }
+  dropBulk();
+  const mine = { setId: set.id, rows: [], total: 0, done: 0, finished: false, cancelled: false, session: null, shoot: true, busy: false, last: null, shapes: knownShapes(set.id) };
+  bulk = mine;
+  openModal(`<h3 id="shoot-title">続けて撮る</h3>
+    <div id="shoot-panel">
+      <p id="shoot-count" role="status"></p>
+      <div id="shoot-card" class="brow" hidden></div>
+      <p class="notice" id="shoot-max" role="alert" hidden>${BULK_MAX}枚になりました。これ以上は撮れないので、「終わる」を押してください。</p>
+      <div class="estack">
+        <label class="btn primary big filebtn" id="shoot-next">${ic('camera')} 次を撮る<input type="file" accept="image/*" capture="environment" data-action="shoot-photo" class="vh"></label>
+        <div class="bact">
+          <button type="button" class="btn" id="shoot-fix" data-action="shoot-fix">直す</button>
+          <button type="button" class="btn" id="shoot-end" data-action="shoot-end">終わる</button>
+        </div>
+      </div>
+    </div>
+    <div id="shoot-list" hidden>
+      <p id="bulk-progress" role="status" data-done="0"></p>
+      ${bulkBodyHtml()}
+      <div class="estack"><button type="button" class="btn" id="shoot-back" data-action="shoot-back">続けて撮る</button></div>
+    </div>`);
+  await shootAdd(file);
+}
+
+async function shootAdd(file) {
+  const b = bulk;
+  if (!b || !b.shoot || b.busy) return;
+  if (b.rows.filter((r) => !r.removed).length >= BULK_MAX) { shootRefresh(); return; }
+  b.busy = true;
+  shootRefresh();
+  const ok = await bulkProcess(b, file, b.shapes);
+  if (!ok || bulk !== b) return;
+  b.busy = false;
+  b.total = b.done = b.rows.length;
+  shootRefresh();
+}
+
+function shootRefresh() {
+  const b = bulk;
+  if (!b || !b.shoot) return;
+  const n = bulkLive().length;
+  const full = b.rows.filter((r) => !r.removed).length >= BULK_MAX;
+  $('#shoot-count').textContent = b.busy ? `${n + 1}枚目を読み取り中…` : `${n}枚撮りました`;
+  const card = $('#shoot-card');
+  const row = b.last && !b.last.removed ? b.last : null;
+  card.hidden = !row || b.busy;
+  if (row && !b.busy) {
+    const label = row.error ? '読み込めませんでした' : `${row.no.trim() || '番号なし'}${row.name.trim() ? ' ' + row.name.trim() : ''}`;
+    card.innerHTML = `<span class="bth" style="${row.url ? esc(`background-image:url(${row.url})`) : ''}" role="img" aria-label="写真"></span>
+      <div class="bfields"><strong class="sc-name">${esc(label)}</strong><span class="bstat sc-stat">${esc(row.error ? '' : bulkStatusText(row))}</span></div>`;
+  }
+  const off = b.busy || full;
+  $('#shoot-next').classList.toggle('disabled', off);
+  $('#shoot-next input').disabled = off;
+  $('#shoot-max').hidden = !full;
+  $('#shoot-fix').disabled = b.busy;
+  $('#shoot-end').disabled = b.busy;
+}
+
+// 一覧を見せる。「直す」は直したあと撮影に戻れる。「終わる」は撮影を終えて、まとめて追加へ
+function shootShowList(finish) {
+  const b = bulk;
+  if (!b || !b.shoot || b.busy) return;
+  b.finished = true;
+  b.total = b.done = b.rows.length;
+  $('#shoot-panel').hidden = true;
+  $('#shoot-list').hidden = false;
+  $('#shoot-back').hidden = !!finish;
+  $('#shoot-title').textContent = 'まとめて追加';
+  bulkProgress();
+}
+
+function shootBack() {
+  const b = bulk;
+  if (!b || !b.shoot) return;
+  b.finished = false;
+  $('#shoot-list').hidden = true;
+  $('#shoot-panel').hidden = false;
+  $('#shoot-title').textContent = '続けて撮る';
+  shootRefresh();
 }

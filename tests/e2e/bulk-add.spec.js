@@ -84,7 +84,8 @@ test('メニュー：「＋」で「1枚撮る」と「写真をまとめて選�
   await page.click('#fab');
   await expect(page.locator('#add-menu')).toContainText('1枚撮る');
   const cam = page.locator('#add-menu input[capture]');
-  await expect(cam).toHaveCount(1);
+  await expect(cam).toHaveCount(2); // 「1枚撮る」と「続けて撮る」（Issue #86）
+  await expect(page.locator('#add-menu')).toContainText('続けて撮る');
   await expect(page.locator('#bulk-pick input')).toHaveAttribute('multiple', '');
   expect(await page.locator('#bulk-pick input').getAttribute('capture')).toBeNull();
   await page.click('#add-menu [data-action=close]');
