@@ -75,7 +75,7 @@ test('14日たつとお知らせが出て、「あとで」で消え、その日
   await page.goto('/');
   await addCard(page);
   // 一度もバックアップしていない → お知らせが出る
-  await expect(page.locator('#backup-notice')).toContainText('しばらくバックアップしていません');
+  await expect(page.locator('#backup-notice')).toContainText('バックアップしていません');
   // バックアップすると消える
   const dl = page.waitForEvent('download');
   await page.click('#backup-notice [data-action=export]');
@@ -119,6 +119,8 @@ test('ホーム画面に追加の案内：Android と iPhone で手順が違い�
 test('初めてカードを登録したあとにも案内が出る', async ({ page }) => {
   await page.goto('/');
   await addCard(page);
+  await expect(page.locator('#a2hs-hint')).toHaveCount(0); // 同時には出ない：まずバックアップ
+  await page.click('[data-action=backup-later]');
   await expect(page.locator('#a2hs-hint')).toBeVisible();
   await page.click('[data-action=a2hs-off]');
   await expect(page.locator('#a2hs-hint')).toHaveCount(0);
@@ -152,6 +154,8 @@ test('360px幅・ダークモードで、お知らせと設定が読めて横ス
   await page.goto('/');
   await addCard(page);
   await expect(page.locator('#backup-notice')).toBeVisible();
+  await expect(page.locator('#a2hs-hint')).toHaveCount(0);
+  await page.click('[data-action=backup-later]');
   await expect(page.locator('#a2hs-hint')).toBeVisible();
   const over = () => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   expect(await over()).toBe(false);

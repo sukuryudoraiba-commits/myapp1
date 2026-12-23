@@ -141,7 +141,8 @@ function normFolder(f, i = 0, assetIds = null) {
   const ic = f.icon || {};
   const has = (v) => typeof v === 'string' && v && (!assetIds || assetIds.has(v));
   let icon = { type: 'emoji', value: FOLDER_EMOJIS[0] };
-  if (ic.type === 'emoji' && FOLDER_EMOJIS.includes(ic.value)) icon = { type: 'emoji', value: ic.value };
+  if (ic.type === 'none') icon = { type: 'none', value: '' };
+  else if (ic.type === 'emoji' && FOLDER_EMOJIS.includes(ic.value)) icon = { type: 'emoji', value: ic.value };
   else if (ic.type === 'stamp') {
     icon = {
       type: 'stamp', value: '',

@@ -89,7 +89,7 @@ function decoForm(fid) {
               : '<p class="muted" id="deco-nocards">写真のあるカードがまだありません</p>'}
           </div>
           <div class="field"><span>マーク</span>
-            <div class="swatches" id="deco-marks">${Store.FOLDER_EMOJIS.map((e) => decoBtn('emoji', e, 'マーク：' + e, '', e)).join('')}</div>
+            <div class="swatches" id="deco-marks">${decoBtn('none', '', 'マークなし', '', 'なし')}${Store.FOLDER_EMOJIS.map((e) => decoBtn('emoji', e, 'マーク：' + e, '', e)).join('')}</div>
           </div>
         </div>
       </div>
@@ -124,7 +124,7 @@ function decoRefresh() {
   mark('#deco-patterns .sw', (b) => d.cover.type === 'pattern' && b.dataset.v === d.cover.pattern);
   mark('#deco-pbase .sw', (b) => d.cover.type === 'pattern' && b.dataset.v === d.cover.value);
   mark('#deco-cards .sw', () => false);
-  mark('#deco-marks .sw', (b) => d.icon.type === 'emoji' && b.dataset.v === d.icon.value);
+  mark('#deco-marks .sw', (b) => (d.icon.type === 'emoji' && b.dataset.v === d.icon.value) || (d.icon.type === 'none' && b.dataset.action === 'deco-none'));
   mark('[data-action=deco-where]', (b) => b.dataset.v === d.where);
   $('#deco-cover-pane').hidden = d.where === 'inside';
   $('#deco-inside-note').hidden = d.where !== 'inside';

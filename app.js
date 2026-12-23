@@ -25,6 +25,7 @@ const ICON_PATHS = {
   upload: '<path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 19.5h14"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
   stack: '<rect x="4" y="9" width="13" height="11" rx="2.5"/><path d="M7 6h12a1 1 0 0 1 1 1v10"/><path d="M9.5 3.5H20"/>',
   copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"/>',
   heart: '<path d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.6 4.2 4.2 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
@@ -214,6 +215,7 @@ function stampHtml(ic) {
   return `<span class="stamp" aria-hidden="true"><svg viewBox="0 0 100 100" fill="${esc(ic.color)}">${STAMP_PATHS[ic.shape] || STAMP_PATHS.circle}</svg><b>${esc(ic.text)}</b></span>`;
 }
 function iconHtml(ic) {
+  if (ic.type === 'none') return '';
   if (ic.type === 'stamp') return stampHtml(ic);
   if (ic.type === 'image') { const u = assetUrl(ic.value); return u ? `<img class="icimg" alt="" src="${esc(u)}">` : '🖼️'; }
   return esc(ic.value);
@@ -236,7 +238,7 @@ async function ensureBinders() {
     const n = state.folders.length;
     const f = await Store.saveFolder({
       id: uid(), name: s.name, order: Math.max(-1, ...state.folders.map((x) => x.order)) + 1, createdAt: Date.now(), pocketsPerPage: 9, catalogIds: [s.id],
-      icon: { type: 'emoji', value: Store.FOLDER_EMOJIS[0] },
+      icon: { type: 'none', value: '' },
       cover: { type: 'color', value: Store.FOLDER_COLORS[n % Store.FOLDER_COLORS.length] },
     });
     state.folders.push(f);
@@ -310,7 +312,7 @@ const BACKUP_DAYS = 14;
 const DAY_MS = 86400000;
 function keepGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
 function keepSet(k, v) { try { localStorage.setItem(k, v); } catch { /* 保存できなくても動く */ } }
-const keep = { persisted: null, usage: null, showA2hs: false };
+const keep = { persisted: null, usage: null, showA2hs: false, howOpen: false };
 const dayKey = () => { const d = new Date(Date.now()); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const isStandalone = () => navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
@@ -341,19 +343,25 @@ function a2hsHtml() {
       <button class="btn small" data-action="a2hs-off">今は表示しない</button>
     </div>`;
 }
+// お知らせは細い帯を一度に1つだけ（優先：バックアップ → ホーム画面に追加）。右の × は「あとで／今は表示しない」
+function stripHtml(id, text, mid, closeAction, closeLabel, extra = '') {
+  return `<div class="strip-wrap"><div class="strip" id="${id}" role="group">
+      <span class="stx">${text}</span>${mid}
+      <button type="button" class="stclose" data-action="${closeAction}" aria-label="${closeLabel}">${ic('x')}</button>
+    </div>${extra}</div>`;
+}
 function hintsHtml() {
-  let h = '';
   if (state.tab === 'home' && !state.binder && needBackupNotice()) {
-    h += `<div class="notice keep-hint" id="backup-notice">
-      <b>しばらくバックアップしていません</b>
-      <div class="row"><button class="btn small primary" data-action="export">バックアップする</button>
-      <button class="btn small" data-action="backup-later">あとで</button></div>
-    </div>`;
+    return stripHtml('backup-notice', 'バックアップしていません',
+      '<button type="button" class="btn small primary" data-action="export">バックアップする</button>', 'backup-later', 'あとで');
   }
   // かんたんモードでは、マイ棚の画面だけに出す（棚の中でカードを押し下げない）
   const a2hsHere = isEasy() ? state.tab === 'home' && !state.binder : state.tab !== 'settings';
-  if (keep.showA2hs && a2hsHere && showA2hs()) h += a2hsHtml();
-  return h;
+  if (!(keep.showA2hs && a2hsHere && showA2hs())) return '';
+  return stripHtml('a2hs-hint', 'ホーム画面に追加すると安心です',
+    `<button type="button" class="btn small" data-action="a2hs-how" aria-expanded="${keep.howOpen}" aria-controls="a2hs-steps">やり方</button>`,
+    'a2hs-off', '今は表示しない',
+    keep.howOpen ? `<p class="small ststeps" id="a2hs-steps">${a2hsSteps()}</p>` : '');
 }
 async function initKeep() {
   const st = navigator.storage;
@@ -1388,7 +1396,7 @@ function swatchHtml(kind, value, label, style, text = '') {
 }
 
 function folderForm(folder) {
-  const f = folder || { id: '', name: '', icon: { type: 'emoji', value: Store.FOLDER_EMOJIS[0] }, cover: { type: 'color', value: Store.FOLDER_COLORS[0] }, pocketsPerPage: 9, catalogIds: [] };
+  const f = folder || { id: '', name: '', icon: { type: 'none', value: '' }, cover: { type: 'color', value: Store.FOLDER_COLORS[0] }, pocketsPerPage: 9, catalogIds: [] };
   releasePending();
   folderDraft = {
     icon: { ...f.icon }, cover: { ...f.cover },
@@ -1401,7 +1409,7 @@ function folderForm(folder) {
       <div class="preview" id="folder-preview"></div>
       <label>バインダーの名前<input name="name" required maxlength="40" value="${esc(f.name)}" placeholder="例：おきにいり"></label>
       <div class="field"><span>アイコン</span>
-        <div class="swatches" id="icon-pane">${Store.FOLDER_EMOJIS.map((e) => swatchHtml('emoji', e, e, '', e)).join('')}</div>
+        <div class="swatches" id="icon-pane">${swatchHtml('none', '', 'マークなし', '', 'なし')}${Store.FOLDER_EMOJIS.map((e) => swatchHtml('emoji', e, e, '', e)).join('')}</div>
       </div>
       <div class="field"><span>スタンプを作る（形・色・文字）</span>
         <div class="swatches" id="shape-pane">${Store.STAMP_SHAPES.map((sh) => swatchHtml('shape', sh, 'スタンプの形：' + SHAPE_NAMES[sh], '', stampHtml({ shape: sh, color: '#8a7b86', text: '' }))).join('')}</div>
@@ -1454,7 +1462,7 @@ function refreshFolderPreview() {
   const name = $('#modal input[name=name]')?.value.trim() || '';
   $('#folder-preview').innerHTML = coverHtml({ icon: d.icon, cover: d.cover }, null) + `<div class="nm">${esc(name || 'なまえ')}</div>`;
   const mark = (sel, on) => document.querySelectorAll(sel).forEach((b) => { const v = on(b); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); });
-  mark('#icon-pane .sw', (b) => d.icon.type === 'emoji' && b.dataset.v === d.icon.value);
+  mark('#icon-pane .sw', (b) => (d.icon.type === 'emoji' && b.dataset.v === d.icon.value) || (d.icon.type === 'none' && b.dataset.action === 'pick-none'));
   mark('#shape-pane .sw', (b) => d.icon.type === 'stamp' && b.dataset.v === d.stamp.shape);
   mark('#stampcolor-pane .sw', (b) => d.icon.type === 'stamp' && b.dataset.v === d.stamp.color);
   mark('#pattern-pane .sw', (b) => d.cover.type === 'pattern' && b.dataset.v === d.cover.pattern);
@@ -1822,6 +1830,7 @@ async function onClick(e) {
     case 'deco-grad': decoDraft.cover = { type: 'gradient', value: el.dataset.v }; decoRefresh(); break;
     case 'deco-pattern': decoDraft.pattern.pattern = el.dataset.v; decoDraft.cover = { type: 'pattern', ...decoDraft.pattern }; decoRefresh(); break;
     case 'deco-pbase': decoDraft.pattern.value = el.dataset.v; decoDraft.cover = { type: 'pattern', ...decoDraft.pattern }; decoRefresh(); break;
+    case 'deco-none': decoDraft.icon = { type: 'none', value: '' }; decoRefresh(); break;
     case 'deco-emoji': decoDraft.icon = { type: 'emoji', value: el.dataset.v }; decoRefresh(); break;
     case 'deco-cardphoto': await decoCardPhoto(el.dataset.v); break;
     case 'deco-save': await decoSave(); break;
@@ -1874,6 +1883,7 @@ async function onClick(e) {
     case 'binder-prev': state.binder.page -= 1; render(); break;
     case 'binder-next': state.binder.page += 1; render(); break;
     case 'edit-folder': folderForm(folderById(id)); break;
+    case 'pick-none': folderDraft.icon = { type: 'none', value: '' }; refreshFolderPreview(); break;
     case 'pick-emoji': folderDraft.icon = { type: 'emoji', value: el.dataset.v }; refreshFolderPreview(); break;
     case 'pick-shape': folderDraft.stamp.shape = el.dataset.v; useStamp(); break;
     case 'pick-stampcolor': folderDraft.stamp.color = el.dataset.v; useStamp(); break;
@@ -2008,6 +2018,7 @@ async function onClick(e) {
       break;
     }
     case 'backup-later': keepSet(KEEP.laterDay, dayKey()); render(); break;
+    case 'a2hs-how': keep.howOpen = !keep.howOpen; render(); break;
     case 'a2hs-off': keepSet(KEEP.a2hsOff, '1'); keep.showA2hs = false; render(); break;
     case 'a2hs-on': keepSet(KEEP.a2hsOff, '0'); render(); break;
     case 'export-share': {
