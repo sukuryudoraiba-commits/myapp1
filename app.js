@@ -345,6 +345,8 @@ function openModal(html) {
   histSync();
 }
 function closeModal() {
+  if (!bulkConfirmClose()) return; // まとめて追加の途中は、閉じる前に確認する（Issue #80）
+  dropBulk();
   if (scanSession) { CardOcr.cancel(scanSession); scanSession = null; } // 読み取り中に閉じたら、読み取りもやめる
   if (scanDraft?.photo?.url) { URL.revokeObjectURL(scanDraft.photo.url); scanDraft = null; }
   dropEasyDraft();
@@ -1990,7 +1992,11 @@ async function onClick(e) {
     case 'deco-in-pbase': decoInBg('pattern', null, el.dataset.v); break;
     case 'deco-in-layout': decoDraft.inside.layout = el.dataset.v; decoRefresh(); break;
     case 'deco-in-frame': decoDraft.inside.frame = el.dataset.v; decoRefresh(); break;
-    case 'easy-add': $('#view .easycam input')?.click(); break; // 右下の「＋」＝カメラを開く（棚の中の追加はこれだけ）
+    case 'easy-add': bulkMenu(); break; // 右下の「＋」＝小さなメニュー（1枚撮る／写真をまとめて選ぶ。Issue #80）
+    case 'bulk-cancel': closeModal(); break;
+    case 'bulk-save': await saveBulk(); break;
+    case 'bulk-toggle': bulkToggle(el.dataset.key); break;
+    case 'bulk-remove': bulkRemove(el.dataset.key); break;
     case 'shelf-menu': shelfMenu(id); break;
     case 'shelf-goal': goalForm(id); break;
     case 'goal-clear': await goalSave(id, null); break;
@@ -2301,9 +2307,17 @@ async function onChange(e) {
     return;
   }
   if (t.dataset.action === 'mode-toggle') { await setMode(t.checked ? 'detail' : 'easy'); return; }
+  if (t.dataset.action === 'bulk-photos' && t.files.length) {
+    const files = Array.from(t.files);
+    t.value = '';
+    closeModal();
+    await startBulk(files);
+    return;
+  }
   if (t.dataset.action === 'easy-photo' && t.files[0]) {
     const file = t.files[0];
     t.value = '';
+    if ($('#add-menu')) closeModal(); // 「＋」のメニューを閉じてから進む
     await startEasyAdd(file, t.dataset.no || '');
     return;
   }
@@ -2403,6 +2417,7 @@ async function onChange(e) {
 
 function onInput(e) {
   const t = e.target;
+  if (t.closest?.('#bulk-list')) { bulkEdit(t); return; }
   if (t.id === 'shelf-q') { state.shelfQ = t.value; state.shelfPage = 0; refreshShelfList(); return; }
   if (t.name === 'name' && t.closest('[data-form=folder]')) refreshFolderPreview();
   if (easyDraft && t.closest('[data-form=easy-add]')) { // 自分で書いた欄は、読み取りで上書きしない

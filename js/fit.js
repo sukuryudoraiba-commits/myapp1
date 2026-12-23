@@ -53,9 +53,9 @@ const FitUi = (() => {
   }
 
   // 4つの角でまっすぐにして、明るさをととのえた canvas
-  function render(side) {
+  function render(side, st = cur) {
     const { w, h } = CardFit.outSize(side);
-    const out = CardFit.warp(cur.data, cur.corners, w, h);
+    const out = CardFit.warp(st.data, st.corners, w, h);
     CardFit.enhance(out);
     const cv = makeCanvas(w, h);
     cv.getContext('2d').putImageData(new ImageData(out.data, w, h), 0, 0);
@@ -242,5 +242,22 @@ const FitUi = (() => {
   // いま開いている確認画面の様子（テスト用）。corners は元の写真（長い辺 1600px 以下）の上の座標
   const current = () => (cur && cur.corners ? { corners: cur.corners.map((p) => ({ ...p })), width: cur.src.width, height: cur.src.height, found: cur.found, whole: !!cur.whole, edited: cur.edited } : null);
 
-  return { run, current };
+  // 確認画面を出さずに、自動の結果をそのまま使う（まとめて追加用。Issue #80）。1枚ずつ呼ぶ。
+  // 返すのは run と同じ { blob（保存用 520px）, image（読み取り用）}。大きい canvas は返す前に手放す
+  async function auto(file) {
+    const img = await loadImage(file);
+    const canvas = shrink(img, SRC_SIDE);
+    const st = { data: canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height), corners: null };
+    const r = findCorners(canvas);
+    st.corners = !r.found && CardFit.isCardShaped(canvas.width, canvas.height) ? CardFit.wholeCorners(canvas.width, canvas.height) : r.corners;
+    canvas.width = canvas.height = 1;
+    const big = render(READ_SIDE, st);
+    const s = CardFit.outSize(SAVE_SIDE);
+    const small = makeCanvas(s.w, s.h);
+    small.getContext('2d').drawImage(big, 0, 0, s.w, s.h);
+    try { return { blob: await toBlob(small), image: await toBlob(big), mode: 'auto' }; }
+    finally { big.width = big.height = 1; small.width = small.height = 1; st.data = null; }
+  }
+
+  return { run, auto, current };
 })();

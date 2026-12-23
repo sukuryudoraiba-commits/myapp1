@@ -154,8 +154,10 @@ test('写真からカードを追加：名前なしで保存でき、棚に並�
   await expect(page.locator('#easy-cards')).toContainText('ひかるうさぎ');
   await expect(page.locator('#easy-shelf-count')).toHaveText('2枚');
 
-  // 「＋」はカメラ（ファイル選択）を開く
-  const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.click('#fab')]);
+  // 「＋」は小さなメニューを出す（1枚撮る／写真をまとめて選ぶ）。「1枚撮る」はカメラ（ファイル選択）を開く
+  await page.click('#fab');
+  await expect(page.locator('#add-menu')).toContainText('写真をまとめて選ぶ');
+  const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#add-menu label', { hasText: '1枚撮る' }).click()]);
   await fc.setFiles(await makeImg(page, '#33d'));
   await page.click('#fit-ok');
   await page.click('#easy-save');

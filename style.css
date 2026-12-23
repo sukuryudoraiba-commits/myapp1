@@ -606,3 +606,16 @@ body.easy .themefx input { width: 48px; height: 48px; flex: none; margin: 0; }
 .bpocket .ecard .ecn { font-size: 11px; line-height: 1.25; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .bpocket .ecard .eno { font-size: 10px; }
 .toast { bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 100px); } /* 「＋」ボタン（上端が 72px）と重ならない */
+
+/* まとめて追加（Issue #80）：1行＝サムネイル＋番号・名前＋状態とボタン。360pxでも横にはみ出さない */
+.blist { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
+.brow { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 10px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); }
+.brow[data-kind="same"] { border-color: var(--accent, #d65a9c); }
+.bth { display: block; width: 52px; aspect-ratio: 5 / 7; border-radius: 8px; background: var(--line) center/cover no-repeat; }
+.bfields { display: grid; gap: 6px; min-width: 0; }
+.bpair { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 6px; }
+.bpair input { min-width: 0; width: 100%; font-size: 16px; }
+.bact { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.bstat { flex: 1 1 100%; font-size: 14px; color: var(--muted); }
+.bact .btn { min-height: 44px; }
+#bulk-bar { width: 100%; }
