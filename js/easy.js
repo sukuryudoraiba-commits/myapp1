@@ -22,6 +22,20 @@ let pendingDel = null;
 const visibleShelves = () => state.folders.filter((f) => f.id !== pendingDel?.id);
 const moreBtn = (id, name) => `<button class="emore" data-action="shelf-menu" data-id="${esc(id)}" aria-label="棚「${esc(name)}」のメニュー" aria-haspopup="dialog">${ic('dots')}</button>`;
 
+// ---- はじめての案内（Issue #74）：データがない状態で はじめて開いたときだけ。× で閉じたら二度と出さない（localStorage。値がなくても壊れない）
+const guideShown = () => keepGet(KEEP.guideOn) === '1' && keepGet(KEEP.guideOff) !== '1';
+function guideHtml() {
+  if (!guideShown()) return '';
+  const done = [visibleShelves().length > 0, state.cards.some((c) => c.qty > 0), keepGet(KEEP.decoDone) === '1'];
+  const cur = done.indexOf(false);
+  const steps = ['棚を作る（例：シーズン1）', 'カードを撮って追加', 'デコして楽しむ'];
+  return `<section class="notice eguidecard" id="easy-guide" aria-label="はじめての案内">
+    <button type="button" class="stclose gclose" data-action="guide-off" aria-label="案内を閉じる">${ic('x')}</button>
+    <b>はじめての使いかた</b>
+    <ol class="gsteps">${steps.map((t, i) => `<li class="${done[i] ? 'done' : i === cur ? 'now' : ''}"${i === cur ? ' aria-current="step"' : ''}><span class="gmark"${done[i] ? ' role="img" aria-label="終わり"' : ' aria-hidden="true"'}>${done[i] ? ic('check') : i + 1}</span><span class="gtext">${t}</span></li>`).join('')}</ol>
+  </section>`;
+}
+
 function easyHomeHtml() {
   const shelves = visibleShelves();
   const tiles = shelves.map((f) => `
@@ -34,6 +48,7 @@ function easyHomeHtml() {
       ${moreBtn(f.id, f.name)}
     </div>`).join('');
   return `
+    ${guideHtml()}
     <h2 class="etitle">マイ棚</h2>
     ${shelves.length ? '' : '<p class="eguide" id="easy-first">「＋ 棚を作る」を押して、最初の棚を作りましょう。</p>'}
     <div class="etiles" id="easy-shelves">
@@ -129,7 +144,7 @@ function shelfListHtml(f) {
   const total = shelfCards(f).length;
   const list = shelfView(f);
   const hits = state.shelfQ.trim() ? `<p class="ehits" id="easy-hits" role="status">${list.length}件</p>` : '';
-  if (!total) return `<div class="eguide" id="easy-empty"><p>まだカードがありません。</p>${easyCamLabel('primary', 'カードを追加')}</div>`;
+  if (!total) return `<div class="eguide" id="easy-empty"><p>まだカードがありません。下のボタンから、カードを撮って追加できます。</p>${easyCamLabel('primary', 'カードを追加')}</div>`;
   if (!list.length) return `${hits}<p class="eguide" id="easy-nohit">見つかりません</p>`;
   if (insideOf(f).layout === 'binder') return `${hits}${shelfBinderHtml(list)}`;
   return `${hits}<div class="ecards ${state.view.size}" id="easy-cards">${shelfItemsHtml(list)}</div>`;
@@ -516,7 +531,7 @@ async function saveEasyAdd(fd) {
     : { id: uid(), setId: d.setId, no, name, rarity, brand: '', category: '', qty: 1, wish: false, trade: false, memo: '', photo: null, createdAt: Date.now() };
   const first = state.cards.length === 0;
   try { await saveCard(card, { id: d.photo.id, blob: d.photo.blob }); } catch (err) { toast(err.message); return; }
-  if (first) keep.showA2hs = true;
+  if (first) offerA2hs();
   const saved = cardById(card.id);
   closeModal(); // 下書きの写真は、ここで手放す
   render();

@@ -564,3 +564,22 @@ body.easy .ststeps { font-size: 16px; }
 .ecard.emiss { cursor: pointer; position: relative; overflow: hidden; }
 .ecard.emiss .eph { background-color: transparent; border: 2px dashed var(--line); box-shadow: none; opacity: .75; }
 .ecard.emiss .ecn { color: var(--muted); }
+
+/* はじめての案内・足りない番号の小さい枠・バインダーの名前（Issue #74） */
+.eguidecard { position: relative; margin: 8px 0 12px; padding-right: 52px; }
+.eguidecard .gclose { position: absolute; top: 4px; right: 4px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--muted); font-size: 22px; }
+.gsteps { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.gsteps li { display: flex; align-items: center; gap: 10px; min-height: 36px; color: var(--muted); }
+.gsteps .gmark { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font-weight: 700; font-size: 16px; line-height: 1; }
+.gsteps li.now { color: var(--text); font-weight: 700; }
+.gsteps li.now .gmark { border-color: var(--pink-d); background: var(--pink-d); color: #fff; }
+.gsteps li.done .gmark { border-color: var(--pink-d); color: var(--pink-d); }
+.gsteps li.done .gtext { text-decoration: line-through; }
+.ecards.emissg { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.emissg .ecard.emiss { gap: 2px; }
+.emissg .ecard.emiss .eph { border-radius: 8px; padding: 2px; }
+.emissg .ecard.emiss .mno { font-size: 12px; line-height: 1.2; font-weight: 700; max-width: 100%; overflow-wrap: anywhere; text-align: center; color: var(--text); background: var(--card); border-radius: 4px; padding: 0 2px; }
+.emissg .ecard.emiss .ecn { font-size: 11px; line-height: 1.2; overflow-wrap: anywhere; }
+.bpocket .ecard .ecn { font-size: 11px; line-height: 1.25; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.bpocket .ecard .eno { font-size: 10px; }
+.toast { bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 100px); } /* 「＋」ボタン（上端が 72px）と重ならない */

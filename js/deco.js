@@ -56,7 +56,7 @@ function decoForm(fid) {
   openModal(`
     <div class="decosheet">
       <div class="decotop">
-        <h3>表紙をデコ</h3>
+        <h3 id="deco-title">表紙をデコ</h3>
         <div class="decoprev" id="deco-preview"></div>
         <div class="decotools">
           <div class="seg" role="group" aria-label="貼る場所">
@@ -75,7 +75,7 @@ function decoForm(fid) {
         <p class="muted" id="deco-inside-note" hidden>棚の中の背景に貼れます。カードは、いつも通り押せます。</p>
         <div id="deco-inside-pane" hidden>
           <div class="field"><span>背景</span>
-            <div class="swatches" id="deco-in-bg">${insBtn('deco-in-bg', 'none', '', '背景なし', '', 'なし')}${Store.FOLDER_COLORS.map((c, i) => insBtn('deco-in-bg', 'color', c, '背景のいろ：' + COLOR_NAMES[i], `background:${c}`)).join('')}${
+            <div class="swatches" id="deco-in-bg">${insBtn('deco-in-bg', 'none', '', 'なし', '', ic('none'))}${Store.FOLDER_COLORS.map((c, i) => insBtn('deco-in-bg', 'color', c, '背景のいろ：' + COLOR_NAMES[i], `background:${c}`)).join('')}${
               GRADS.map(([a, b], i) => insBtn('deco-in-bg', 'gradient', String(i), '背景のグラデーション' + (i + 1), `background:linear-gradient(135deg,${a},${b})`)).join('')}</div>
             <span>模様</span>
             <div class="swatches" id="deco-in-patterns">${Store.COVER_PATTERNS.map((pt) => insBtn('deco-in-bg', 'pattern', pt, '背景のもよう：' + PATTERN_NAMES[pt], coverStyle({ type: 'pattern', value: '#ffb3d1', pattern: pt }))).join('')}</div>
@@ -169,6 +169,7 @@ function decoRefresh() {
   mark('#deco-pbase .sw', (b) => d.cover.type === 'pattern' && b.dataset.v === d.cover.value);
   mark('#deco-cards .sw', () => false);
   mark('#deco-marks .sw', (b) => (d.icon.type === 'emoji' && b.dataset.v === d.icon.value) || (d.icon.type === 'none' && b.dataset.action === 'deco-none'));
+  $('#deco-title').textContent = d.where === 'inside' ? '棚の中をデコ' : '表紙をデコ';
   mark('[data-action=deco-where]', (b) => b.dataset.v === d.where);
   const bg = d.inside.bg;
   mark('#deco-in-bg [data-action=deco-in-bg]', (b) => b.dataset.t === bg.type && (bg.type === 'none' || b.dataset.v === String(bg.value)));
@@ -368,6 +369,7 @@ async function decoSave() {
     const saved = await Store.saveFolder(draft, used.map(({ id, kind, blob }) => ({ id, kind, blob })));
     Object.assign(f, saved);
     syncAssets(await Store.loadAssets());
+    keepSet(KEEP.decoDone, '1');
     closeModal(); toast('保存しました'); render();
   } catch (err) { toast(err.message); }
 }

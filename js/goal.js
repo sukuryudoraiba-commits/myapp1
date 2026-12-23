@@ -43,13 +43,12 @@ function goalMissingHtml(f) {
     const u = m.card ? sampleUrl(m.card) : '';
     const label = m.no + (m.name ? ' ' + m.name : '');
     return `<label class="ecard emiss" data-no="${esc(m.no)}">
-      <span class="eph" style="${esc(u ? `background-image:url(${u})` : '')}">${u ? '' : esc(m.no)}</span>
-      <span class="ecn">${esc(m.name || m.no)}</span>${m.name ? `<span class="eno">${esc(m.no)}</span>` : ''}
+      <span class="eph" style="${esc(u ? `background-image:url(${u})` : '')}"><span class="mno">${esc(m.no)}</span></span>${m.name ? `<span class="ecn">${esc(m.name)}</span>` : ''}
       <input type="file" accept="image/*" capture="environment" data-action="easy-photo" data-no="${esc(m.no)}" aria-label="${esc(label)} を追加" class="vh">
     </label>`;
   }).join('');
   return `<p class="ehits" id="goal-missing-count" role="status">足りない番号：${list.length}</p>
-    <div class="ecards ${state.view.size}" id="goal-missing">${frames}</div>
+    <div class="ecards emissg" id="goal-missing">${frames}</div>
     <p><button class="btn block" data-action="goal-copy" data-id="${esc(f.id)}">足りない番号をコピー</button></p>`;
 }
 
