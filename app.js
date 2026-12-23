@@ -1813,6 +1813,7 @@ async function onClick(e) {
     case 'stk-add': stkAdd(el.dataset.v); break;
     case 'stk-front': stkFront(); break;
     case 'stk-del': stkDelete(); break;
+    case 'stk-undo': stkUndo(); break;
     case 'easy-open': state.binder = { id, page: 0, show: 'all' }; render(); window.scrollTo(0, 0); break;
     case 'easy-back': state.binder = null; render(); break;
     case 'easy-add': $('#view .easycam input')?.click(); break; // 「＋」も、下の大きなボタンと同じカメラを開く

@@ -8,7 +8,8 @@
  * app.js より前に読み込む（coverHtml・coverStyle・pendingImages などは app.js にある）。
  * ============================================================ */
 
-let decoDraft; // { fid, icon, cover, pattern:{pattern,value}, stickers, where, sel }（保存するまで、たなには入れない）
+const STK_FIRST_SCALE = 0.83; // はじめの大きさ：STICKER_BASE(30%) × 0.83 ＝ 表紙の はばの 25% くらい
+let decoDraft;// { fid, icon, cover, pattern:{pattern,value}, stickers, where, sel }（保存するまで、たなには入れない）
 
 // 写真を ひょうしの比率（3:4）で中央を切り抜く。ととのえ（#45）は通さない。端末の中で作る（P2）
 function cropToCoverBlob(blob) {
@@ -65,6 +66,7 @@ function decoForm(fid) {
         <div class="decotools" id="stk-tools">
           <button type="button" class="btn" data-action="stk-front" id="stk-front" disabled>⬆️ まえへ</button>
           <button type="button" class="btn" data-action="stk-del" id="stk-del" disabled>🗑️ けす</button>
+          <button type="button" class="btn" data-action="stk-undo" id="stk-undo" disabled>↩️ もどす</button>
         </div>
       </div>
       <div class="decoscroll" id="deco-scroll">
@@ -142,9 +144,10 @@ function stkSyncSel() {
   document.querySelectorAll('#deco-stage .stk').forEach((el) => el.classList.toggle('sel', !!s && el.dataset.sid === s.id));
   $('#stk-front').disabled = !s;
   $('#stk-del').disabled = !s;
+  $('#stk-undo').disabled = !decoDraft.undo;
   if (!stage || !s) { if (box) box.hidden = true; return; }
   const W = stage.clientWidth, H = stage.clientHeight;
-  const size = Math.max(56, STICKER_BASE * s.scale * W); // 小さいシールでも つまみが かさならない
+  const size = STICKER_BASE * s.scale * W; // シールと同じ大きさ。つまみは角の外がわに出るので、本体をかくさない
   box.hidden = false;
   box.style.cssText = `left:${s.x * W}px;top:${s.y * H}px;width:${size}px;height:${size}px;transform:translate(-50%,-50%) rotate(${s.rot}deg)`;
   const el = stage.querySelector(`.stk[data-sid="${CSS.escape(s.id)}"]`);
@@ -155,9 +158,17 @@ function stkAdd(kind) {
   const d = decoDraft;
   if (!Store.isStickerKind(kind)) return;
   if (d.stickers.length >= Store.STICKER_MAX) { toast(`シールは 1つの たなに ${Store.STICKER_MAX}まい までだよ`); return; }
-  const s = { id: 'st' + uid(), kind, x: 0.5, y: 0.5, scale: 1, rot: 0, z: stkMaxZ() + 1, where: d.where };
+  const scale = STK_FIRST_SCALE;
+  const n = d.stickers.filter((x) => x.where === d.where).length;
+  const half = STICKER_BASE * scale / 2; // 表紙からはみ出さない ぎりぎりの内がわ
+  const ring = Math.floor((n + 5) / 6), ang = (n * 137.5 - 90) * Math.PI / 180; // 1まいめは真ん中。あとは まわりに少しずつ ずらす
+  const r = n ? Math.min(0.1 + 0.07 * (ring - 1), 0.34) : 0;
+  const s = { id: 'st' + uid(), kind, scale, rot: 0, z: stkMaxZ() + 1, where: d.where,
+    x: Math.round(stkLimit(0.5 + r * Math.cos(ang), half, 1 - half) * 1000) / 1000,
+    y: Math.round(stkLimit(0.5 + r * Math.sin(ang), half, 1 - half) * 1000) / 1000 };
   d.stickers.push(s);
   d.sel = s.id;
+  stkBook(false); // えらんだら シール帳を とじて、はったシールが見えるように
   decoRefresh();
 }
 function stkFront() {
@@ -169,8 +180,19 @@ function stkFront() {
 function stkDelete() {
   const s = stkSelected();
   if (!s) return;
+  decoDraft.undo = { ...s }; // 1回ぶんだけ「もどす」できる
   decoDraft.stickers = decoDraft.stickers.filter((x) => x !== s);
   decoDraft.sel = null;
+  decoRefresh();
+}
+function stkUndo() {
+  const d = decoDraft, u = d.undo;
+  if (!u) return;
+  d.undo = null;
+  if (d.stickers.length >= Store.STICKER_MAX) { toast(`シールは 1つの たなに ${Store.STICKER_MAX}まい までだよ`); decoRefresh(); return; }
+  d.stickers.push(u);
+  d.where = u.where;
+  d.sel = u.id;
   decoRefresh();
 }
 function decoWhere(where) {

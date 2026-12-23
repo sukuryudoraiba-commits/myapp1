@@ -450,8 +450,8 @@ body.easy .field > span, body.easy .field small { font-size: 16px; }
 .stk svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 1px 2px rgba(0,0,0,.25)); }
 .stksel { position: absolute; z-index: 5; border: 2px dashed #fff; border-radius: 8px; box-shadow: 0 0 0 1px rgba(0,0,0,.55), inset 0 0 0 1px rgba(0,0,0,.35); pointer-events: none; }
 .stkh { position: absolute; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--card); color: var(--text); border: 2px solid var(--text); font-size: 22px; font-weight: 800; line-height: 1; pointer-events: auto; touch-action: none; }
-.stkh-size { right: -22px; bottom: -22px; }
-.stkh-rot { right: -22px; top: -22px; }
+.stkh-size { right: -48px; bottom: -48px; } /* つまみは シールの外がわ（角の外）。本体はかくさない（ふちの 2px ぶんも あける） */
+.stkh-rot { right: -48px; top: -48px; }
 .inprev { position: relative; aspect-ratio: 3 / 4; border-radius: 12px; overflow: hidden; background: var(--card); outline: 2px dashed var(--line); outline-offset: -2px; }
 .inprev .stks { z-index: 0; }
 .inprev .ghosts { position: absolute; inset: 8px; z-index: 1; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; align-content: start; }
