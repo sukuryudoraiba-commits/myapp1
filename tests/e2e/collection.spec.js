@@ -1,5 +1,5 @@
 // コレクション画面（Issue #30）：全体マップ・足りない一覧・文字でコピー。名前・記号はすべて架空
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {

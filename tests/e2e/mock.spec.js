@@ -1,5 +1,5 @@
 // 設計モック（mock/index.html）が壊れていないこと
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 test('モックが表示され、エラーも外部通信もない', async ({ page }) => {

@@ -1,5 +1,5 @@
 // 写真から番号と名前を読み取る（Issue #37）。名前・記号はすべて架空。読み取りは端末の中だけ（外部通信 0 件）
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {

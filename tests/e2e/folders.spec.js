@@ -1,5 +1,5 @@
 // バインダー棚とバインダーの編集・削除（Issue #4）。Issue #35 から、バインダーは弾を作るとできる
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch, editBinder, openMore, saveToShelf } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {

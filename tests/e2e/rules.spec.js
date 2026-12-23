@@ -1,5 +1,5 @@
 // 番号ルールで弾を作る（Issue #7）。記号はすべて架空（QX / ZZ）
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {

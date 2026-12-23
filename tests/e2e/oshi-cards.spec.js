@@ -1,6 +1,6 @@
 // 推しのカードの集まり具合とお祝い（Issue #33）。名前はすべて架空
 const fs = require('fs');
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {
@@ -166,6 +166,7 @@ test('バックアップに印が入り共有ファイルには入らない・�
   // 全部消してから復元すると、印も戻る
   await page.click('[data-tab=settings]');
   await page.click('[data-action=wipe]');
+  await expect(page.locator('#toast')).toHaveText('すべて削除しました'); // 消して描きなおすのを待ってから選ぶ（古い入力欄に入って消えるのを防ぐ）
   await page.setInputFiles('input[data-action=import]', file);
   await expect(page.locator('#toast')).toHaveText('復元しました');
   await page.click('[data-tab=home]');

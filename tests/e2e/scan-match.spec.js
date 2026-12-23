@@ -1,6 +1,6 @@
 // 写真をとるだけで情報が入る（Issue #48）：読み取り結果の表示・照らし合わせ・同じカードはまい数をふやす・見た目でさがす
 // 名前・記号はすべて架空。読み取りも見た目の比べも端末の中だけ（外部通信 0 件）
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 test.use({ storageState: { cookies: [], origins: [] } }); // かんたんモード（ふつうの初期値）で始める

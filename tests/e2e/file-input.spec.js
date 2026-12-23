@@ -1,5 +1,5 @@
 // 写真・ファイルを選ぶボタンが、実機でも確実に開く形になっていること（Issue #26）
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch, editBinder } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {

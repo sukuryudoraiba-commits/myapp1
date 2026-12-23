@@ -1,5 +1,5 @@
 // Issue #64：棚の中の 検索・並べ替え・表示の大きさ（かんたんモード）。名前はすべて架空
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 test.use({ storageState: { cookies: [], origins: [] } });

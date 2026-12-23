@@ -1,5 +1,5 @@
 // みほん画像（Issue #46）：持っていないカードに、自分で保存した画像を付ける（端末の中だけ）。名前はすべて架空
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {

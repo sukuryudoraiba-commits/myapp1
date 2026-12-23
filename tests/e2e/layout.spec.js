@@ -1,5 +1,5 @@
 // 見た目の持ち越し（Issue #31）：コレクションのマス目の番号・下のタブ（名前・記号は架空）
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 for (const scheme of ['light', 'dark']) {

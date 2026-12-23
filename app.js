@@ -2204,7 +2204,7 @@ async function onClick(e) {
       state.view = { sort: 'added', dir: 'asc', size: 'large' };
       state.theme = { color: '#ff6fae', bar: 'gradient', fx: true };
       syncAssets([]); applyOshi();
-      toast('すべて削除しました'); render();
+      render(); toast('すべて削除しました'); // 描きなおしてから知らせる（テストの完了の目印）
       break;
   }
 }
@@ -2394,7 +2394,8 @@ async function onChange(e) {
       if (!confirm(`${isEasy() ? '棚' : termWord()} ${b.catalogs.length} 件・カード ${b.cards.length} 種類を復元します。\n今のデータは置き換えられます。よろしいですか？`)) return;
       await Store.replaceAll(b);
       await load();
-      toast(b.skippedAssets ? `復元しました（読み込めない画像が ${b.skippedAssets} 枚ありました）` : '復元しました'); render();
+      render(); // 画面を描いてから知らせる（お知らせの文言が「復元の完了」の目印になる）
+      toast(b.skippedAssets ? `復元しました（読み込めない画像が ${b.skippedAssets} 枚ありました）` : '復元しました');
     } catch { toast('バックアップファイルを読み込めませんでした'); }
     t.value = '';
   }
@@ -2570,6 +2571,7 @@ async function init() {
   document.querySelectorAll('[data-ic]').forEach((el) => { el.innerHTML = ic(el.dataset.ic); });
   render();
   initKeep();
+  document.documentElement.dataset.ready = '1'; // 起動が終わった目印（テストが待つ。docs/design.md「テストの待ち方のきまり」）
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }

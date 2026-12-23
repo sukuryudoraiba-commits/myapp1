@@ -1,5 +1,5 @@
 // Issue #65：棚の中のページをかざる（背景・バインダー表示・カードのふち）。名前はすべて架空
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 test.use({ storageState: { cookies: [], origins: [] } });

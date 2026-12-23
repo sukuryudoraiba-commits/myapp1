@@ -1,5 +1,5 @@
 // 呼び方（シーズン等）の選択と、バインダーの中での「＋ カードを追加」（Issue #36）。名前・記号はすべて架空
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {
@@ -56,6 +56,8 @@ const dump = (page, store) => page.evaluate((s) => new Promise((resolve) => {
 async function chooseTerm(page, label) {
   await page.click('[data-tab=settings]');
   await page.getByLabel(label, { exact: true }).check();
+  // 保存が終わって画面が描きなおされるのを待つ（描きなおす前にファイルを選ぶと、古い入力欄に入って消える）
+  await expect(page.locator('.filebtn', { hasText: `${label}の共有ファイルを読み込む` })).toBeVisible();
 }
 
 test('呼び方：はじめは「シーズン」。選ぶと画面の言葉が変わり、再読み込み後も残る', async ({ page }) => {

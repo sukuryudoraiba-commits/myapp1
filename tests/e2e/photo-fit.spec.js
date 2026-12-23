@@ -1,5 +1,5 @@
 // 写真をととのえる（Issue #45）：カードを見つけて、まっすぐ切り抜く。写真は端末の中だけ
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 test.use({ storageState: { cookies: [], origins: [] } }); // ふつうの初期値（かんたんモード）で始める
@@ -155,8 +155,9 @@ test('ななめ・台形に撮ったカードを、自動で見つけて 63:88 �
   const truth = quadOf(450, 560, 560, 780, 9, 0.88);
   const img = await scene(page, { quad: truth });
   await page.setInputFiles('#view .easycam input', file(img.b64));
-  await expect(page.locator('#fit-msg')).toBeVisible(); // 「ととのえています…」
+  // 「ととのえています…」は一瞬しか出ないので、出たかどうかではなく、終わった状態（本体が出て、メッセージが消える）を待つ
   await expect(page.locator('#fit-main')).toBeVisible();
+  await expect(page.locator('#fit-msg')).toBeHidden();
   await expect(page.locator('#fit-note')).toContainText('見つけて');
   const cur = await page.evaluate(() => FitUi.current());
   expect(cur.found).toBe(true);
