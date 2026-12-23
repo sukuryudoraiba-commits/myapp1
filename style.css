@@ -613,9 +613,10 @@ body.easy .themefx input { width: 48px; height: 48px; flex: none; margin: 0; }
 .brow[data-kind="same"] { border-color: var(--accent, #d65a9c); }
 .bth { display: block; width: 52px; aspect-ratio: 5 / 7; border-radius: 8px; background: var(--line) center/cover no-repeat; }
 .bfields { display: grid; gap: 6px; min-width: 0; }
-.bpair { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 6px; }
+.bpair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; } /* 番号は1行目・名前は2行目 */
 .bpair input { min-width: 0; width: 100%; font-size: 16px; }
 .bact { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .bstat { flex: 1 1 100%; font-size: 14px; color: var(--muted); }
 .bact .btn { min-height: 44px; }
-#bulk-bar { width: 100%; }
+#bulk-bar { width: 100%; accent-color: var(--pink-d); } /* ブラウザの青ではなく、テーマカラー */
+#empty-bulk { margin-top: 10px; }
