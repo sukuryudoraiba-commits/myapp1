@@ -17,9 +17,9 @@ let bulkSeq = 0;
 function bulkMenu() {
   openModal(`<h3>カードを追加</h3>
     <div class="estack" id="add-menu">
-      <label class="btn primary filebtn easycam">${ic('camera')} 1枚撮る${easyCamInput}</label>
-      <label class="btn filebtn easycam" id="shoot-pick">${ic('camera')} 続けて撮る<input type="file" accept="image/*" capture="environment" data-action="shoot-photo" class="vh"></label>
-      <label class="btn filebtn easycam" id="bulk-pick">${ic('image')} 写真をまとめて選ぶ<input type="file" accept="image/*" multiple data-action="bulk-photos" class="vh"></label>
+      <label class="btn primary filebtn easycam menuitem">${ic('camera')} 1枚撮る${easyCamInput}<small class="mdesc">1枚ずつ確かめながら追加</small></label>
+      <label class="btn filebtn easycam menuitem" id="shoot-pick">${ic('camera')} 続けて撮る<input type="file" accept="image/*" capture="environment" data-action="shoot-photo" class="vh"><small class="mdesc">次々に撮って、最後にまとめて確かめる</small></label>
+      <label class="btn filebtn easycam menuitem" id="bulk-pick">${ic('image')} 写真をまとめて選ぶ<input type="file" accept="image/*" multiple data-action="bulk-photos" class="vh"><small class="mdesc">撮ってある写真から選ぶ</small></label>
       <button type="button" class="btn" data-action="close">キャンセル</button>
     </div>`);
 }
@@ -72,6 +72,7 @@ async function startBulk(fileList) {
 // 一覧と下のボタン（まとめて選ぶ・続けて撮る で同じ）
 function bulkBodyHtml() {
   return `<p class="muted small">番号が読めなかったカードは、自動の番号になります。まちがいは、ここで直せます。「まとめて追加」を押すまで、何も保存されません。</p>
+    <p class="bwarn" id="bulk-warn" role="status" hidden></p>
     <ul class="blist" id="bulk-list"></ul>
     <div class="actions"><div class="right">
       <button type="button" class="btn" data-action="bulk-cancel">やめる</button>
@@ -106,6 +107,7 @@ async function bulkProcess(mine, file, shapes) {
   }
   row.ready = true;
   bulkRowUpdate(row, true);
+  bulkWarn();
   mine.last = row;
   return true;
 }
@@ -181,10 +183,22 @@ function bulkRowUpdate(row, full = false) {
     tg.textContent = bulkIsSame(row) ? '別のカードにする' : '同じカードにする';
   }
   li.dataset.kind = row.error ? 'error' : !row.ready ? 'wait' : bulkIsSame(row) ? 'same' : 'new';
+  li.dataset.nonum = bulkNoNum(row) ? '1' : '0';
+}
+
+// 番号が読めなかった（空のまま＝自動の番号になる）行
+const bulkNoNum = (row) => row.ready && !row.error && !row.removed && !row.no.trim();
+function bulkWarn() {
+  const w = $('#bulk-warn');
+  if (!w || !bulk) return;
+  const n = bulk.rows.filter(bulkNoNum).length;
+  w.hidden = !n;
+  w.textContent = n ? `番号が読めなかったカード：${n}枚` : '';
 }
 
 function bulkRefreshAll() {
   if (bulk) for (const r of bulk.rows) bulkRowUpdate(r);
+  bulkWarn();
 }
 
 function bulkEdit(input) {
@@ -254,6 +268,7 @@ async function saveBulk() {
   if (first) offerA2hs();
   dropBulk(); // 写真の一時 URL を手放す（保存は終わっている）
   closeModal();
+  if (fxOn()) fxPending.addMany = new Set([...added, ...increased]);
   render();
   openModal(`<h3 id="bulk-done" role="status">${count}枚追加しました</h3>
     <p id="bulk-done-detail">（新しいカード ${added.size} 種類・枚数を増やした ${increased.size} 種類）</p>
@@ -279,7 +294,7 @@ async function shootPhoto(file) {
       <div id="shoot-card" class="brow" hidden></div>
       <p class="notice" id="shoot-max" role="alert" hidden>${BULK_MAX}枚になりました。これ以上は撮れないので、「終わる」を押してください。</p>
       <div class="estack">
-        <label class="btn primary big filebtn" id="shoot-next">${ic('camera')} 次を撮る<input type="file" accept="image/*" capture="environment" data-action="shoot-photo" class="vh"></label>
+        <label class="btn primary big filebtn" id="shoot-next">${ic('camera')} <span class="nxt">次を撮る</span><input type="file" accept="image/*" capture="environment" data-action="shoot-photo" class="vh"></label>
         <div class="bact">
           <button type="button" class="btn" id="shoot-fix" data-action="shoot-fix">直す</button>
           <button type="button" class="btn" id="shoot-end" data-action="shoot-end">終わる</button>
@@ -322,8 +337,12 @@ function shootRefresh() {
       <div class="bfields"><strong class="sc-name">${esc(label)}</strong><span class="bstat sc-stat">${esc(row.error ? '' : bulkStatusText(row))}</span></div>`;
   }
   const off = b.busy || full;
-  $('#shoot-next').classList.toggle('disabled', off);
-  $('#shoot-next input').disabled = off;
+  const nx = $('#shoot-next');
+  nx.classList.toggle('disabled', off);
+  $('input', nx).disabled = off;
+  nx.setAttribute('aria-disabled', String(off));
+  nx.setAttribute('aria-busy', String(b.busy));
+  $('.nxt', nx).textContent = b.busy ? '読み取り中…' : '次を撮る';
   $('#shoot-max').hidden = !full;
   $('#shoot-fix').disabled = b.busy;
   $('#shoot-end').disabled = b.busy;
