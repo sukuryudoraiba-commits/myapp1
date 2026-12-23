@@ -63,7 +63,7 @@ const state = {
   oshi: { list: [], selected: '' }, // 推し（最大3人）と、いま表示する推しの id
   term: { kind: 'season', custom: '' }, // カードのまとまりの呼び方（Issue #36）
   view: { sort: 'added', dir: 'asc', size: 'large' }, // 棚の中の並べ替えと大きさ（Issue #64）
-  shelfQ: '', shelfSearch: false, shelfPage: 0, // バインダー表示のページ。 棚の中の検索（保存しない）
+  shelfQ: '', shelfSearch: false, shelfMissing: false, shelfPage: 0, // バインダー表示のページ。 棚の中の検索（保存しない）
   mode: 'easy', // 'easy'（かんたん・はじめ）| 'detail'（くわしい）。js/easy.js（Issue #44）
 };
 
@@ -849,9 +849,13 @@ const COLL_VIEWS = [['all', 'ぜんぶ'], ['missing', '足りない'], ['wish', 
 // 名前が空のカード（番号ルールで作った空きポケット）は番号だけで表す
 const cardLabel = (c) => [c.no, c.name].filter(Boolean).join(' ') || '（番号なし）';
 
+// 「持っている種類」の数え方（詳細モードのコレクションと、かんたんモードの棚の進み具合で共通。同じ番号が2枚あっても1種類）
+const isOwnedKind = (c) => c.qty > 0;
+const countOwnedKinds = (cards) => cards.filter(isOwnedKind).length;
+
 function collSummaryHtml() {
   const total = state.cards.length;
-  const owned = state.cards.filter((c) => c.qty > 0).length;
+  const owned = countOwnedKinds(state.cards);
   const pct = total ? Math.round((owned / total) * 100) : 0;
   const done = state.sets.filter((s) => {
     const cs = state.cards.filter((c) => c.setId === s.id);
@@ -1858,7 +1862,7 @@ async function onClick(e) {
     case 'stk-front': stkFront(); break;
     case 'stk-del': stkDelete(); break;
     case 'stk-undo': stkUndo(); break;
-    case 'easy-open': state.shelfQ = ''; state.shelfSearch = false; state.shelfPage = 0; state.binder = { id, page: 0, show: 'all' }; render(); window.scrollTo(0, 0); break;
+    case 'easy-open': state.shelfMissing = false; state.shelfQ = ''; state.shelfSearch = false; state.shelfPage = 0; state.binder = { id, page: 0, show: 'all' }; render(); window.scrollTo(0, 0); break;
     case 'easy-back': state.shelfQ = ''; state.shelfSearch = false; state.binder = null; render(); break;
     case 'shelf-search-toggle': state.shelfSearch = !state.shelfSearch; if (!state.shelfSearch) state.shelfQ = ''; render(); if (state.shelfSearch) $('#shelf-q')?.focus(); break;
     case 'shelf-page-prev': shelfPage(-1); break;
@@ -1870,6 +1874,10 @@ async function onClick(e) {
     case 'deco-in-frame': decoDraft.inside.frame = el.dataset.v; decoRefresh(); break;
     case 'easy-add': $('#view .easycam input')?.click(); break; // 右下の「＋」＝カメラを開く（棚の中の追加はこれだけ）
     case 'shelf-menu': shelfMenu(id); break;
+    case 'shelf-goal': goalForm(id); break;
+    case 'goal-clear': await goalSave(id, null); break;
+    case 'goal-toggle': state.shelfMissing = !state.shelfMissing; render(); break;
+    case 'goal-copy': { const f = folderById(id); if (f) await copyText(goalCopyText(f), 'コピーしました'); break; }
     case 'shelf-rename': shelfRenameForm(id); break;
     case 'shelf-sort': shelfSort(id); break;
     case 'shelf-up': await shelfMove(id, -1); break;
@@ -2168,7 +2176,7 @@ async function onChange(e) {
   if (t.dataset.action === 'easy-photo' && t.files[0]) {
     const file = t.files[0];
     t.value = '';
-    await startEasyAdd(file);
+    await startEasyAdd(file, t.dataset.no || '');
     return;
   }
   if (t.dataset.easy === 'name') {
@@ -2299,6 +2307,7 @@ async function onSubmit(e) {
     return;
   }
   if (form.dataset.form === 'easy-add') { await saveEasyAdd(fd); return; }
+  if (form.dataset.form === 'goal') { await goalSave(form.dataset.id, { prefix: fd.get('prefix'), digits: fd.get('digits'), last: fd.get('last') }); return; }
   if (form.dataset.form === 'shelf-rename') { await shelfRename(form.dataset.id, fd.get('name')); return; }
   if (form.dataset.form === 'refurl') {
     const raw = String(fd.get('url') ?? '').trim();
