@@ -33,7 +33,7 @@ const CardOcr = (() => {
 
   // 番号の候補（前にあるほど有力）。rules は番号ルール（頭の文字・区切り・桁数・範囲）。
   // 1) ルールに合って範囲内 2) ルールに合うが範囲外 3) 「英字＋区切り＋数字」 4) 数字だけ
-  function findNoCandidates(text, rules = [], ruleNo) {
+  function findNoCandidates(text, rules = [], ruleNo, shapes = []) {
     const t = normalize(text);
     const inRange = [], outRange = [], generic = [], digitsOnly = [];
     for (const r of rules || []) {
@@ -48,9 +48,18 @@ const CardOcr = (() => {
         (n >= r.from && n <= r.to ? inRange : outRange).push(no);
       }
     }
-    for (const m of t.matchAll(/(?<![A-Za-z])([A-Z]{1,6})([\s-]*)([0-9OoIl|]{1,4})(?![0-9A-Za-z])/g)) {
+    // 英字は大文字・小文字を区別せずに探し、大文字にそろえて返す（「Qx-012」→「QX-012」）。
+    // 小文字だけの語（「ab-12」「ok-1」）は、学んだ形に合うときだけ入れる（文章の一部を番号にしない）
+    const okCase = (raw) => raw !== raw.toLowerCase() || !!fixByShape(raw, shapes);
+    for (const m of t.matchAll(/(?<![A-Za-z0-9])([A-Za-z]{1,3}[0-9OoIl|]{0,2})\s*-\s*([0-9OoIlSBZ|]{2,3})(?![0-9A-Za-z])/g)) {
+      if (!/[0-9]/.test(m[2]) && !/[0-9]/.test(m[1])) continue;
+      const raw = `${m[1]}-${toDigits(m[2])}`;
+      if (okCase(raw)) generic.push(raw.replace(/^[A-Za-z]+/, (h) => h.toUpperCase()));
+    }
+    for (const m of t.matchAll(/(?<![A-Za-z])([A-Za-z]{1,6})([\s-]*)([0-9OoIl|]{1,4})(?![0-9A-Za-z])/g)) {
       if (!/[0-9]/.test(m[3]) && m[3].length < 2) continue;
-      generic.push(m[1] + (m[2].includes('-') ? '-' : '') + toDigits(m[3]));
+      const raw = m[1] + (m[2].includes('-') ? '-' : '') + toDigits(m[3]);
+      if (okCase(raw)) generic.push(raw.replace(/^[A-Za-z]+/, (h) => h.toUpperCase()));
     }
     for (const m of t.matchAll(/(?<![0-9A-Za-z-])([0-9]{1,4})(?![0-9A-Za-z])/g)) digitsOnly.push(m[1]);
     return uniq([...inRange, ...outRange, ...generic, ...digitsOnly]);
@@ -305,6 +314,7 @@ const CardOcr = (() => {
   // session = { cancelled, worker }。onStatus(文字, 0〜1)
   // 戻り値 { text（画像全体の文字）, no, rarity（すみから読んだ番号・レアリティ。なければ空）}。hints.shapes は learnShapes の結果
   async function recognize(image, session, onStatus, hints = {}) {
+    if (window.__ocrFake) return window.__ocrFake; // （テスト用：読み取りの結果を決めた値にする。例 { no: '', text: 'Qx-012' }）
     active++;
     try { return await run(image, session, onStatus, hints); } finally { active--; }
   }
