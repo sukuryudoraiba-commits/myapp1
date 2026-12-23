@@ -421,7 +421,7 @@ async function easyRead(photo, image, setId, draft) {
   scanSession = session; // 閉じたときに、読み取りもやめる（closeModal）
   let text = '';
   let ok = true;
-  try { text = await CardOcr.recognize(image, session, () => {}); } catch { ok = false; }
+  try { text = await CardOcr.recognize(image, session, () => {}, { shapes: knownShapes(setId) }); } catch { ok = false; }
   if (session.cancelled || easyDraft !== draft) return;
   if (scanSession === session) scanSession = null;
   const found = ok ? interpretScan(text, setId) : { no: '', name: '', rarity: '' };

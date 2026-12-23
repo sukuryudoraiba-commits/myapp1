@@ -44,6 +44,11 @@ const CardFit = (() => {
     return [{ x: x0, y: y0 }, { x: x0 + cw, y: y0 }, { x: x0 + cw, y: y0 + ch }, { x: x0, y: y0 + ch }];
   }
 
+  // 画像全体の縦横比が、すでにカード（63:88）に近い（±8%）か。カードだけを撮った・保存した画像のとき
+  const isCardShaped = (w, h) => h > 0 && Math.abs(w / h / ASPECT - 1) <= 0.08;
+  // 画像全体を、そのまま使うときの4つの角
+  const wholeCorners = (w, h) => [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }];
+
   /* ---------- 見つける ---------- */
   function toGray(img) {
     const { data, width: w, height: h } = img;
@@ -411,5 +416,5 @@ const CardFit = (() => {
     return info;
   }
 
-  return { ASPECT, DETECT_SIDE, MIN_CONF, outSize, orient, centerCorners, detect, homography, applyH, warp, enhance };
+  return { ASPECT, DETECT_SIDE, MIN_CONF, outSize, orient, centerCorners, isCardShaped, wholeCorners, detect, homography, applyH, warp, enhance };
 })();
