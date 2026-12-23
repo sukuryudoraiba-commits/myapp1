@@ -1,6 +1,6 @@
 // Issue #72：棚ごとの「全部の枚数」・進み具合・足りない番号（かんたんモード）。名前はすべて架空
 const fs = require('fs');
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 test.use({ storageState: { cookies: [], origins: [] }, permissions: ['clipboard-read', 'clipboard-write'] });

@@ -1,5 +1,5 @@
 // v0.1 アプリ（index.html）の基本動作
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {

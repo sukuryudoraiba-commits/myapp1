@@ -1,5 +1,5 @@
 // 棚＝弾ごとのバインダー、写真を入れたら持っているカード（Issue #35）。名前・記号はすべて架空
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {

@@ -1,5 +1,5 @@
 // データの守り（Issue #28）：消さないでのお願い・ホーム画面に追加の案内・バックアップのお知らせ
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {

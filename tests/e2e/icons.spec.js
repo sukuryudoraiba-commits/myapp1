@@ -1,5 +1,5 @@
 // 画面のアイコンを自作SVGにそろえる（Issue #38）。名前・記号はすべて架空
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;

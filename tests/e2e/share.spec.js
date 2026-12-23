@@ -1,6 +1,6 @@
 // 弾の共有ファイル（Issue #10）。名前・記号はすべて架空
 const fs = require('fs');
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 let dialogs;

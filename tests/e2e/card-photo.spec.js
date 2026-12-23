@@ -1,6 +1,6 @@
 // カードの写真を Blob（assets）で保存する（Issue #21）
 const fs = require('fs');
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {

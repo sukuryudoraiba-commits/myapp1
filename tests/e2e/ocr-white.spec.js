@@ -1,5 +1,5 @@
 // 白い文字の番号（色つきの丸い帯の上）を読む（Issue #70）。画像はすべて canvas で描く（本物のカード画像は入れない：P1）。名前・記号は架空。
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 
 test.beforeEach(async ({ page }) => {
   page.on('dialog', (d) => d.accept());

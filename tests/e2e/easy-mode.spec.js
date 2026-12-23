@@ -2,7 +2,7 @@
 // Issue #60：中学生以上向けの言葉・見た目／棚の名前変更・並べ替え・削除／使いにくさの解消
 // 他のテストは「詳細モードで始める」設定（playwright.config.js）。ここでは外して、ふつうの初期値（かんたん）で始める
 const fs = require('fs');
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 test.use({ storageState: { cookies: [], origins: [] } });

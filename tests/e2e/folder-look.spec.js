@@ -1,6 +1,6 @@
 // バインダーの見た目：スタンプ・柄・自分の画像（Issue #9）
 const fs = require('fs');
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch, editBinder } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {

@@ -1,5 +1,5 @@
 // カード詳細（Issue #6）と、バインダー表示の「＋」ボタンの重なり修正
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch, editBinder, saveToShelf } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {

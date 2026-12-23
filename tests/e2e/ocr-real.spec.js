@@ -1,5 +1,5 @@
 // 本物のカードに近い画像で、番号・レアリティを読む（Issue #67）。画像はテストの中で canvas に描く（本物のカード画像は入れない：P1）。名前・記号はすべて架空。
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {

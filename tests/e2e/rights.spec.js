@@ -1,5 +1,5 @@
 // 設定「権利について」（Issue #11）
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 
 test('設定に「権利について」が表示され、問い合わせ先の行は出ない', async ({ page }) => {
   await page.goto('/');

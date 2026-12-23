@@ -1,6 +1,6 @@
 // Issue #76：テーマカラー・上のバーの見た目・追加とコンプリートの演出・棚タイルの進み具合のバー。名前はすべて架空
 const fs = require('fs');
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 test.use({ storageState: { cookies: [], origins: [] } });

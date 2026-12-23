@@ -1,6 +1,6 @@
 // 古い形（v0.1：弾・カード）のデータが、新しい形（弾・カード・所持）に変換されること
 const fs = require('fs');
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 const PHOTO = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBD';

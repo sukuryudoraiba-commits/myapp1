@@ -1,5 +1,5 @@
 // Issue #74：はじめての案内・戻る操作・レビューで見つかった細かい点。名前はすべて架空
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 test.use({ storageState: { cookies: [], origins: [] } });

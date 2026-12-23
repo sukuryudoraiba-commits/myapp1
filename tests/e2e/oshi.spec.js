@@ -1,6 +1,6 @@
 // 推し活カスタマイズ（Issue #31）：推しの登録・色・上のバー・保存・バックアップ。名前はすべて架空
 const fs = require('fs');
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {

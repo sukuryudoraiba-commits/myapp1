@@ -1,5 +1,5 @@
 // バインダー表示（Issue #5）と、バインダー棚まわりの小さな修正
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch, editBinder, openMore, saveToShelf } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {

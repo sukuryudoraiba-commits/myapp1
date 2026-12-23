@@ -1,5 +1,5 @@
 // リストの貼り付け・CSV の取り込み（Issue #8）。名前・記号はすべて架空
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base');
 const { watch } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {
