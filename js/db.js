@@ -155,6 +155,20 @@ function normInside(x, assetIds = null) {
   };
 }
 
+// 棚の「全部の枚数」（Issue #72）：folder.goal = { prefix, digits, last }。番号は prefix＋1〜last をゼロ埋め。決めない棚は goal なし
+function normGoal(g) {
+  if (!g || typeof g !== 'object') return null;
+  const last = parseInt(g.last, 10);
+  if (!(last >= 1)) return null;
+  return {
+    prefix: clip(g.prefix, LIMITS.rulePrefix),
+    digits: Math.min(LIMITS.ruleDigits, Math.max(1, parseInt(g.digits, 10) || 2)),
+    last: Math.min(LIMITS.ruleCount, last),
+  };
+}
+// 全部の番号（番号ルールと同じ作り方：ruleNo）
+const goalNos = (g) => (g ? ruleNos({ prefix: g.prefix, sep: '', digits: g.digits, from: 1, to: g.last }) : []);
+
 // assetIds を渡したときは、存在しない画像を指すフォルダを既定の見た目に戻す（バックアップの復元用）
 function normFolder(f, i = 0, assetIds = null) {
   const ic = f.icon || {};
@@ -176,9 +190,11 @@ function normFolder(f, i = 0, assetIds = null) {
   if (cv.type === 'gradient') cover = { type: 'gradient', value: String(Math.min(FOLDER_GRADS - 1, toInt(cv.value, FOLDER_GRADS - 1))) };
   else if (cv.type === 'pattern') cover = { type: 'pattern', value: base, pattern: COVER_PATTERNS.includes(cv.pattern) ? cv.pattern : COVER_PATTERNS[0] };
   else if (cv.type === 'image' && has(cv.value)) cover = { type: 'image', value: clip(cv.value, 40) };
+  const goal = normGoal(f.goal);
   return {
     id: String(f.id),
     name: clip(f.name, LIMITS.name),
+    ...(goal ? { goal } : {}),
     order: Number.isFinite(f.order) ? f.order : i,
     icon,
     cover,
@@ -546,6 +562,8 @@ const Store = {
   normRule,
   ruleNo,
   ruleNos,
+  normGoal,
+  goalNos,
   matchRule,
 
   async open() { db = await openDB(); },

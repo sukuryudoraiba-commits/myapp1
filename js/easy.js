@@ -29,7 +29,7 @@ function easyHomeHtml() {
       <button class="etile" data-action="easy-open" data-id="${esc(f.id)}" aria-label="棚「${esc(f.name)}」を開く（${shelfCount(f)}枚）">
         ${coverHtml(f, null)}
         <span class="enm">${esc(f.name)}</span>
-        <span class="ecnt">${shelfCount(f)}枚</span>
+        <span class="ecnt">${shelfCount(f)}枚${f.goal ? ` <span class="epct" data-pct>${goalStats(f).pct}%</span>` : ''}</span>
       </button>
       ${moreBtn(f.id, f.name)}
     </div>`).join('');
@@ -206,7 +206,9 @@ function easyShelfHtml() {
     <div class="${at.cls}" id="shelf-bg" style="${esc(at.style)}">${stickersHtml(f.stickers, 'inside')}
     <div class="ehead"><button class="btn" data-action="easy-back">${ic('back')} マイ棚</button> <button class="btn decobtn" data-action="deco-open" data-id="${esc(f.id)}">${ic('party')} デコ</button> ${moreBtn(f.id, f.name)}</div>
     <h2 class="etitle" id="easy-shelf-name">${esc(f.name)} <small id="easy-shelf-count">${shelfCount(f)}枚</small></h2>
-    ${has ? `${shelfToolbarHtml()}<div id="easy-list">${shelfListHtml(f)}</div><span class="vh easycam">${easyCamInput}</span>` : shelfListHtml(f)}
+    ${goalBarHtml(f)}
+    ${f.goal && state.shelfMissing ? `<div id="easy-list">${goalMissingHtml(f)}</div><span class="vh easycam">${easyCamInput}</span>`
+      : has ? `${shelfToolbarHtml()}<div id="easy-list">${shelfListHtml(f)}</div><span class="vh easycam">${easyCamInput}</span>` : shelfListHtml(f)}
     </div>`;
 }
 
@@ -246,6 +248,7 @@ function shelfMenu(id) {
   openModal(`<h3 id="shelf-menu-title">${esc(f.name)}</h3>
     <div class="estack" id="shelf-menu">
       <button class="btn" data-action="shelf-rename" data-id="${esc(id)}">${ic('pencil')} 名前を変更</button>
+      <button class="btn" data-action="shelf-goal" data-id="${esc(id)}">${ic('chart')} 全部の枚数</button>
       <button class="btn" data-action="deco-open" data-id="${esc(id)}">${ic('party')} デコ</button>
       <button class="btn" data-action="shelf-sort" data-id="${esc(id)}">${ic('swap')} 並べ替え</button>
       <button class="btn danger" data-action="shelf-delete" data-id="${esc(id)}">${ic('trash')} 削除</button>
@@ -383,7 +386,7 @@ function dropEasyDraft() {
   easyDraft = null;
 }
 
-async function startEasyAdd(file) {
+async function startEasyAdd(file, wantNo = '') {
   const f = state.binder && folderById(state.binder.id);
   if (!f) return;
   let image, photo, set;
@@ -410,6 +413,7 @@ async function startEasyAdd(file) {
         <button class="btn primary" id="easy-save">追加</button>
       </div></div>
     </form>`);
+  if (wantNo) { easyField('no').value = wantNo; easyDraft.touched.no = true; } // 足りない番号から来たときは、その番号を入れる
   easyRead(photo, image, set.id, easyDraft); // 写真から名前・番号・レアリティの候補をさがす（うらで。できなくてもよい）
 }
 
