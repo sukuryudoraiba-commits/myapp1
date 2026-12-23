@@ -620,3 +620,10 @@ body.easy .themefx input { width: 48px; height: 48px; flex: none; margin: 0; }
 .bact .btn { min-height: 44px; }
 #bulk-bar { width: 100%; accent-color: var(--pink-d); } /* ブラウザの青ではなく、テーマカラー */
 #empty-bulk { margin-top: 10px; }
+
+/* 続けて撮る（Issue #86）：小さなカード＋大きい主ボタン */
+#shoot-card { margin: 10px 0; }
+#shoot-card strong { overflow-wrap: anywhere; }
+#shoot-next.big { min-height: 64px; font-size: 18px; justify-content: center; }
+#shoot-next.disabled { opacity: .5; pointer-events: none; }
+#shoot-panel .bact .btn { flex: 1 1 0; }

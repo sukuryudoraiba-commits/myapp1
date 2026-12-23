@@ -1994,6 +1994,9 @@ async function onClick(e) {
     case 'deco-in-frame': decoDraft.inside.frame = el.dataset.v; decoRefresh(); break;
     case 'easy-add': bulkMenu(); break; // 右下の「＋」＝小さなメニュー（1枚撮る／写真をまとめて選ぶ。Issue #80）
     case 'bulk-cancel': closeModal(); break;
+    case 'shoot-fix': shootShowList(false); break;
+    case 'shoot-end': shootShowList(true); break;
+    case 'shoot-back': shootBack(); break;
     case 'bulk-save': await saveBulk(); break;
     case 'bulk-toggle': bulkToggle(el.dataset.key); break;
     case 'bulk-remove': bulkRemove(el.dataset.key); break;
@@ -2307,6 +2310,13 @@ async function onChange(e) {
     return;
   }
   if (t.dataset.action === 'mode-toggle') { await setMode(t.checked ? 'detail' : 'easy'); return; }
+  if (t.dataset.action === 'shoot-photo' && t.files[0]) {
+    const file = t.files[0];
+    t.value = '';
+    if ($('#add-menu')) closeModal(); // 「＋」のメニューを閉じてから進む
+    await shootPhoto(file);
+    return;
+  }
   if (t.dataset.action === 'bulk-photos' && t.files.length) {
     const files = Array.from(t.files);
     t.value = '';
