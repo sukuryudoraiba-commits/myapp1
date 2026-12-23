@@ -142,6 +142,50 @@ const CardOcr = (() => {
     return cv;
   }
 
+  // 色のまま拡大した画像（白い文字が色つきの帯の上にあっても読めるように、白黒にしない）。
+  // mode：'color'＝そのまま／'contrast'＝明るさのはばを広げる／'sat'＝彩度の低い画素（白い文字）を黒、ほかを白／'invert'＝白黒の反転
+  function prepareColor(src, rect, mode = 'color', scale = CROP_SCALE) {
+    const W = rect.w * scale, H = rect.h * scale, M = 16;
+    const cv = document.createElement('canvas');
+    cv.width = W + M * 2; cv.height = H + M * 2;
+    const x = cv.getContext('2d', { willReadFrequently: true });
+    x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height);
+    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+    x.drawImage(src, rect.x, rect.y, rect.w, rect.h, M, M, W, H);
+    if (mode === 'color') return cv;
+    const img = x.getImageData(0, 0, cv.width, cv.height), d = img.data, n = cv.width * cv.height;
+    if (mode === 'contrast') {
+      const hist = new Array(256).fill(0);
+      for (let i = 0; i < n; i++) hist[Math.round(0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2])]++;
+      let lo = 0, hi = 255, acc = 0;
+      for (let t = 0; t < 256; t++) { acc += hist[t]; if (acc >= n * 0.02) { lo = t; break; } }
+      acc = 0;
+      for (let t = 255; t >= 0; t--) { acc += hist[t]; if (acc >= n * 0.02) { hi = t; break; } }
+      const span = Math.max(1, hi - lo);
+      for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) d[i * 4 + k] = Math.max(0, Math.min(255, ((d[i * 4 + k] - lo) * 255) / span));
+    } else if (mode === 'sat') {
+      for (let i = 0; i < n; i++) {
+        const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        const sat = mx ? (mx - mn) / mx : 0;
+        const v = (sat < 0.25 && mx > 150) ? 0 : 255; // 彩度が低く明るい＝白い文字
+        d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v;
+      }
+    } else if (mode === 'invert') {
+      for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) d[i * 4 + k] = 255 - d[i * 4 + k];
+    }
+    x.putImageData(img, 0, 0);
+    return cv;
+  }
+  const PREPS = ['color', 'contrast', 'sat', 'invert']; // この順にためす（全部で4回まで）
+
+  // 単語ごとの確からしさ（0〜100）の平均。日本語をふくむ単語だけ数える。単語の情報がなければ null
+  function nameConfidence(words) {
+    const ws = (words || []).filter((w) => w && JP.test(String(w.text || '')) && Number.isFinite(w.confidence));
+    if (!ws.length) return null;
+    return ws.reduce((a, w) => a + w.confidence, 0) / ws.length;
+  }
+  const NAME_CONF_MIN = 70;
+
   // 番号の形：同じ棚の番号（例「E1-01」「E1-22」）から、頭の文字（「E1-」）と数字のけた数を学ぶ。多い形が先
   function learnShapes(nos) {
     const count = new Map();
@@ -181,8 +225,12 @@ const CardOcr = (() => {
     return null;
   }
 
+  // 番号として受け入れる形：英大文字1〜3＋数字0〜2けた＋ハイフン＋数字2〜3けた（Issue #70）
+  const STRICT_NO = /^[A-Z]{1,3}[0-9]{0,2}-[0-9]{2,3}$/;
+  const isStrictNo = (no) => STRICT_NO.test(normalize(no).trim());
+
   // 切り出しを読んだ文字から、番号らしいものを選ぶ。texts は読んだ文字の並び（左下が先）。
-  // 得点：形に合わせて直せた=10／ふつうの形（英字1〜3＋数字0〜2＋ハイフン＋数字2〜3けた）=6（形を学んだあとは4）／それ以外のハイフンつき=3。レアリティも読めたら+1
+  // 得点：形に合わせて直せた=10／ふつうの形（英字1〜3＋数字0〜2＋ハイフン＋数字2〜3けた）=6（形を学んだあとは4）／それ以外は選ばない。レアリティも読めたら+1
   function pickNo(texts, shapes = []) {
     let best = null;
     const add = (no, rarity, score, order) => {
@@ -200,7 +248,8 @@ const CardOcr = (() => {
         const fixed = fixByShape(rawNo, shapes);
         if (fixed) { add(fixed, m[3] || '', 10, order); continue; }
         const plain = `${m[1].toUpperCase()}-${toDigits(m[2])}`;
-        add(plain, m[3] || '', /^[A-Z]{1,3}[0-9]{0,2}-[0-9]{2,3}$/.test(plain) ? (shapes.length ? 4 : 6) : 3, order);
+        if (!STRICT_NO.test(plain)) continue; // きびしい形に合わないもの（F9・S4・4 など）は入れない（空のほうがよい）
+        add(plain, m[3] || '', shapes.length ? 4 : 6, order);
       }
       // ハイフンが読めなかったとき（「E101」）は、学んだ形があるときだけ直せる
       if (shapes.length) {
@@ -264,10 +313,12 @@ const CardOcr = (() => {
     const src = image instanceof Blob ? await createImageBitmap(image) : image;
     const texts = [];
     try {
-      await worker.setParameters({ tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-', tessedit_pageseg_mode: '7' });
-      for (const r of regions(src.width, src.height)) {
+      // 第一候補：左下を、色のまま4倍に拡大し、「まばらな文字」モード（11）で読む。読めなければ、コントラスト→彩度→反転の順に（全部で4回まで）
+      await worker.setParameters({ tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789- ', tessedit_pageseg_mode: '11' });
+      const rect = regions(src.width, src.height)[0];
+      for (const mode of PREPS) {
         if (session.cancelled) throw new Error('cancelled');
-        const { data } = await worker.recognize(prepareCrop(src, r));
+        const { data } = await worker.recognize(prepareColor(src, rect, mode));
         texts.push(data.text || '');
         const p = pickNo(texts, shapes);
         if (p && (p.score >= 10 || (!shapes.length && p.score >= 7))) break; // 形に合う番号、または形を学んでいないときは「ふつうの形の番号＋レアリティ」が読めた
@@ -301,7 +352,8 @@ const CardOcr = (() => {
       try { corner = await readCorners(worker, image, session, hints.shapes || []); } catch (e) { if (session.cancelled) throw e; }
       if (session.cancelled) throw new Error('cancelled');
       if (!spare) { spare = Promise.resolve(worker); session.worker = null; } // 次のために取っておく
-      return { text: data.text || '', no: corner?.no || '', rarity: corner?.rarity || '' };
+      const words = data.words || (data.blocks || []).flatMap((bl) => (bl.paragraphs || []).flatMap((pa) => (pa.lines || []).flatMap((l) => l.words || [])));
+      return { text: data.text || '', no: corner?.no || '', rarity: corner?.rarity || '', nameConf: nameConfidence(words) };
     } finally {
       if (session.worker) { session.worker = null; worker.terminate().catch(() => {}); }
     }
@@ -312,5 +364,5 @@ const CardOcr = (() => {
     if (session.worker) { session.worker.terminate().catch(() => {}); session.worker = null; }
   }
 
-  return { normalize, fixNo, findNoCandidates, findNameCandidate, nameLike, regions, prepareCrop, learnShapes, fixByShape, pickNo, recognize, cancel, warm };
+  return { normalize, fixNo, findNoCandidates, findNameCandidate, nameLike, regions, prepareCrop, prepareColor, nameConfidence, isStrictNo, NAME_CONF_MIN, learnShapes, fixByShape, pickNo, recognize, cancel, warm };
 })();
