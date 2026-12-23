@@ -1775,7 +1775,7 @@ function interpretScan(scan, setId) {
   const rules = set?.rules?.length ? set.rules : state.sets.flatMap((s) => s.rules || []);
   // 番号：すみから読めたもの。なければ画像全体の文字から。きびしい形（E1-01）か学んだ形に合うものだけ。合わなければ空（自動の番号を使う）
   const shapes = knownShapes(setId);
-  const whole = CardOcr.findNoCandidates(text, rules, Store.ruleNo).find((n) => CardOcr.isStrictNo(n) || CardOcr.fixByShape(n, shapes)) || '';
+  const whole = CardOcr.findNoCandidates(text, rules, Store.ruleNo, shapes).find((n) => CardOcr.isStrictNo(n) || CardOcr.fixByShape(n, shapes)) || '';
   const no = cornerNo || whole;
   // 名前：単語ごとの確からしさの平均が 70 未満なら入れない
   const read = nameConf !== null && nameConf < CardOcr.NAME_CONF_MIN ? '' : CardOcr.findNameCandidate(text); // 日本語らしくない文字は入らない（空のまま）
