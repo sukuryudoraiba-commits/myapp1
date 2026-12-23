@@ -1646,11 +1646,15 @@ function lookupInList(no, setId) {
 // 読み取った文字 → 確認画面に出す内容（画面に関係しない部分）
 // scan は、文字（画像全体）か、CardOcr.recognize の結果 { text, no, rarity }（すみから読んだ番号・レアリティ）
 function interpretScan(scan, setId) {
-  const { text = '', no: cornerNo = '', rarity: cornerRarity = '' } = typeof scan === 'string' ? { text: scan } : scan || {};
+  const { text = '', no: cornerNo = '', rarity: cornerRarity = '', nameConf = null } = typeof scan === 'string' ? { text: scan } : scan || {};
   const set = setById(setId);
   const rules = set?.rules?.length ? set.rules : state.sets.flatMap((s) => s.rules || []);
-  const no = cornerNo || CardOcr.findNoCandidates(text, rules, Store.ruleNo)[0] || '';
-  const read = CardOcr.findNameCandidate(text); // 日本語らしくない文字は入らない（空のまま）
+  // 番号：すみから読めたもの。なければ画像全体の文字から。きびしい形（E1-01）か学んだ形に合うものだけ。合わなければ空（自動の番号を使う）
+  const shapes = knownShapes(setId);
+  const whole = CardOcr.findNoCandidates(text, rules, Store.ruleNo).find((n) => CardOcr.isStrictNo(n) || CardOcr.fixByShape(n, shapes)) || '';
+  const no = cornerNo || whole;
+  // 名前：単語ごとの確からしさの平均が 70 未満なら入れない
+  const read = nameConf !== null && nameConf < CardOcr.NAME_CONF_MIN ? '' : CardOcr.findNameCandidate(text); // 日本語らしくない文字は入らない（空のまま）
   const hit = lookupInList(no, setId);
   const rarity = hit?.rarity || (cornerNo && cornerNo === no ? cornerRarity : '');
   return {
@@ -1714,12 +1718,14 @@ async function startScan(file) {
   let text = '';
   let failed = false;
   try {
+    const t0 = performance.now();
     text = await CardOcr.recognize(image, session, (msg, pct) => {
       if (scanSession !== session) return;
       const m = $('#scan-msg'), b = $('#scan-bar');
       if (m) m.textContent = msg;
       if (b) b.value = pct || 0;
     }, { shapes: knownShapes(ctx.setId) });
+    console.log(`読み取り：${((performance.now() - t0) / 1000).toFixed(2)} 秒`);
   } catch { failed = true; }
   if (session.cancelled || scanSession !== session) { URL.revokeObjectURL(photo.url); return; }
   scanSession = null;
