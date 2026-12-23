@@ -15,6 +15,14 @@ const ICON_PATHS = {
   home: '<path d="M3.5 11 12 3.5 20.5 11"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/>',
   cards: '<rect x="5" y="3.5" width="11" height="15" rx="2.5"/><path d="M8.5 21h8a2.5 2.5 0 0 0 2.5-2.5V8"/><path d="M10.5 9.5l.6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6z"/>',
   chart: '<path d="M4 20h16"/><rect x="5" y="12" width="3.5" height="6" rx="1"/><rect x="10.25" y="7" width="3.5" height="11" rx="1"/><rect x="15.5" y="10" width="3.5" height="8" rx="1"/>',
+  dots: '<circle cx="5.5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18.5" cy="12" r="1.4"/>',
+  pencil: '<path d="M4 20l1-4L16.5 4.5a2 2 0 0 1 3 3L8 19z"/><path d="M14.5 6.5l3 3"/>',
+  trash: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7"/><path d="M10 11v5M14 11v5"/>',
+  up: '<path d="M6 14l6-6 6 6"/>',
+  down: '<path d="M6 10l6 6 6-6"/>',
+  back: '<path d="M14.5 5.5L8 12l6.5 6.5"/>',
+  download: '<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/>',
+  upload: '<path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 19.5h14"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   stack: '<rect x="4" y="9" width="13" height="11" rx="2.5"/><path d="M7 6h12a1 1 0 0 1 1 1v10"/><path d="M9.5 3.5H20"/>',
@@ -227,7 +235,7 @@ async function ensureBinders() {
     if (linked.has(s.id) || s.noBinder) continue; // 「バインダーだけ消す」を選んだ弾は、作り直さない
     const n = state.folders.length;
     const f = await Store.saveFolder({
-      id: uid(), name: s.name, order: n, createdAt: Date.now(), pocketsPerPage: 9, catalogIds: [s.id],
+      id: uid(), name: s.name, order: Math.max(-1, ...state.folders.map((x) => x.order)) + 1, createdAt: Date.now(), pocketsPerPage: 9, catalogIds: [s.id],
       icon: { type: 'emoji', value: Store.FOLDER_EMOJIS[0] },
       cover: { type: 'color', value: Store.FOLDER_COLORS[n % Store.FOLDER_COLORS.length] },
     });
@@ -254,6 +262,14 @@ function toast(msg) {
   el.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (el.hidden = true), 1800);
+}
+// 「元に戻す」つきのお知らせ（ms ミリ秒だけ出る）
+function undoToast(msg, ms) {
+  const el = $('#toast');
+  el.innerHTML = `<span>${esc(msg)}</span> <button class="btn small" data-action="undo-toast">元に戻す</button>`;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (el.hidden = true), ms);
 }
 
 // カードの写真の表示用 URL（なければ ''）。写真は assets の Blob で、URL は assetUrl が使い回す
@@ -334,7 +350,9 @@ function hintsHtml() {
       <button class="btn small" data-action="backup-later">あとで</button></div>
     </div>`;
   }
-  if (keep.showA2hs && state.tab !== 'settings' && showA2hs()) h += a2hsHtml();
+  // かんたんモードでは、マイ棚の画面だけに出す（棚の中でカードを押し下げない）
+  const a2hsHere = isEasy() ? state.tab === 'home' && !state.binder : state.tab !== 'settings';
+  if (keep.showA2hs && a2hsHere && showA2hs()) h += a2hsHtml();
   return h;
 }
 async function initKeep() {
@@ -351,16 +369,16 @@ async function initKeep() {
 /* ---------- views ---------- */
 const NAV = {
   detail: [['home', 'home', 'ホーム'], ['cards', 'cards', 'カード'], ['collection', 'chart', 'コレクション'], ['settings', 'gear', '設定']],
-  easy: [['home', 'home', 'たな'], ['settings', 'gear', 'せってい']],
+  easy: [['home', 'home', 'マイ棚'], ['settings', 'gear', '設定']],
 };
 function renderEasy() {
   const view = $('#view');
   const inShelf = state.tab === 'home' && !!state.binder && !!folderById(state.binder.id);
-  // 「＋」は、たなの中でだけ「カードをいれる」（下の大きなボタンと同じ）
+  // 「＋」は、棚の中でカードがあるときだけ「カードを追加」（空のときは、中央の大きなボタン）
   const fab = $('#fab');
-  fab.hidden = !inShelf;
+  fab.hidden = !(inShelf && shelfCards(folderById(state.binder.id)).length);
   fab.dataset.action = 'easy-add';
-  fab.setAttribute('aria-label', 'カードをいれる');
+  fab.setAttribute('aria-label', 'カードを追加');
   view.innerHTML = hintsHtml() + (state.tab === 'settings' ? easySettingsHtml() : inShelf ? easyShelfHtml() : easyHomeHtml());
   if (inShelf) CardOcr.warm().catch(() => {}); // たなを開いたら、読み取りの部品を うらで先に読み込んでおく（Issue #48）
 }
@@ -565,17 +583,17 @@ let detailId = '';
 
 /* ---------- みほん画像（Issue #46）：自分で保存した画像を、端末の中だけで カードに付ける ---------- */
 const SAMPLE_NOTE = 'cc.sampleNote';
-const SAMPLE_NOTE_TEXT = '自分で保存した画像は、この端末の中だけで使われます。SNS などに出したり、人にわたしたりしないでね';
+const SAMPLE_NOTE_TEXT = '自分で保存した画像は、この端末の中だけで使われます。SNS などに出したり、他の人に渡したりしないでください。';
 // easy＝かんたんモードのやさしい言葉
 function sampleBox(c, easy) {
   const u = sampleUrl(c);
   return `<div class="field samplebox" id="sample-box"><span>${easy ? 'みほん画像' : 'みほん画像（見本）'}</span>
     ${c.sample && u ? `<div class="sampleprev" id="sample-prev" style="background-image:url(${esc(u)})" role="img" aria-label="みほん画像"></div>` : ''}
     <div class="photobtns">
-      <button type="button" class="btn" data-action="sample-pick">${ic('image')} みほん画像をえらぶ</button>
+      <button type="button" class="btn" data-action="sample-pick">${ic('image')} みほん画像を${easy ? '選ぶ' : 'えらぶ'}</button>
       ${c.sample ? '<button type="button" class="btn" data-action="sample-clear">みほん画像を外す</button>' : ''}
     </div>
-    <small class="muted">自分で保存した画像を、この端末の中だけで使います。持っている枚数は変わりません。</small>
+    <small class="muted">自分で保存した画像を、この端末の中だけで使います。枚数は変わりません。</small>
   </div>`;
 }
 const reopenCard = () => (state.mode === 'easy' ? easyCard(detailId) : cardDetail(detailId));
@@ -1816,14 +1834,22 @@ async function onClick(e) {
     case 'stk-undo': stkUndo(); break;
     case 'easy-open': state.binder = { id, page: 0, show: 'all' }; render(); window.scrollTo(0, 0); break;
     case 'easy-back': state.binder = null; render(); break;
-    case 'easy-add': $('#view .easycam input')?.click(); break; // 「＋」も、下の大きなボタンと同じカメラを開く
+    case 'easy-add': $('#view .easycam input')?.click(); break; // 右下の「＋」＝カメラを開く（棚の中の追加はこれだけ）
+    case 'shelf-menu': shelfMenu(id); break;
+    case 'shelf-rename': shelfRenameForm(id); break;
+    case 'shelf-sort': shelfSort(id); break;
+    case 'shelf-up': await shelfMove(id, -1); break;
+    case 'shelf-down': await shelfMove(id, 1); break;
+    case 'shelf-delete': shelfDeleteAsk(id); break;
+    case 'shelf-delete-go': await shelfDelete(id); break;
+    case 'undo-toast': shelfUndoDelete(); break;
     case 'easy-card': easyCard(id); break;
     case 'sample-pick': samplePick(); break;
     case 'sample-ok': sampleOk(); break;
     case 'sample-clear': await clearSample(); break;
     case 'easy-inc': await easyQty(1); break;
     case 'easy-dec': await easyQty(-1); break;
-    case 'easy-del': if (confirm('このカードを けす？')) await easyRemove(cardById(detailId)); break;
+    case 'easy-del': if (confirm('このカードを削除しますか？')) await easyRemove(cardById(detailId)); break;
     case 'easy-move': easyMoveList(); break;
     case 'easy-move-to': await easyMoveTo(id); break;
     case 'new-set': setForm(); break;
@@ -2110,6 +2136,20 @@ async function onChange(e) {
     render();
     return;
   }
+  if (t.dataset.easy === 'no' || t.dataset.easy === 'rarity') {
+    const c = cardById(detailId);
+    if (!c) return;
+    const key = t.dataset.easy;
+    const val = t.value.trim().slice(0, Store.LIMITS[key]);
+    if (key === 'no' && (!val || state.cards.some((x) => x.id !== c.id && x.setId === c.setId && x.no === val))) {
+      toast(val ? 'その番号は、この棚で使われています' : '番号を入力してください');
+      t.value = c.no;
+      return;
+    }
+    await saveCard({ ...c, [key]: val });
+    render();
+    return;
+  }
   if (t.dataset.action === 'scan' && t.files[0]) {
     const file = t.files[0];
     t.value = '';
@@ -2171,7 +2211,7 @@ async function onChange(e) {
       if (data && data.kind === 'catalog-share') { toast(`これは共有ファイルです。「${termWord()}の共有ファイルを読み込む」から読み込んでください`); t.value = ''; return; }
       const b = Store.parseBackup(data);
       if (!b) throw new Error();
-      if (!confirm(`${termWord()} ${b.catalogs.length} 件・カード ${b.cards.length} 種類を復元します。\n今のデータは置き換えられます。よろしいですか？`)) return;
+      if (!confirm(`${isEasy() ? '棚' : termWord()} ${b.catalogs.length} 件・カード ${b.cards.length} 種類を復元します。\n今のデータは置き換えられます。よろしいですか？`)) return;
       await Store.replaceAll(b);
       await load();
       toast(b.skippedAssets ? `復元しました（読み込めない画像が ${b.skippedAssets} 枚ありました）` : '復元しました'); render();
@@ -2214,6 +2254,7 @@ async function onSubmit(e) {
     return;
   }
   if (form.dataset.form === 'easy-add') { await saveEasyAdd(fd); return; }
+  if (form.dataset.form === 'shelf-rename') { await shelfRename(form.dataset.id, fd.get('name')); return; }
   if (form.dataset.form === 'refurl') {
     const raw = String(fd.get('url') ?? '').trim();
     const url = Store.safeUrl(raw);

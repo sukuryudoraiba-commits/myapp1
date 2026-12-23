@@ -473,3 +473,20 @@ body.easy .field > span, body.easy .field small { font-size: 16px; }
 .pocket .pbadge { position: absolute; top: 4px; right: 4px; background: var(--card); color: var(--text); border: 1px solid var(--muted); font-size: 10px; font-weight: 800; padding: 0 5px; border-radius: 6px; z-index: 1; }
 .pocket.sample .pnm, .pocket.sample .pno { text-shadow: 0 0 3px var(--card), 0 0 3px var(--card); }
 .samplebox .sampleprev { width: 90px; aspect-ratio: 5 / 7; border-radius: 8px; background: var(--line) center/cover no-repeat; opacity: .6; filter: grayscale(.5); margin-bottom: 6px; }
+
+/* 棚の管理：⋯ボタン・メニュー・並べ替え・元に戻す（Issue #60） */
+.etilewrap { position: relative; min-width: 0; }
+.etilewrap .etile { width: 100%; }
+.emore { position: absolute; top: 4px; right: 4px; width: 48px; height: 48px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .45); color: #fff; padding: 0; }
+.emore svg { width: 24px; height: 24px; }
+.ehead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ehead .emore { position: static; margin-left: auto; background: var(--card); color: var(--text); border: 1px solid var(--line); }
+.esort { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.esort li { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.esort li.on .esn { font-weight: 700; }
+.esort .esn { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.esort .btn { width: 48px; padding: 0; display: grid; place-items: center; }
+.eguide .btn { margin-top: 12px; }
+.toast { display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 24px); }
+.toast .btn { background: #fff; color: #3a2a35; border: 0; flex: none; }
+.toast[hidden] { display: none; }

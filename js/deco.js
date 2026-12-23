@@ -54,52 +54,52 @@ function decoForm(fid) {
   openModal(`
     <div class="decosheet">
       <div class="decotop">
-        <h3>🎀 ひょうしを かざる</h3>
+        <h3>表紙をデコ</h3>
         <div class="decoprev" id="deco-preview"></div>
         <div class="decotools">
-          <div class="seg" role="group" aria-label="はる ばしょ">
-            <button type="button" class="btn" data-action="deco-where" data-v="cover" aria-pressed="true">ひょうし</button>
-            <button type="button" class="btn" data-action="deco-where" data-v="inside" aria-pressed="false">たなの中</button>
+          <div class="seg" role="group" aria-label="貼る場所">
+            <button type="button" class="btn" data-action="deco-where" data-v="cover" aria-pressed="true">表紙</button>
+            <button type="button" class="btn" data-action="deco-where" data-v="inside" aria-pressed="false">棚の中</button>
           </div>
-          <button type="button" class="btn primary" data-action="stk-book" id="stk-open">⭐ シール</button>
+          <button type="button" class="btn primary" data-action="stk-book" id="stk-open">${ic('party')} シール</button>
         </div>
         <div class="decotools" id="stk-tools">
-          <button type="button" class="btn" data-action="stk-front" id="stk-front" disabled>⬆️ まえへ</button>
-          <button type="button" class="btn" data-action="stk-del" id="stk-del" disabled>🗑️ けす</button>
-          <button type="button" class="btn" data-action="stk-undo" id="stk-undo" disabled>↩️ もどす</button>
+          <button type="button" class="btn" data-action="stk-front" id="stk-front" disabled>${ic('up')} 前面へ</button>
+          <button type="button" class="btn" data-action="stk-del" id="stk-del" disabled>${ic('trash')} 削除</button>
+          <button type="button" class="btn" data-action="stk-undo" id="stk-undo" disabled>戻す</button>
         </div>
       </div>
       <div class="decoscroll" id="deco-scroll">
-        <p class="muted" id="deco-inside-note" hidden>たなの中の うしろに はれるよ。カードは いつもどおり おせるよ。</p>
+        <p class="muted" id="deco-inside-note" hidden>棚の中の背景に貼れます。カードは、いつも通り押せます。</p>
         <div id="deco-cover-pane">
-          <div class="field"><span>いろ</span>
+          <div class="field"><span>色</span>
             <div class="swatches" id="deco-colors">${Store.FOLDER_COLORS.map((c, i) => decoBtn('color', c, 'いろ：' + COLOR_NAMES[i], `background:${c}`)).join('')}${
               GRADS.map(([a, b], i) => decoBtn('grad', String(i), 'グラデーション' + (i + 1), `background:linear-gradient(135deg,${a},${b})`)).join('')}</div>
           </div>
-          <div class="field"><span>もよう</span>
+          <div class="field"><span>模様</span>
             <div class="swatches" id="deco-patterns">${Store.COVER_PATTERNS.map((pt) => decoBtn('pattern', pt, 'もよう：' + PATTERN_NAMES[pt], coverStyle({ type: 'pattern', value: '#ffb3d1', pattern: pt }))).join('')}</div>
-            <span>もようの いろ</span>
+            <span>模様の色</span>
             <div class="swatches" id="deco-pbase">${Store.FOLDER_COLORS.map((c, i) => decoBtn('pbase', c, 'もようの いろ：' + COLOR_NAMES[i], `background:${c}`)).join('')}</div>
           </div>
-          <div class="field"><span>しゃしん</span>
-            <label class="btn filebtn decofile">🖼️ じぶんの しゃしんから<input type="file" accept="image/*" data-action="deco-photo" class="vh"></label>
-            <p class="muted">この たんまつの中だけで つかうよ。ほかの人には みえないよ。</p>
-            <span>このたなの カードから</span>
-            ${withPhoto.length ? `<div class="swatches" id="deco-cards">${withPhoto.map((c) => decoBtn('cardphoto', c.id, `${c.name || c.no || 'カード'}の しゃしんを つかう`, `background:center/cover url(${assetUrl(c.photo)})`)).join('')}</div>`
-              : '<p class="muted" id="deco-nocards">しゃしんの あるカードが まだ ないよ</p>'}
+          <div class="field"><span>写真</span>
+            <label class="btn filebtn decofile">${ic('image')} 自分の写真から選ぶ<input type="file" accept="image/*" data-action="deco-photo" class="vh"></label>
+            <p class="muted">この端末の中だけで使われます。ほかの人には見えません。</p>
+            <span>この棚のカードから</span>
+            ${withPhoto.length ? `<div class="swatches" id="deco-cards">${withPhoto.map((c) => decoBtn('cardphoto', c.id, `${c.name || c.no || 'カード'}の写真を使う`, `background:center/cover url(${assetUrl(c.photo)})`)).join('')}</div>`
+              : '<p class="muted" id="deco-nocards">写真のあるカードがまだありません</p>'}
           </div>
           <div class="field"><span>マーク</span>
             <div class="swatches" id="deco-marks">${Store.FOLDER_EMOJIS.map((e) => decoBtn('emoji', e, 'マーク：' + e, '', e)).join('')}</div>
           </div>
         </div>
       </div>
-      <div class="stkbook" id="stk-book" role="group" aria-label="シールちょう" hidden>
-        <div class="stkbookhead"><b>⭐ シールちょう</b><button type="button" class="btn" data-action="stk-book-close">とじる</button></div>
+      <div class="stkbook" id="stk-book" role="group" aria-label="シール帳" hidden>
+        <div class="stkbookhead"><b>シール帳</b><button type="button" class="btn" data-action="stk-book-close">閉じる</button></div>
         <div class="stkgrid" id="stk-grid">${stickerKinds().map((k) => `<button type="button" class="stkbtn" data-action="stk-add" data-v="${esc(k)}" aria-label="シール：${esc(stickerLabel(k))}">${stickerSvg(k)}</button>`).join('')}</div>
       </div>
       <div class="decobar">
-        <button type="button" class="btn" data-action="close">やめる</button>
-        <button type="button" class="btn primary" data-action="deco-save">できた！</button>
+        <button type="button" class="btn" data-action="close">キャンセル</button>
+        <button type="button" class="btn primary" data-action="deco-save">完了</button>
       </div>
     </div>`);
   $('#modal .sheet').classList.add('deco');
@@ -107,7 +107,7 @@ function decoForm(fid) {
 }
 
 // ふちどりと つまみ（えらんだシールに出る）。つまみは 44px 以上
-const STK_HANDLES = '<span class="stkh stkh-rot" data-h="rot" role="button" aria-label="まわす">↻</span><span class="stkh stkh-size" data-h="size" role="button" aria-label="大きさを かえる">⤡</span>';
+const STK_HANDLES = '<span class="stkh stkh-rot" data-h="rot" role="button" aria-label="回転">↻</span><span class="stkh stkh-size" data-h="size" role="button" aria-label="大きさを変える">⤡</span>';
 
 function decoInsideHtml() {
   return `<div class="inprev" id="deco-inside"><div class="ghosts"><i></i><i></i><i></i><i></i><i></i><i></i></div>${stickersHtml(decoDraft.stickers, 'inside')}</div>`;
@@ -157,7 +157,7 @@ function stkSyncSel() {
 function stkAdd(kind) {
   const d = decoDraft;
   if (!Store.isStickerKind(kind)) return;
-  if (d.stickers.length >= Store.STICKER_MAX) { toast(`シールは 1つの たなに ${Store.STICKER_MAX}まい までだよ`); return; }
+  if (d.stickers.length >= Store.STICKER_MAX) { toast(`シールは 1つの棚に ${Store.STICKER_MAX}枚までです`); return; }
   const scale = STK_FIRST_SCALE;
   const n = d.stickers.filter((x) => x.where === d.where).length;
   const half = STICKER_BASE * scale / 2; // 表紙からはみ出さない ぎりぎりの内がわ
@@ -189,7 +189,7 @@ function stkUndo() {
   const d = decoDraft, u = d.undo;
   if (!u) return;
   d.undo = null;
-  if (d.stickers.length >= Store.STICKER_MAX) { toast(`シールは 1つの たなに ${Store.STICKER_MAX}まい までだよ`); decoRefresh(); return; }
+  if (d.stickers.length >= Store.STICKER_MAX) { toast(`シールは 1つの棚に ${Store.STICKER_MAX}枚までです`); decoRefresh(); return; }
   d.stickers.push(u);
   d.where = u.where;
   d.sel = u.id;
@@ -313,11 +313,11 @@ async function decoSave() {
     const saved = await Store.saveFolder(draft, used.map(({ id, kind, blob }) => ({ id, kind, blob })));
     Object.assign(f, saved);
     syncAssets(await Store.loadAssets());
-    closeModal(); toast('ひょうしが できたよ！'); render();
+    closeModal(); toast('保存しました'); render();
   } catch (err) { toast(err.message); }
 }
 
-// たなのタイルを長押し（0.6秒）すると かざる画面が開く。そのあとの「ひらく」は しない
+// 棚のタイルを長押し（0.6秒）すると ⋯メニューが開く（デコはそこから）。そのあとの「ひらく」は しない
 function initDecoLongPress() {
   let timer = null, sx = 0, sy = 0, fired = false;
   const stop = () => { clearTimeout(timer); timer = null; };
@@ -326,7 +326,7 @@ function initDecoLongPress() {
     if (!t || !isEasy()) return;
     fired = false; sx = e.clientX; sy = e.clientY;
     stop();
-    timer = setTimeout(() => { fired = true; decoForm(t.dataset.id); }, 600);
+    timer = setTimeout(() => { fired = true; shelfMenu(t.dataset.id); }, 600);
   });
   document.addEventListener('pointermove', (e) => { if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) stop(); });
   ['pointerup', 'pointercancel'].forEach((n) => document.addEventListener(n, stop));

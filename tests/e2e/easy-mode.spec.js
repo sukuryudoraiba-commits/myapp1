@@ -1,5 +1,6 @@
-// かんたんモード（Issue #44）：たなを作ってカードを入れるだけ。名前はすべて架空
-// 他のテストは「くわしいモードで始める」設定（playwright.config.js）。ここでは外して、ふつうの初期値（かんたん）で始める
+// かんたんモード（Issue #44）：棚を作ってカードを追加するだけ。名前はすべて架空
+// Issue #60：中学生以上向けの言葉・見た目／棚の名前変更・並べ替え・削除／使いにくさの解消
+// 他のテストは「詳細モードで始める」設定（playwright.config.js）。ここでは外して、ふつうの初期値（かんたん）で始める
 const fs = require('fs');
 const { test, expect } = require('@playwright/test');
 const { watch } = require('./helpers');
@@ -29,15 +30,33 @@ async function makeShelf(page, name) {
   await expect(page.locator('#modal')).toBeHidden();
 }
 
-// 下の大きなボタンから1まい入れる（nameがあれば名前も）。「1まい いれたよ！」を閉じて、たなにもどる
+// 1枚追加する（nameがあれば名前も）。「追加しました」を閉じて、棚にもどる
 async function addCard(page, color, name = '') {
   await page.setInputFiles('#view .easycam input', await makeImg(page, color));
-  await page.click('#fit-ok'); // 写真をととのえる確認画面（Issue #45）
+  await page.click('#fit-ok'); // 写真を整える確認画面（Issue #45）
   await expect(page.locator('#easy-preview')).toBeVisible();
   if (name) await page.fill('#modal input[name=name]', name);
   await page.click('#easy-save');
-  await expect(page.locator('#easy-done')).toHaveText('1まい いれたよ！');
+  await expect(page.locator('#easy-done')).toHaveText('追加しました');
   await page.click('#modal [data-action=close]');
+}
+
+// IndexedDB の中身（ストア名 → 件数）
+async function counts(page) {
+  return page.evaluate(() => new Promise((resolve) => {
+    const req = indexedDB.open('card-closet');
+    req.onsuccess = () => {
+      const db = req.result;
+      const names = ['folders', 'catalogs', 'cards', 'owned', 'assets'];
+      const out = {};
+      const t = db.transaction(names);
+      let left = names.length;
+      for (const n of names) {
+        const r = t.objectStore(n).count();
+        r.onsuccess = () => { out[n] = r.result; if (!--left) { db.close(); resolve(out); } };
+      }
+    };
+  }));
 }
 
 const FORBIDDEN = ['弾', 'シーズン', 'バインダー', 'カタログ', '番号ルール', '番号のルール', 'フォルダ'];
@@ -49,58 +68,81 @@ async function expectEasyWords(page, except = []) {
   }
 }
 
-test('はじめは かんたんモード：下のタブは「たな」「せってい」だけ。ホームは「わたしのたな」', async ({ page }) => {
+// ひらがなだけの文（子どもっぽい言い回し）が残っていないこと（Issue #60）
+const OLD_WORDS = ['たなを', 'たなに', 'たなの', 'いれる', 'いれたよ', 'せってい', 'わたしの', 'けす', 'まい数', 'よみとり', 'くわしい', 'かざる', 'おとなむけ', 'うごかす', 'ふやす', 'もどす', 'やめる', 'できた！', 'してね', 'だよ'];
+// strip：ユーザーが付けた（ひらがなの）名前は、検査から外す
+async function expectGrownUpWords(page, label, strip = []) {
+  let text = await page.evaluate(() => document.body.innerText);
+  for (const s of strip) text = text.split(s).join('');
+  for (const w of OLD_WORDS) expect(text, `${label}：「${w}」が出ている`).not.toContain(w);
+  // ひらがなだけで 5 文字以上つづく文は出さない（ユーザーが付けた名前は、この検査では漢字まじりにしてある）
+  const segs = text.split(/[。！？\n、「」（）・\s]+/).filter((s) => s.length >= 5);
+  const kids = segs.filter((s) => /^[ぁ-んー]+$/.test(s));
+  expect(kids, `${label}：ひらがなだけの文`).toEqual([]);
+}
+
+test('はじめは かんたんモード：下のタブは「マイ棚」「設定」だけ。ホームは「マイ棚」', async ({ page }) => {
   const w = watch(page);
   await page.goto('/');
   await expect(page.locator('body')).toHaveClass(/easy/);
   const tabs = page.locator('.tabbar button');
-  await expect(tabs).toHaveText(['たな', 'せってい']);
-  await expect(page.locator('#view h2').first()).toHaveText('わたしのたな');
-  await expect(page.locator('[data-action=easy-new-shelf]')).toContainText('＋ たなをつくる');
+  await expect(tabs).toHaveText(['マイ棚', '設定']);
+  await expect(page.locator('#view h2').first()).toHaveText('マイ棚');
+  await expect(page.locator('[data-action=easy-new-shelf]')).toContainText('＋ 棚を作る');
+  await expect(page.locator('#easy-first')).toContainText('最初の棚を作りましょう');
   await expect(page.locator('#fab')).toBeHidden();
   await expectEasyWords(page);
+  await expectGrownUpWords(page, 'ホーム');
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });
 
-test('たなを作る（名前だけ）→ すぐ開く。カードが0枚のときは案内。作るたびに表紙の色がかわる', async ({ page }) => {
+test('棚を作る（名前だけ）→ すぐ開く。カードが0枚のときは中央に案内ボタンが1つ。作るたびに表紙の色がかわる', async ({ page }) => {
   const w = watch(page);
   await page.goto('/');
   await makeShelf(page, 'ほしぞらシーズン1');
   await expect(page.locator('#easy-shelf-name')).toContainText('ほしぞらシーズン1');
-  await expect(page.locator('#easy-empty')).toHaveText('📷 をおして、カードをとってね');
-  await expect(page.locator('#fab')).toBeVisible();
+  await expect(page.locator('#easy-empty')).toContainText('まだカードがありません');
+  await expect(page.locator('#easy-empty .easycam')).toContainText('カードを追加');
+  await expect(page.locator('#fab')).toBeHidden(); // 空のときは、中央の大きなボタンだけ
   await expectEasyWords(page, ['シーズン']); // 名前に「シーズン」を入れたので、それだけはある
   await page.click('[data-action=easy-back]');
   await makeShelf(page, 'つきあかりシーズン2');
   await page.click('[data-action=easy-back]');
   const tiles = page.locator('.etile:not(.eadd)');
   await expect(tiles).toHaveCount(2);
-  await expect(tiles.nth(0)).toContainText('0まい');
+  await expect(tiles.nth(0)).toContainText('0枚');
   const bg = await page.locator('.etile .cover').evaluateAll((els) => els.slice(0, 2).map((e) => e.getAttribute('style')));
   expect(bg[0]).not.toEqual(bg[1]);
-  // 「＋ たなをつくる」はいちばん後ろ
+  // 「＋ 棚を作る」はいちばん後ろ
   await expect(page.locator('#easy-shelves > :last-child')).toHaveClass(/eadd/);
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });
 
-test('写真からカードをいれる：名前なしで保存でき、たなに並び、もう1まい いれられる。「＋」も同じ', async ({ page }) => {
+test('写真からカードを追加：名前なしで保存でき、棚に並び、もう1枚追加できる。右下の「＋」だけが追加の入口', async ({ page }) => {
   const w = watch(page);
   await page.goto('/');
   await makeShelf(page, 'ほしぞらシーズン1');
 
-  // 名前なし
+  // 名前なし（空のときは、中央のボタンから）
   await page.setInputFiles('#view .easycam input', await makeImg(page, '#d33'));
   await page.click('#fit-ok');
   await expect(page.locator('#easy-preview')).toBeVisible();
-  await expect(page.locator('#modal')).toContainText('なまえ（なくてもOK）');
+  await expect(page.locator('#modal')).toContainText('名前（任意）');
+  await expect(page.locator('#modal')).toContainText('番号（任意）');
   await page.click('#easy-save');
-  await expect(page.locator('#easy-done')).toHaveText('1まい いれたよ！');
+  await expect(page.locator('#easy-done')).toHaveText('追加しました');
   await expect(page.locator('#easy-cards .ecard')).toHaveCount(1);
-  await expect(page.locator('#easy-shelf-count')).toHaveText('1まい');
+  await expect(page.locator('#easy-shelf-count')).toHaveText('1枚');
 
-  // もう1まい（名前つき）
+  // カードがあるときは「カードを追加」ボタンはなく、右下の「＋」だけ（同じ動きが2つ並ばない）
+  await expect(page.locator('#view label.btn.easycam')).toHaveCount(0);
+  await expect(page.locator('#view .easycam:visible')).toHaveCount(0);
+  await expect(page.locator('#fab')).toBeVisible();
+  await expect(page.locator('#fab')).toHaveAttribute('aria-label', 'カードを追加');
+
+  // もう1枚（名前つき）：「追加しました」の画面から
   await page.setInputFiles('#modal .easycam input', await makeImg(page, '#3a3'));
   await page.click('#fit-ok');
   await page.fill('#modal input[name=name]', 'ひかるうさぎ');
@@ -109,7 +151,7 @@ test('写真からカードをいれる：名前なしで保存でき、たな�
   await page.click('#modal [data-action=close]');
   await expect(page.locator('#easy-cards .ecard')).toHaveCount(2);
   await expect(page.locator('#easy-cards')).toContainText('ひかるうさぎ');
-  await expect(page.locator('#easy-shelf-count')).toHaveText('2まい');
+  await expect(page.locator('#easy-shelf-count')).toHaveText('2枚');
 
   // 「＋」はカメラ（ファイル選択）を開く
   const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.click('#fab')]);
@@ -120,7 +162,7 @@ test('写真からカードをいれる：名前なしで保存でき、たな�
   await page.click('#modal [data-action=close]');
   await expect(page.locator('#easy-cards .ecard')).toHaveCount(3);
 
-  // 番号は自動で、ぜんぶちがう。写真は端末の中（assets）に入る
+  // 番号は自動で、ぜんぶちがう
   const cards = await page.evaluate(() => new Promise((resolve) => {
     const req = indexedDB.open('card-closet');
     req.onsuccess = () => {
@@ -132,12 +174,12 @@ test('写真からカードをいれる：名前なしで保存でき、たな�
 
   // ホームのタイルの枚数
   await page.click('[data-action=easy-back]');
-  await expect(page.locator('.etile:not(.eadd) .ecnt')).toHaveText('3まい');
+  await expect(page.locator('.etile:not(.eadd) .ecnt')).toHaveText('3枚');
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });
 
-test('やめると、いれない', async ({ page }) => {
+test('キャンセルすると、追加しない', async ({ page }) => {
   await page.goto('/');
   await makeShelf(page, 'ほしぞらシーズン1');
   await page.setInputFiles('#view .easycam input', await makeImg(page));
@@ -146,7 +188,7 @@ test('やめると、いれない', async ({ page }) => {
   await expect(page.locator('#easy-empty')).toBeVisible();
 });
 
-test('カードを見る：まい数の ＋ − ・0にすると「けす？」・なまえ・ほかのたなへ うごかす・けす', async ({ page }) => {
+test('カードを見る：ふつうのフォーム（枚数・名前・番号・レアリティ・棚）。0枚にすると確認・別の棚へ移動・削除', async ({ page }) => {
   const w = watch(page);
   await page.goto('/');
   await makeShelf(page, 'ほしぞらシーズン1');
@@ -159,41 +201,57 @@ test('カードを見る：まい数の ＋ − ・0にすると「けす？」�
 
   await page.locator('.ecard', { hasText: 'ひかるうさぎ' }).click();
   await expect(page.locator('#easy-card-photo')).toBeVisible();
-  await expect(page.locator('#modal')).toContainText('もっている まい数');
-  await expect(page.locator('#easy-qty')).toHaveText('1まい');
+  // ラベル＋入力のフォーム
+  for (const label of ['枚数', '名前', '番号', 'レアリティ', '棚']) await expect(page.locator('#modal')).toContainText(label);
+  await expect(page.locator('#modal label.elabel')).toHaveCount(3);
+  await expect(page.locator('#easy-qty')).toHaveText('1枚');
   await page.click('[data-action=easy-inc]');
   await page.click('[data-action=easy-inc]');
-  await expect(page.locator('#easy-qty')).toHaveText('3まい');
+  await expect(page.locator('#easy-qty')).toHaveText('3枚');
   await page.click('[data-action=easy-dec]');
-  await expect(page.locator('#easy-qty')).toHaveText('2まい');
+  await expect(page.locator('#easy-qty')).toHaveText('2枚');
   await page.click('[data-action=easy-dec]');
-  await expect(page.locator('#easy-qty')).toHaveText('1まい');
+  await expect(page.locator('#easy-qty')).toHaveText('1枚');
+  await expectGrownUpWords(page, 'カード', ['ひかるうさぎ', 'ねむりねこ']);
 
-  // 1まい → 0 にしようとすると「けす？」。断ると、そのまま
+  // 1枚 → 0 にしようとすると確認が出る。断ると、そのまま
   page.removeAllListeners('dialog');
   const asked = [];
   page.on('dialog', (d) => { asked.push(d.message()); d.dismiss(); });
   await page.click('[data-action=easy-dec]');
-  await expect(page.locator('#easy-qty')).toHaveText('1まい');
-  expect(asked).toEqual(['けす？']);
+  await expect(page.locator('#easy-qty')).toHaveText('1枚');
+  expect(asked).toEqual(['このカードを削除しますか？']);
 
-  // なまえ
+  // 名前・番号・レアリティを直す
   await page.fill('#modal input[data-easy=name]', 'きらきらうさぎ');
   await page.locator('#modal input[data-easy=name]').blur();
   await expect(page.locator('#easy-card-title')).toHaveText('きらきらうさぎ');
+  await page.fill('#modal input[data-easy=no]', 'ZZ-777');
+  await page.locator('#modal input[data-easy=no]').blur();
+  await page.fill('#modal input[data-easy=rarity]', 'SR');
+  await page.locator('#modal input[data-easy=rarity]').blur();
+  await page.waitForTimeout(200);
+  const saved = await page.evaluate(() => new Promise((resolve) => {
+    const req = indexedDB.open('card-closet');
+    req.onsuccess = () => {
+      const r = req.result.transaction('cards').objectStore('cards').getAll();
+      r.onsuccess = () => { resolve(r.result.find((c) => c.name === 'きらきらうさぎ')); req.result.close(); };
+    };
+  }));
+  expect(saved).toMatchObject({ no: 'ZZ-777', rarity: 'SR' });
 
-  // ほかのたなへ うごかす
+  // 別の棚へ移動
   await page.click('[data-action=easy-move]');
   await expect(page.locator('#easy-move-list button')).toHaveText(['つきあかりシーズン2']);
   await page.click('#easy-move-list button');
   await expect(page.locator('#easy-cards .ecard')).toHaveCount(1);
   await expect(page.locator('#easy-cards')).not.toContainText('きらきらうさぎ');
   await page.click('[data-action=easy-back]');
-  await expect(page.locator('.etile .ecnt')).toHaveText(['1まい', '1まい']);
+  await expect(page.locator('.etile .ecnt')).toHaveText(['1枚', '1枚']);
   await page.locator('.etile:not(.eadd)').nth(1).click();
   await expect(page.locator('#easy-cards')).toContainText('きらきらうさぎ');
 
-  // 0 にして「けす？」→ はい で消える
+  // 0 にして確認 → はい で消える
   page.removeAllListeners('dialog');
   page.on('dialog', (d) => { asked.push(d.message()); d.accept(); });
   await page.locator('.ecard').click();
@@ -201,25 +259,220 @@ test('カードを見る：まい数の ＋ − ・0にすると「けす？」�
   await expect(page.locator('#modal')).toBeHidden();
   await expect(page.locator('#easy-empty')).toBeVisible();
 
-  // 「けす」ボタン
+  // 「削除」ボタン
   await page.click('[data-action=easy-back]');
   await page.locator('.etile:not(.eadd)').first().click();
   await page.locator('.ecard').click();
   await page.click('[data-action=easy-del]');
   await expect(page.locator('#easy-empty')).toBeVisible();
-  expect(asked).toEqual(['けす？', 'けす？', 'このカードを けす？']);
+  await expect(page.locator('#toast')).toHaveText('削除しました');
+  expect(asked).toEqual(['このカードを削除しますか？', 'このカードを削除しますか？', 'このカードを削除しますか？']);
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });
 
-test('くわしいモードに切りかえても、データはそのまま。もどしても同じ。選んだモードは保存され、バックアップに入る', async ({ page }) => {
+// ---- 棚の管理（Issue #60）
+test('⋯メニュー：名前を変更／デコ／並べ替え／削除。⋯は44px以上。再読み込みしても名前が残る', async ({ page }) => {
+  const w = watch(page);
+  await page.goto('/');
+  await makeShelf(page, '星空コレクション');
+  await page.click('[data-action=easy-back]');
+  const more = page.locator('.etilewrap [data-action=shelf-menu]').first();
+  const box = await more.boundingBox();
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  await more.click();
+  const menu = page.locator('#shelf-menu');
+  await expect(menu.locator('button')).toContainText(['名前を変更', 'デコ', '並べ替え', '削除', '閉じる']);
+  await expectGrownUpWords(page, '⋯メニュー');
+
+  await menu.locator('[data-action=shelf-rename]').click();
+  await page.fill('#modal input[name=name]', '月あかり図鑑');
+  await page.click('#modal button.primary');
+  await expect(page.locator('#toast')).toHaveText('名前を変更しました');
+  await expect(page.locator('.etile:not(.eadd) .enm')).toHaveText('月あかり図鑑');
+  await page.reload();
+  await expect(page.locator('.etile:not(.eadd) .enm')).toHaveText('月あかり図鑑');
+
+  // メニューの「デコ」は、デコの画面（#54）を開く
+  await page.locator('.etilewrap [data-action=shelf-menu]').click();
+  await page.click('#shelf-menu [data-action=deco-open]');
+  await expect(page.locator('#deco-preview')).toBeVisible();
+  await page.click('#modal [data-action=close]');
+  expect(w.errors).toEqual([]);
+  expect(w.external).toEqual([]);
+});
+
+test('棚の中にも⋯があり、同じメニューが出る（名前の変更はタイトルに反映）', async ({ page }) => {
+  await page.goto('/');
+  await makeShelf(page, '星空コレクション');
+  await expect(page.locator('.ehead .emore')).toBeVisible();
+  await expect(page.locator('.ehead')).toContainText('デコ');
+  await page.click('.ehead .emore');
+  await expect(page.locator('#shelf-menu button')).toContainText(['名前を変更', 'デコ', '並べ替え', '削除', '閉じる']);
+  await page.click('#shelf-menu [data-action=shelf-rename]');
+  await page.fill('#modal input[name=name]', '夜空ノート');
+  await page.click('#modal button.primary');
+  await expect(page.locator('#easy-shelf-name')).toContainText('夜空ノート');
+});
+
+test('並べ替え：上下ボタンで順番を変えると、再読み込みしても残る', async ({ page }) => {
+  await page.goto('/');
+  for (const n of ['一番目の棚', '二番目の棚', '三番目の棚']) {
+    await makeShelf(page, n);
+    await page.click('[data-action=easy-back]');
+  }
+  const names = () => page.locator('.etile:not(.eadd) .enm').allTextContents();
+  expect(await names()).toEqual(['一番目の棚', '二番目の棚', '三番目の棚']);
+  await page.locator('.etilewrap [data-action=shelf-menu]').nth(2).click();
+  await page.click('#shelf-menu [data-action=shelf-sort]');
+  await expect(page.locator('#shelf-sort-list li')).toHaveCount(3);
+  await expect(page.locator('#shelf-sort-list li').first().locator('[data-action=shelf-up]')).toBeDisabled();
+  await page.click('#shelf-sort-list [data-action=shelf-up][aria-label="「三番目の棚」を上へ"]');
+  await page.click('#shelf-sort-list [data-action=shelf-up][aria-label="「三番目の棚」を上へ"]');
+  await expect(page.locator('#shelf-sort-list li .esn')).toHaveText(['三番目の棚', '一番目の棚', '二番目の棚']);
+  await page.click('#shelf-sort-list [data-action=shelf-down][aria-label="「一番目の棚」を下へ"]');
+  await page.click('#modal [data-action=close]');
+  expect(await names()).toEqual(['三番目の棚', '二番目の棚', '一番目の棚']);
+  await page.reload();
+  expect(await names()).toEqual(['三番目の棚', '二番目の棚', '一番目の棚']);
+  // このあとに作る棚は、いちばん後ろ
+  await makeShelf(page, '四番目の棚');
+  await page.click('[data-action=easy-back]');
+  expect(await names()).toEqual(['三番目の棚', '二番目の棚', '一番目の棚', '四番目の棚']);
+});
+
+test('削除：確認（枚数つき・名前の入力なし）→「削除しました」＋5秒間「元に戻す」→ 時間がたつと、中のカードと写真も消える', async ({ page }) => {
+  const w = watch(page);
+  await page.goto('/');
+  await makeShelf(page, '星空コレクション');
+  await addCard(page, '#d33', 'ひかるうさぎ');
+  await addCard(page, '#3a3', 'ねむりねこ');
+  await page.click('[data-action=easy-back]');
+  await makeShelf(page, '残す棚');
+  await page.click('[data-action=easy-back]');
+  const before = await counts(page);
+  expect(before.cards).toBe(2);
+  expect(before.assets).toBe(2);
+
+  // やめる → 何も消えない
+  await page.locator('.etilewrap [data-action=shelf-menu]').first().click();
+  await page.click('#shelf-menu [data-action=shelf-delete]');
+  await expect(page.locator('#shelf-delete-msg')).toHaveText('「星空コレクション」を削除しますか？ 中のカード 2 枚と写真も消えます。元に戻せません。');
+  await expect(page.locator('#modal input:not([type=file])')).toHaveCount(0); // 名前の入力はいらない
+  await expect(page.locator('#shelf-delete-go')).toHaveText('削除');
+  const red = await page.locator('#shelf-delete-go').evaluate((e) => getComputedStyle(e).color + '|' + getComputedStyle(e).backgroundColor);
+  expect(red).toBeTruthy();
+  await page.click('#modal [data-action=close]');
+  await expect(page.locator('.etile:not(.eadd)')).toHaveCount(2);
+
+  // 削除 → 元に戻す
+  await page.locator('.etilewrap [data-action=shelf-menu]').first().click();
+  await page.click('#shelf-menu [data-action=shelf-delete]');
+  await page.click('#shelf-delete-go');
+  await expect(page.locator('#toast')).toContainText('削除しました');
+  await expect(page.locator('#toast [data-action=undo-toast]')).toHaveText('元に戻す');
+  await expect(page.locator('.etile:not(.eadd)')).toHaveCount(1);
+  await page.click('#toast [data-action=undo-toast]');
+  await expect(page.locator('.etile:not(.eadd)')).toHaveCount(2);
+  await expect(page.locator('.etile:not(.eadd) .enm').first()).toHaveText('星空コレクション');
+  expect(await counts(page)).toEqual(before);
+  await page.waitForTimeout(5500); // 時間がたっても、戻した棚は消えない
+  expect(await counts(page)).toEqual(before);
+  await page.reload();
+  await expect(page.locator('.etile:not(.eadd)')).toHaveCount(2);
+
+  // 削除 → そのまま 5 秒たつ → 中のカードと写真も消える。再読み込みしても戻らない
+  await page.locator('.etilewrap [data-action=shelf-menu]').first().click();
+  await page.click('#shelf-menu [data-action=shelf-delete]');
+  await page.click('#shelf-delete-go');
+  await expect(page.locator('#toast [data-action=undo-toast]')).toBeVisible();
+  await expect.poll(async () => (await counts(page)).cards, { timeout: 9000 }).toBe(0);
+  const after = await counts(page);
+  expect(after).toMatchObject({ cards: 0, owned: 0, assets: 0, folders: 1 });
+  await expect(page.locator('.etile:not(.eadd)')).toHaveCount(1);
+  await expect(page.locator('.etile:not(.eadd) .enm')).toHaveText('残す棚');
+  await page.reload();
+  await expect(page.locator('.etile:not(.eadd) .enm')).toHaveText('残す棚');
+  expect(w.errors).toEqual([]);
+  expect(w.external).toEqual([]);
+});
+
+test('棚の中の⋯から削除すると、マイ棚にもどる', async ({ page }) => {
+  await page.goto('/');
+  await makeShelf(page, '星空コレクション');
+  await page.click('.ehead .emore');
+  await page.click('#shelf-menu [data-action=shelf-delete]');
+  await page.click('#shelf-delete-go');
+  await expect(page.locator('#easy-shelves')).toBeVisible();
+  await expect(page.locator('.etile:not(.eadd)')).toHaveCount(0);
+  await page.click('#toast [data-action=undo-toast]');
+  await expect(page.locator('.etile:not(.eadd)')).toHaveCount(1);
+});
+
+// ---- 使いにくさの解消
+test('「ホーム画面に追加」のお知らせは、マイ棚の画面だけに出る。閉じたら出ない', async ({ page }) => {
+  await page.goto('/');
+  await makeShelf(page, '星空コレクション');
+  await addCard(page, '#d33', 'ひかるうさぎ'); // 最初の1枚を追加するとお知らせが出る
+  await expect(page.locator('#a2hs-hint')).toHaveCount(0); // 棚の中では、カードを押し下げない
+  await page.click('[data-action=easy-back]');
+  await expect(page.locator('#a2hs-hint')).toBeVisible();
+  await page.locator('.etile:not(.eadd)').click();
+  await expect(page.locator('#a2hs-hint')).toHaveCount(0);
+  await page.click('[data-action=easy-back]');
+  await page.click('[data-action=a2hs-off]');
+  await expect(page.locator('#a2hs-hint')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('#a2hs-hint')).toHaveCount(0);
+});
+
+test('設定にバックアップの保存と復元がある（最後に保存した日つき）。復元でカードが戻る', async ({ page }) => {
+  const w = watch(page);
+  await page.goto('/');
+  await makeShelf(page, '星空コレクション');
+  await addCard(page, '#d33', 'ひかるうさぎ');
+  await page.click('[data-tab=settings]');
+  await expect(page.locator('#easy-backup')).toBeVisible();
+  await expect(page.locator('#keep-backup')).toContainText('まだバックアップしていません');
+  await expectGrownUpWords(page, '設定');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#easy-backup [data-action=export]')]);
+  const data = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
+  expect(data.cards.length).toBe(1);
+  await expect(page.locator('#keep-backup')).toContainText('今日');
+  await expect(page.locator('#keep-backup')).not.toContainText('まだ');
+
+  // カードを消してから、バックアップから復元
+  await page.click('[data-tab=home]');
+  await page.locator('.etile:not(.eadd)').click();
+  await page.locator('.ecard').click();
+  await page.click('[data-action=easy-del]');
+  await expect(page.locator('#easy-empty')).toBeVisible();
+  await page.click('[data-action=easy-back]');
+  await page.click('[data-tab=settings]');
+  let message = '';
+  page.removeAllListeners('dialog');
+  page.on('dialog', (d) => { message = d.message(); d.accept(); });
+  await page.setInputFiles('#easy-backup input[data-action=import]', { name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) });
+  await expect(page.locator('#toast')).toHaveText('復元しました');
+  expect(message).toContain('棚');
+  expect(message).not.toContain('弾');
+  await page.click('[data-tab=home]');
+  await page.locator('.etile:not(.eadd)').click();
+  await expect(page.locator('#easy-cards')).toContainText('ひかるうさぎ');
+  expect(w.errors).toEqual([]);
+  expect(w.external).toEqual([]);
+});
+
+test('詳細モードに切りかえても、データはそのまま。もどしても同じ。選んだモードは保存され、バックアップに入る', async ({ page }) => {
   const w = watch(page);
   await page.goto('/');
   await makeShelf(page, 'ほしぞらシーズン1');
   await addCard(page, '#d33', 'ひかるうさぎ');
   await page.click('[data-tab=settings]');
   await expectEasyWords(page);
-  await expect(page.locator('#mode-box')).toContainText('くわしいモード（おとなむけ）');
+  await expect(page.locator('#mode-box')).toContainText('詳細モード');
+  await expect(page.locator('#mode-box')).not.toContainText('おとなむけ');
 
   await page.check('#mode-box input[data-action=mode-toggle]');
   await expect(page.locator('body')).not.toHaveClass(/easy/);
@@ -232,14 +485,14 @@ test('くわしいモードに切りかえても、データはそのまま。�
   await page.click('[data-tab=cards]');
   await expect(page.locator('#results')).toContainText('ひかるうさぎ');
 
-  // くわしいモードで入れたカードも、かんたんモードで見える
+  // 詳細モードで入れたカードも、かんたんモードで見える
   await page.click('[data-tab=home]');
   await page.click('[data-action=new-card]');
   await page.fill('#modal input[name=name]', 'おとなのカード');
   await page.click('#modal button.primary');
   await expect(page.locator('#modal')).toBeHidden();
 
-  // 保存される（再読み込みしても くわしいまま）
+  // 保存される（再読み込みしても詳細のまま）
   await page.reload();
   await expect(page.locator('body')).not.toHaveClass(/easy/);
   await page.click('[data-tab=settings]');
@@ -274,7 +527,7 @@ test('モードのない古いバックアップを復元すると、かんた�
   await expect(page.locator('#easy-cards')).toContainText('ひかるうさぎ');
 });
 
-test('既存のデータがある人も、はじめは かんたんモードで開く（保存されたモードがないとき）', async ({ page }) => {
+test('既存のデータがある人も、はじめは かんたんモードで開く（保存されたモードがないとき）。古い棚の並びも保たれる', async ({ page }) => {
   await page.goto('/');
   await makeShelf(page, 'ほしぞらシーズン1');
   // 保存されたモードを消した状態（古い版から来た人）にして開きなおす
@@ -308,9 +561,9 @@ test('推しの色は かんたんモードにも反映される', async ({ page
   await expect(page.locator('#oshi-label')).toContainText('ほしぞらさん');
 });
 
-// 押せるところは 48px 以上、文字は 16px 以上。360px で横スクロールなし。ダークモードでも読める
+// 押せるところは 48px 以上（⋯は44px以上）、文字は 16px 以上。360px で横スクロールなし。ダークモードでも読める
 for (const scheme of ['light', 'dark']) {
-  test(`360px・${scheme}：押せるところ 48px 以上・文字 16px 以上・横スクロールなし`, async ({ page }) => {
+  test(`360px・${scheme}：押せるところ 48px 以上・文字 16px 以上・横スクロールなし。言葉は漢字かなまじり`, async ({ page }) => {
     const w = watch(page);
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width: 360, height: 740 });
@@ -341,33 +594,54 @@ for (const scheme of ['light', 'dark']) {
         return out;
       });
       expect(bad, label).toEqual([]);
+      await expectGrownUpWords(page, label);
     }
 
     await audit('ホーム（空）');
     await page.click('[data-action=easy-new-shelf]');
-    await audit('たなをつくる');
-    await page.fill('#modal input[name=name]', 'ほしぞらシーズン1 ながいながい なまえの たな ほしぞらシーズン1');
+    await audit('棚を作る');
+    await page.fill('#modal input[name=name]', '星空コレクション 長い長い名前の棚 星空コレクション');
     await page.click('#modal button.primary');
-    await audit('たなの中（0まい）');
+    await audit('棚の中（0枚）');
     await page.setInputFiles('#view .easycam input', await makeImg(page));
     await page.click('#fit-ok');
     await expect(page.locator('#easy-preview')).toBeVisible();
-    await audit('カードをいれる');
+    await audit('カードを追加');
     await page.click('#easy-save');
     await expect(page.locator('#easy-done')).toBeVisible();
-    await audit('いれたよ');
+    await audit('追加しました');
     await page.click('#modal [data-action=close]');
-    await audit('たなの中');
+    await audit('棚の中');
+    await page.click('.ehead .emore');
+    await audit('⋯メニュー');
+    await page.click('#shelf-menu [data-action=shelf-sort]');
+    await audit('並べ替え');
+    await page.click('#modal [data-action=close]');
+    await page.click('.ehead .emore');
+    await page.click('#shelf-menu [data-action=shelf-rename]');
+    await audit('名前を変更');
+    await page.click('#modal [data-action=close]');
+    await page.click('.ehead .emore');
+    await page.click('#shelf-menu [data-action=shelf-delete]');
+    await audit('削除の確認');
+    await page.click('#modal [data-action=close]');
     await page.click('.ecard');
     await audit('カードを見る');
     await page.click('[data-action=easy-move]');
-    await audit('うごかす');
+    await audit('移動');
     await page.click('#modal [data-action=easy-card]');
     await page.click('#modal [data-action=close]');
     await page.click('[data-action=easy-back]');
     await audit('ホーム');
     await page.click('[data-tab=settings]');
-    await audit('せってい');
+    await audit('設定');
+    // 削除したあとの「元に戻す」も、はみ出さず押せる
+    await page.click('[data-tab=home]');
+    await page.click('.etilewrap .emore');
+    await page.click('#shelf-menu [data-action=shelf-delete]');
+    await page.click('#shelf-delete-go');
+    await expect(page.locator('#toast [data-action=undo-toast]')).toBeVisible();
+    await audit('削除しました');
     expect(w.errors).toEqual([]);
     expect(w.external).toEqual([]);
   });

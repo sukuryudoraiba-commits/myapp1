@@ -133,20 +133,20 @@ const FitUi = (() => {
     const handles = NAMES.map((n, i) => `<button type="button" class="fithandle" data-handle="${i}" aria-label="かどのつまみ ${i + 1}（${n}のあたり）"></button>`).join('');
     return `<div class="modal fitlayer" id="fitlayer" style="z-index:25">
       <div class="sheet fitsheet" role="dialog" aria-modal="true" aria-labelledby="fit-title">
-        <h3 id="fit-title">しゃしんを ととのえる</h3>
-        <p id="fit-msg" role="status">ととのえています…</p>
+        <h3 id="fit-title">写真を整える</h3>
+        <p id="fit-msg" role="status">調整しています…</p>
         <div id="fit-main" hidden>
           <div id="fit-editbox" class="fiteditbox" hidden>
-            <p id="fit-edit-hint" class="muted small" tabindex="-1">まるを ゆびで うごかして、カードの かどに あわせてね</p>
+            <p id="fit-edit-hint" class="muted small" tabindex="-1">丸を指で動かして、カードの角に合わせてください</p>
             <div class="fitbox" id="fit-box"><canvas id="fit-srcview" aria-label="もとの写真"></canvas>${handles}</div>
           </div>
           <div class="fitres"><canvas id="fit-canvas" aria-label="ととのえた写真"></canvas></div>
           <p id="fit-note" class="muted small" role="status"></p>
           <div class="estack">
             <button type="button" class="btn primary" id="fit-ok" data-fit="ok">これでOK</button>
-            <button type="button" class="btn" id="fit-adjust" data-fit="adjust">かどを うごかす</button>
-            <button type="button" class="btn" id="fit-orig" data-fit="orig">もとの写真のまま</button>
-            <button type="button" class="btn" id="fit-cancel" data-fit="cancel">やめる</button>
+            <button type="button" class="btn" id="fit-adjust" data-fit="adjust">角を動かす</button>
+            <button type="button" class="btn" id="fit-orig" data-fit="orig">元の写真のまま</button>
+            <button type="button" class="btn" id="fit-cancel" data-fit="cancel">キャンセル</button>
           </div>
         </div>
       </div>
@@ -226,8 +226,8 @@ const FitUi = (() => {
           cur.corners = r.corners; cur.found = r.found;
           drawPreview();
           q('#fit-note').textContent = r.found
-            ? 'カードを みつけて、まっすぐに したよ'
-            : 'カードが みつからなかったので、まんなかを きりぬいたよ。「かどを うごかす」で なおせるよ';
+            ? 'カードを見つけて、まっすぐにしました'
+            : 'カードが見つからなかったので、中央を切り抜きました。「角を動かす」で直せます';
           q('#fit-msg').hidden = true;
           q('#fit-main').hidden = false;
           q('#fit-ok').focus();

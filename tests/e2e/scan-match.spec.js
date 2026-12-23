@@ -78,16 +78,16 @@ test('読めた：「よみとり中…」→「よみとれたよ」。なま�
   const w = watch(page);
   await makeShelf(page);
   await shoot(page, await textPhoto(page));
-  await expect(page.locator('#easy-read')).toHaveText('よみとり中…');
+  await expect(page.locator('#easy-read')).toHaveText('読み取り中…');
   await readState(page, 'ok');
-  await expect(page.locator('#easy-read')).toHaveText('よみとれたよ');
+  await expect(page.locator('#easy-read')).toHaveText('読み取れました');
   await expect(field(page, 'no')).toHaveValue('AB-012');
   await expect(field(page, 'name')).toHaveValue('ためしカード');
   expect((await owned(page)).length).toBe(0); // 勝手に保存しない
   await field(page, 'name').fill('なおした名前');
   await field(page, 'rarity').fill('SR');
   await page.click('#easy-save');
-  await expect(page.locator('#easy-done')).toHaveText('1まい いれたよ！');
+  await expect(page.locator('#easy-done')).toHaveText('追加しました');
   const cards = await owned(page);
   expect(cards.length).toBe(1);
   expect(cards[0]).toMatchObject({ no: 'AB-012', name: 'なおした名前', rarity: 'SR', qty: 1 });
@@ -111,15 +111,15 @@ test('たなにある番号：なまえ・レアリティが自動で入る →�
   await expect(field(page, 'no')).toHaveValue('AB-012');
   await expect(field(page, 'name')).toHaveValue('ひかるカード'); // たなの中のカードから
   await expect(field(page, 'rarity')).toHaveValue('SR');
-  await expect(page.locator('#easy-dup')).toContainText('もう もってるよ！ 2まいめに する？');
+  await expect(page.locator('#easy-dup')).toContainText('すでに持っています。2枚目にしますか？');
   await page.click('#easy-dup-inc');
-  await expect(page.locator('#easy-done')).toHaveText('2まいに なったよ！');
+  await expect(page.locator('#easy-done')).toHaveText('2枚になりました');
   const cards = await owned(page);
   expect(cards.length).toBe(1);
   expect(cards[0].qty).toBe(2);
   expect((await dumpCards(page)).length).toBe(1); // 新しいカードは作らない
   await page.click('#modal [data-action=close]');
-  await expect(page.locator('#easy-shelf-count')).toHaveText('2まい');
+  await expect(page.locator('#easy-shelf-count')).toHaveText('2枚');
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });
@@ -139,7 +139,7 @@ test('「べつのカードとして いれる」：新しいカードになり�
   await expect(page.locator('#easy-dup')).toBeVisible();
   expect((await owned(page)).length).toBe(1);
   await page.click('#easy-dup-new');
-  await expect(page.locator('#easy-done')).toHaveText('1まい いれたよ！');
+  await expect(page.locator('#easy-done')).toHaveText('追加しました');
   const cards = await owned(page);
   expect(cards.length).toBe(2);
   expect(cards.map((c) => c.qty)).toEqual([1, 1]);
@@ -151,7 +151,7 @@ test('番号のない写真：同じ写真のカードが「このカード？�
   await makeShelf(page);
   await shoot(page, await shapePhoto(page, 1), 'ok');
   await readState(page, 'fail');
-  await expect(page.locator('#easy-read')).toHaveText('よみとれなかったよ。そのまま いれてOK');
+  await expect(page.locator('#easy-read')).toHaveText('読み取れませんでした。そのまま追加できます');
   await field(page, 'name').fill('えのカード');
   await page.click('#easy-save');
   await page.click('#modal [data-action=close]');
@@ -167,9 +167,9 @@ test('番号のない写真：同じ写真のカードが「このカード？�
   await readState(page, 'fail');
   const sim = page.locator('#easy-similar .esim');
   await expect(sim).toHaveCount(1);
-  await expect(page.locator('#easy-similar')).toContainText('このカード？');
+  await expect(page.locator('#easy-similar')).toContainText('このカードですか？');
   await sim.first().click();
-  await expect(page.locator('#easy-done')).toHaveText('2まいに なったよ！');
+  await expect(page.locator('#easy-done')).toHaveText('2枚になりました');
   let cards = await owned(page);
   expect(cards.length).toBe(1);
   expect(cards[0]).toMatchObject({ name: 'えのカード', qty: 2 });
@@ -182,7 +182,7 @@ test('番号のない写真：同じ写真のカードが「このカード？�
   await page.click('#easy-sim-no');
   await expect(page.locator('#easy-similar')).toHaveCount(0);
   await page.click('#easy-save');
-  await expect(page.locator('#easy-done')).toHaveText('1まい いれたよ！');
+  await expect(page.locator('#easy-done')).toHaveText('追加しました');
   cards = await owned(page);
   expect(cards.length).toBe(2);
   expect(w.errors).toEqual([]);
@@ -196,14 +196,14 @@ test('読めない写真でも いれられる。360px 幅・ダークモード�
   await makeShelf(page);
   await shoot(page, await blankPhoto(page), 'ok');
   await readState(page, 'fail');
-  await expect(page.locator('#easy-read')).toHaveText('よみとれなかったよ。そのまま いれてOK');
+  await expect(page.locator('#easy-read')).toHaveText('読み取れませんでした。そのまま追加できます');
   const over = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth - document.documentElement.clientWidth, sheet: (() => { const s = document.querySelector('#modal .sheet'); return s.scrollWidth - s.clientWidth; })() }));
   expect(over.doc).toBeLessThanOrEqual(0);
   expect(over.sheet).toBeLessThanOrEqual(0);
   const colors = await page.locator('#easy-read').evaluate((e) => { const c = getComputedStyle(e); return [c.color, c.backgroundColor]; });
   expect(colors[0]).not.toBe(colors[1]);
   await page.click('#easy-save');
-  await expect(page.locator('#easy-done')).toHaveText('1まい いれたよ！');
+  await expect(page.locator('#easy-done')).toHaveText('追加しました');
   expect((await owned(page)).length).toBe(1);
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
