@@ -145,7 +145,7 @@ function shelfListHtml(f) {
   const total = shelfCards(f).length;
   const list = shelfView(f);
   const hits = state.shelfQ.trim() ? `<p class="ehits" id="easy-hits" role="status">${list.length}件</p>` : '';
-  if (!total) return `<div class="eguide" id="easy-empty"><p>まだカードがありません。下のボタンから、カードを撮って追加できます。</p>${easyCamLabel('primary', 'カードを追加')}<label class="btn small filebtn" id="empty-bulk">${ic('image')} 写真をまとめて選ぶ<input type="file" accept="image/*" multiple data-action="bulk-photos" class="vh"></label></div>`;
+  if (!total) return `<div class="eguide" id="easy-empty"><p>まだカードがありません。下のボタンから、カードを撮って追加できます。</p>${easyCamLabel('primary', 'カードを追加')}<label class="btn small filebtn" id="empty-shoot">${ic('camera')} 続けて撮る<input type="file" accept="image/*" capture="environment" data-action="shoot-photo" class="vh"></label><label class="btn small filebtn" id="empty-bulk">${ic('image')} 写真をまとめて選ぶ<input type="file" accept="image/*" multiple data-action="bulk-photos" class="vh"></label></div>`;
   if (!list.length) return `${hits}<p class="eguide" id="easy-nohit">見つかりません</p>`;
   if (insideOf(f).layout === 'binder') return `${hits}${shelfBinderHtml(list)}`;
   return `${hits}<div class="ecards ${state.view.size}" id="easy-cards">${shelfItemsHtml(list)}</div>`;

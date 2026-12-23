@@ -1139,7 +1139,7 @@ async function saveThemeState(part) {
 }
 
 /* ---------- 追加・コンプリートの演出（Issue #76）：自作の CSS と canvas。reduced-motion・設定オフのときは出さない ---------- */
-const fxPending = { add: null, done: false };
+const fxPending = { add: null, addMany: null, done: false };
 const fxOn = () => state.theme.fx && !reducedMotion();
 const doneShelves = () => new Set(state.folders.filter((f) => f.goal && goalStats(f).done).map((f) => f.id));
 function afterRender() {
@@ -1148,6 +1148,11 @@ function afterRender() {
     const f = shelfOf(cardById(id) || {});
     const el = document.querySelector(`#view [data-id="${CSS.escape(id)}"]`) || (f && document.querySelector(`#view .etile[data-id="${CSS.escape(f.id)}"]`));
     if (el) { el.classList.add('fx-add'); setTimeout(() => el.classList.remove('fx-add'), 1200); }
+  }
+  if (fxPending.addMany) {
+    const ids = fxPending.addMany; fxPending.addMany = null;
+    const els = [...ids].map((id) => document.querySelector(`#view [data-id="${CSS.escape(id)}"]`)).filter(Boolean);
+    els.forEach((el) => { el.classList.add('fx-add'); setTimeout(() => el.classList.remove('fx-add'), 1200); });
   }
   if (fxPending.done) { fxPending.done = false; confetti(); }
 }
