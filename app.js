@@ -60,6 +60,7 @@ const state = {
   binder: null, // 開いているバインダー { id, page, show: 'all' | 'missing' | 'dupes' }
   filter: { setId: '', group: '', rarity: '', category: '', own: 'all', q: '' },
   coll: { view: 'all', setId: '', group: '', rarity: '', oshiId: '' }, // コレクション画面（all | missing | wish | dupes）
+  theme: { color: '#ff6fae', bar: 'gradient', fx: true }, // テーマ（Issue #76）
   oshi: { list: [], selected: '' }, // 推し（最大3人）と、いま表示する推しの id
   term: { kind: 'season', custom: '' }, // カードのまとまりの呼び方（Issue #36）
   view: { sort: 'added', dir: 'asc', size: 'large' }, // 棚の中の並べ替えと大きさ（Issue #64）
@@ -98,6 +99,15 @@ function readableOn(c, bg, target = 5) {
   for (let t = 0.05; contrast(out, bg) < target && t <= 1.0001; t += 0.05) out = mixColor(c, toward, t);
   return out;
 }
+const BAR_NAMES = { gradient: 'グラデーション', solid: '単色', dots: 'もよう：ドット', stripes: 'もよう：ストライプ', check: 'もよう：チェック', bubbles: 'もよう：バブル' };
+const BWH = 'rgba(255,255,255,.22)'; // 上のバーのもようは、文字が読めるよう うすく重ねる（自作の柄）
+const BAR_PATTERN_CSS = {
+  dots: `background-image:radial-gradient(${BWH} 22%,transparent 24%);background-size:14px 14px`,
+  stripes: `background-image:repeating-linear-gradient(45deg,${BWH} 0 7px,transparent 7px 14px)`,
+  check: `background-image:conic-gradient(${BWH} 25%,transparent 0 50%,${BWH} 0 75%,transparent 0);background-size:24px 24px`,
+  bubbles: `background-image:radial-gradient(circle at 12% 30%,${BWH} 0 14%,transparent 15%),radial-gradient(circle at 48% 70%,${BWH} 0 20%,transparent 21%),radial-gradient(circle at 80% 25%,${BWH} 0 12%,transparent 13%)`,
+};
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const OSHI_VARS = ['--pink', '--pink-d', '--on-pink', '--on-pink-d', '--bar-a', '--bar-b', '--bar-ink'];
 const currentOshi = () => state.oshi.list.find((x) => x.id === state.oshi.selected) || null;
 const firstChar = (s) => Array.from(String(s)).slice(0, 1).join('');
@@ -106,19 +116,26 @@ function applyOshi() {
   const root = document.documentElement.style;
   const o = currentOshi();
   const meta = document.querySelector('meta[name=theme-color]');
-  if (!o) {
+  const th = state.theme;
+  const bar = $('.topbar');
+  document.body.dataset.theme = o ? 'oshi' : th.color;
+  document.body.dataset.bar = th.bar;
+  if (!o && th.color === '#ff6fae' && th.bar === 'gradient') {
     OSHI_VARS.forEach((n) => root.removeProperty(n));
+    bar.style.cssText = '';
     if (meta) meta.content = '#ff6fae';
   } else {
     const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const c = o.color;
+    const c = o ? o.color : th.color; // 推しを表示しているときは推しの色（設定の色と同じ値を共有する）
     const d = readableOn(c, dark ? '#2a2030' : '#ffffff'); // 文字・強調に使う色（カードの上で読める）
-    const ink = onColor(c);
+    const patt = BAR_PATTERN_CSS[th.bar];
+    const ink = patt ? onColor(mixColor(c, '#ffffff', 0.22)) : onColor(c);
     const vars = {
       '--pink': c, '--on-pink': ink, '--pink-d': d, '--on-pink-d': onColor(d),
       '--bar-a': c, '--bar-b': mixColor(c, ink === '#ffffff' ? '#000000' : '#ffffff', 0.25), '--bar-ink': ink,
     };
     for (const [k, v] of Object.entries(vars)) root.setProperty(k, v);
+    bar.style.cssText = patt ? `background-color:${c};${patt}` : th.bar === 'solid' ? `background:${c}` : '';
     if (meta) meta.content = c;
   }
   // 上のバー：推しの画像（なければ頭文字のスタンプ）とタイトルの横の「◯◯推し」
@@ -395,7 +412,8 @@ function renderEasy() {
   view.innerHTML = hintsHtml() + (state.tab === 'settings' ? easySettingsHtml() : inShelf ? easyShelfHtml() : easyHomeHtml());
   if (inShelf) CardOcr.warm().catch(() => {}); // たなを開いたら、読み取りの部品を うらで先に読み込んでおく（Issue #48）
 }
-function render() {
+function render() { renderCore(); afterRender(); }
+function renderCore() {
   // 下のタブ（モードごとに作りなおす）
   const nav = $('.tabbar');
   if (nav.dataset.mode !== state.mode) {
@@ -1061,6 +1079,65 @@ function setListHtml() {
   return `<h2 id="set-list-title">${termH()}の一覧</h2><div class="setlist" id="set-list">${rows}</div>`;
 }
 
+/* ---------- テーマ（Issue #76、docs/design.md 5.20） ---------- */
+function themeSettingsHtml() {
+  const th = state.theme, cur = currentOshi()?.color || th.color;
+  const sw = Store.THEME_COLORS.map((t) => `<button type="button" class="sw${cur === t.color ? ' on' : ''}" data-action="theme-color" data-v="${t.color}" style="background:${t.color}" aria-label="${esc(t.name)}" aria-pressed="${cur === t.color}"></button>`).join('');
+  const bars = Store.THEME_BARS.map((b) => `<button type="button" class="chipbtn" data-action="theme-bar" data-v="${b}" aria-pressed="${th.bar === b}">${esc(BAR_NAMES[b])}</button>`).join('');
+  return `<h2>テーマ</h2>
+    <div class="notice" id="theme-box">
+      <div class="field"><span>テーマカラー</span><div class="swatches" id="theme-colors" role="group" aria-label="テーマカラー">${sw}</div>
+        ${currentOshi() ? '<p class="muted small">推しを表示しているので、推しの色も同じ色に変わります。</p>' : ''}</div>
+      <div class="field"><span>上のバーの見た目</span><div class="themebars" id="theme-bars" role="group" aria-label="上のバーの見た目">${bars}</div></div>
+      <label class="check themefx"><input type="checkbox" id="theme-fx" data-action="theme-fx" ${th.fx ? 'checked' : ''}> カードを追加したときの演出（きらめき・コンプリートの紙ふぶき）</label>
+      <p class="muted small">端末の設定で「視覚効果を減らす」がオンのときは、この設定にかかわらず演出は出ません。</p>
+    </div>`;
+}
+
+async function saveThemeState(part) {
+  state.theme = { ...state.theme, ...part };
+  applyOshi();
+  render();
+  state.theme = await Store.saveTheme(state.theme);
+}
+
+/* ---------- 追加・コンプリートの演出（Issue #76）：自作の CSS と canvas。reduced-motion・設定オフのときは出さない ---------- */
+const fxPending = { add: null, done: false };
+const fxOn = () => state.theme.fx && !reducedMotion();
+const doneShelves = () => new Set(state.folders.filter((f) => f.goal && goalStats(f).done).map((f) => f.id));
+function afterRender() {
+  if (fxPending.add) {
+    const id = fxPending.add; fxPending.add = null;
+    const f = shelfOf(cardById(id) || {});
+    const el = document.querySelector(`#view [data-id="${CSS.escape(id)}"]`) || (f && document.querySelector(`#view .etile[data-id="${CSS.escape(f.id)}"]`));
+    if (el) { el.classList.add('fx-add'); setTimeout(() => el.classList.remove('fx-add'), 1200); }
+  }
+  if (fxPending.done) { fxPending.done = false; confetti(); }
+}
+function confetti() {
+  if ($('#confetti')) return;
+  const cv = document.createElement('canvas');
+  cv.id = 'confetti'; cv.setAttribute('aria-hidden', 'true');
+  const W = cv.width = window.innerWidth, H = cv.height = window.innerHeight;
+  document.body.appendChild(cv);
+  const ctx = cv.getContext('2d');
+  const base = currentOshi()?.color || state.theme.color;
+  const cols = [base, mixColor(base, '#ffffff', 0.5), mixColor(base, '#000000', 0.25), '#ffd36e', '#ffffff', '#8ad4ff'];
+  const ps = Array.from({ length: 70 }, (_, i) => ({ x: W / 2 + (Math.random() - 0.5) * W * 0.3, y: H * 0.35, vx: (Math.random() - 0.5) * 9, vy: -Math.random() * 9 - 2, r: Math.random() * 6, w: 6 + Math.random() * 6, c: cols[i % cols.length] }));
+  const t0 = performance.now();
+  (function frame(now) {
+    const t = now - t0;
+    if (t > 1500) { cv.remove(); return; }
+    ctx.clearRect(0, 0, W, H);
+    ctx.globalAlpha = Math.min(1, (1500 - t) / 400);
+    for (const p of ps) {
+      p.vy += 0.25; p.x += p.vx; p.y += p.vy; p.r += 0.2;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c; ctx.fillRect(-p.w / 2, -p.w / 4, p.w, p.w / 2); ctx.restore();
+    }
+    requestAnimationFrame(frame);
+  })(t0);
+}
+
 function modeSettingsHtml() {
   return `<h2>画面のモード</h2>
     <div class="notice" id="mode-box">
@@ -1070,7 +1147,7 @@ function modeSettingsHtml() {
 }
 
 function viewSettings() {
-  return modeSettingsHtml() + termSettingsHtml() + setListHtml() + oshiSettingsHtml() + keepSettingsHtml() + `
+  return modeSettingsHtml() + themeSettingsHtml() + termSettingsHtml() + setListHtml() + oshiSettingsHtml() + keepSettingsHtml() + `
     <h2>データの管理</h2>
     <div class="stack">
       <button class="btn block" data-action="export">⬇️ バックアップを保存（JSON）</button>
@@ -1587,10 +1664,16 @@ function refreshDupHint() {
 async function saveCard(card, newPhoto = null, newSample = null) {
   const before = cardById(card.id)?.photo ?? null;
   const beforeSample = cardById(card.id)?.sample ?? null;
+  const prevQty = cardById(card.id)?.qty || 0;
+  const doneBefore = doneShelves();
   const saved = await Store.saveCard({ ...card, updatedAt: Date.now() }, newPhoto, newSample);
   if (saved.photo !== before || saved.sample !== beforeSample) syncAssets(await Store.loadAssets()); // 写真・みほん画像が変わったときだけ、表示用 URL を作り直す
   const i = state.cards.findIndex((c) => c.id === saved.id);
   if (i >= 0) state.cards[i] = saved; else state.cards.push(saved);
+  if (fxOn()) {
+    if (saved.qty > prevQty) fxPending.add = saved.id;
+    if ([...doneShelves()].some((id) => !doneBefore.has(id))) fxPending.done = true; // 進み具合が 100% になった瞬間だけ
+  }
   return saved;
 }
 
@@ -1935,6 +2018,13 @@ async function onClick(e) {
     }
     case 'oshi-filter-off': state.coll.oshiId = ''; render(); break;
     case 'goto-oshi-settings': closeModal(); state.tab = 'settings'; state.binder = null; render(); $('#oshi-box')?.scrollIntoView(); break;
+    case 'theme-color': {
+      const cur = currentOshi();
+      if (cur) await saveOshiState({ ...state.oshi, list: state.oshi.list.map((x) => (x.id === cur.id ? { ...x, color: el.dataset.v } : x)) }); // 推しの色と同じ値を共有
+      await saveThemeState({ color: el.dataset.v });
+      break;
+    }
+    case 'theme-bar': await saveThemeState({ bar: el.dataset.v }); break;
     case 'oshi-color': oshiDraft.color = el.dataset.v; refreshOshiForm(); break;
     case 'oshi-image-clear': oshiDraft.image = ''; refreshOshiForm(); break;
     case 'oshi-delete': {
@@ -2076,6 +2166,7 @@ async function onClick(e) {
       state.term = { kind: 'season', custom: '' };
       state.mode = defaultMode();
       state.view = { sort: 'added', dir: 'asc', size: 'large' };
+      state.theme = { color: '#ff6fae', bar: 'gradient', fx: true };
       syncAssets([]); applyOshi();
       toast('すべて削除しました'); render();
       break;
@@ -2132,6 +2223,7 @@ async function onChange(e) {
     cardDetail(detailId);
     return;
   }
+  if (t.dataset.action === 'theme-fx') { await saveThemeState({ fx: t.checked }); return; }
   if (t.dataset.action === 'oshi-select') {
     await saveOshiState({ ...state.oshi, selected: t.value });
     render();

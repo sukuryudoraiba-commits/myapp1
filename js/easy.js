@@ -30,6 +30,7 @@ function easyHomeHtml() {
         ${coverHtml(f, null)}
         <span class="enm">${esc(f.name)}</span>
         <span class="ecnt">${shelfCount(f)}枚${f.goal ? ` <span class="epct" data-pct>${goalStats(f).pct}%</span>` : ''}</span>
+        ${f.goal ? `<span class="etbar" role="progressbar" aria-label="進み具合" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${goalStats(f).pct}"><i style="width:${goalStats(f).pct}%"></i></span>` : ''}
       </button>
       ${moreBtn(f.id, f.name)}
     </div>`).join('');
@@ -219,6 +220,7 @@ function easySettingsHtml() {
       <label class="check emode"><input type="checkbox" data-action="mode-toggle"> 詳細モード</label>
       <p>オンにすると、リストの取り込みなど、より細かい機能が使えます。追加したカードはそのままです。</p>
     </div>
+    ${themeSettingsHtml()}
     <h2>バックアップ</h2>
     <div class="notice" id="easy-backup">
       <p id="keep-backup">最後に保存した日：${backupLabel()}</p>

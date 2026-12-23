@@ -1,6 +1,6 @@
 :root {
   --pink: #ff6fae;
-  --pink-d: #e04e93;
+  --pink-d: #c2377d; /* 文字・強調に使う濃いピンク。白の上でコントラスト 4.5 以上（Issue #76） */
   --bg: #fff7fb;
   --card: #ffffff;
   --text: #3a2a35;
@@ -17,6 +17,8 @@
     --text: #f5e9f1;
     --muted: #b49fb0;
     --line: #3d3044;
+    --pink-d: #ee6aa6; /* ダークモード：カードの上で読める明るさ */
+    --on-pink-d: #1a1118;
   }
 }
 * { box-sizing: border-box; }
@@ -101,7 +103,7 @@ h2 { font-size: 16px; margin: 20px 0 10px; display: flex; align-items: center; j
 .set .name { font-weight: 700; border: 0; background: none; text-align: left; padding: 0; }
 .set .count { font-size: 13px; color: var(--muted); text-align: right; }
 .set .bar { grid-column: 1 / -1; height: 10px; background: var(--line); border-radius: 99px; overflow: hidden; }
-.set .bar i { display: block; height: 100%; background: linear-gradient(90deg, #ff8ac0, #c08bff); border-radius: 99px; }
+.set .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--bar-a, #ff8ac0), var(--bar-b, #c08bff)); border-radius: 99px; }
 .set.complete .bar i { background: linear-gradient(90deg, #ffd36e, #ff8ac0); }
 .set .row { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; }
 .badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 99px; background: #ffe36e; color: #6b5200; font-weight: 700; }
@@ -180,7 +182,7 @@ a.btn { color: var(--text); text-decoration: none; }
 .chead b { min-width: 0; overflow-wrap: anywhere; }
 .cprog { font-size: 13px; color: var(--muted); white-space: nowrap; }
 .cbar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; margin: 4px 0 8px; }
-.cbar i { display: block; height: 100%; background: linear-gradient(90deg, #ff8ac0, #c08bff); }
+.cbar i { display: block; height: 100%; background: linear-gradient(90deg, var(--bar-a, #ff8ac0), var(--bar-b, #c08bff)); }
 .cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 4px; }
 .cell { position: relative; min-width: 0; height: 34px; padding: 0 1px; border-radius: 8px; font-size: 10px; letter-spacing: -.03em; display: grid; place-items: center; overflow: hidden; }
 .cell .cno { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -268,7 +270,7 @@ a.btn { color: var(--text); text-decoration: none; }
 .btitle { margin: 0; justify-content: flex-start; overflow-wrap: anywhere; }
 .bprog { display: grid; gap: 4px; font-size: 13px; }
 .bprog .bar { height: 10px; background: var(--line); border-radius: 99px; overflow: hidden; }
-.bprog .bar i { display: block; height: 100%; background: linear-gradient(90deg, #ff8ac0, #c08bff); }
+.bprog .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--bar-a, #ff8ac0), var(--bar-b, #c08bff)); }
 .bfilter { display: flex; gap: 6px; flex-wrap: wrap; }
 .chipbtn { border: 1px solid var(--line); background: var(--bg); border-radius: 99px; padding: 5px 12px; font-size: 13px; }
 .chipbtn[aria-pressed=true] { background: var(--pink); border-color: var(--pink); color: var(--on-pink, #fff); font-weight: 700; }
@@ -564,3 +566,24 @@ body.easy .ststeps { font-size: 16px; }
 .ecard.emiss { cursor: pointer; position: relative; overflow: hidden; }
 .ecard.emiss .eph { background-color: transparent; border: 2px dashed var(--line); box-shadow: none; opacity: .75; }
 .ecard.emiss .ecn { color: var(--muted); }
+
+/* ---------- テーマ（Issue #76）：色は変数（--pink など）で変わる。もようは自作の CSS ---------- */
+a { color: var(--pink-d); }
+a.btn { color: var(--text); }
+.themebars { display: flex; flex-wrap: wrap; gap: 8px; }
+.themebars .chipbtn { min-height: 44px; }
+body.easy #theme-box .sw { width: 48px; height: 48px; }
+body.easy .themebars .chipbtn { min-height: 48px; font-size: 16px; }
+body.easy .themefx { display: flex; align-items: center; gap: 12px; min-height: 48px; font-size: 16px; }
+body.easy .themefx input { width: 48px; height: 48px; flex: none; margin: 0; }
+.etile .etbar { display: block; height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.etile .etbar i { display: block; height: 100%; border-radius: 99px; background: var(--pink-d, #d6336c); }
+
+/* 追加の演出：すっと入る（300ms）＋ 控えめなきらめき。reduced-motion では出さない */
+@keyframes fxin { from { transform: translateY(14px) scale(.96); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fxspark { 0% { opacity: 0; transform: scale(.4) rotate(0); } 40% { opacity: 1; } 100% { opacity: 0; transform: scale(1.3) rotate(60deg); } }
+.fx-add { position: relative; animation: fxin .3s ease-out; }
+.fx-add::after { content: ''; position: absolute; top: 6px; right: 8px; width: 18px; height: 18px; pointer-events: none; background: var(--pink); clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); animation: fxspark .7s ease-out .1s both; }
+@media (prefers-reduced-motion: reduce) { .fx-add, .fx-add::after { animation: none; } .fx-add::after { display: none; } }
+#confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 50; }
+@media (prefers-reduced-motion: reduce) { #confetti { display: none; } }
