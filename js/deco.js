@@ -49,6 +49,8 @@ function decoForm(fid) {
     fid, icon: { ...f.icon }, cover: { ...f.cover },
     pattern: f.cover.type === 'pattern' ? { pattern: f.cover.pattern, value: f.cover.value } : { pattern: 'dots', value: Store.FOLDER_COLORS[0] },
     stickers: (f.stickers || []).map((s) => ({ ...s })), where: 'cover', sel: null,
+    inside: { ...insideOf(f), bg: { ...insideOf(f).bg } },
+    inPattern: f.inside?.bg?.type === 'pattern' ? { pattern: f.inside.bg.pattern, value: f.inside.bg.value } : { pattern: 'dots', value: Store.FOLDER_COLORS[0] },
   };
   const withPhoto = shelfCards(f).filter((c) => c.photo && assetUrl(c.photo));
   openModal(`
@@ -71,6 +73,28 @@ function decoForm(fid) {
       </div>
       <div class="decoscroll" id="deco-scroll">
         <p class="muted" id="deco-inside-note" hidden>棚の中の背景に貼れます。カードは、いつも通り押せます。</p>
+        <div id="deco-inside-pane" hidden>
+          <div class="field"><span>背景</span>
+            <div class="swatches" id="deco-in-bg">${insBtn('deco-in-bg', 'none', '', '背景なし', '', 'なし')}${Store.FOLDER_COLORS.map((c, i) => insBtn('deco-in-bg', 'color', c, '背景のいろ：' + COLOR_NAMES[i], `background:${c}`)).join('')}${
+              GRADS.map(([a, b], i) => insBtn('deco-in-bg', 'gradient', String(i), '背景のグラデーション' + (i + 1), `background:linear-gradient(135deg,${a},${b})`)).join('')}</div>
+            <span>模様</span>
+            <div class="swatches" id="deco-in-patterns">${Store.COVER_PATTERNS.map((pt) => insBtn('deco-in-bg', 'pattern', pt, '背景のもよう：' + PATTERN_NAMES[pt], coverStyle({ type: 'pattern', value: '#ffb3d1', pattern: pt }))).join('')}</div>
+            <span>模様の色</span>
+            <div class="swatches" id="deco-in-pbase">${Store.FOLDER_COLORS.map((c, i) => `<button type="button" class="sw dsw" data-action="deco-in-pbase" data-v="${esc(c)}" style="background:${c}" aria-label="${esc('背景のもようの いろ：' + COLOR_NAMES[i])}" aria-pressed="false"></button>`).join('')}</div>
+            <span>自分の写真</span>
+            <label class="btn filebtn decofile">${ic('image')} 写真から選ぶ<input type="file" accept="image/*" data-action="deco-in-photo" class="vh" id="deco-in-photo"></label>
+            <p class="muted">この端末の中だけで使われます。カードが読めるよう、少し暗くして表示します。</p>
+          </div>
+          <div class="field"><span>ページの見た目</span>
+            <div class="inseg" id="deco-in-layout" role="group" aria-label="ページの見た目">
+              <button type="button" class="btn" data-action="deco-in-layout" data-v="list" aria-pressed="false">ふつう</button>
+              <button type="button" class="btn" data-action="deco-in-layout" data-v="binder" aria-pressed="false">バインダー</button>
+            </div>
+          </div>
+          <div class="field"><span>カードのふち</span>
+            <div class="inseg" id="deco-in-frame" role="group" aria-label="カードのふち">${INSIDE_FRAME_NAMES.map(([k, l]) => `<button type="button" class="btn" data-action="deco-in-frame" data-v="${k}" aria-pressed="false">${l}</button>`).join('')}</div>
+          </div>
+        </div>
         <div id="deco-cover-pane">
           <div class="field"><span>色</span>
             <div class="swatches" id="deco-colors">${Store.FOLDER_COLORS.map((c, i) => decoBtn('color', c, 'いろ：' + COLOR_NAMES[i], `background:${c}`)).join('')}${
@@ -110,7 +134,27 @@ function decoForm(fid) {
 const STK_HANDLES = '<span class="stkh stkh-rot" data-h="rot" role="button" aria-label="回転">↻</span><span class="stkh stkh-size" data-h="size" role="button" aria-label="大きさを変える">⤡</span>';
 
 function decoInsideHtml() {
-  return `<div class="inprev" id="deco-inside"><div class="ghosts"><i></i><i></i><i></i><i></i><i></i><i></i></div>${stickersHtml(decoDraft.stickers, 'inside')}</div>`;
+  const ins = decoDraft.inside;
+  const bgs = insideBgStyle(ins.bg);
+  const n = ins.layout === 'binder' ? 9 : 6;
+  return `<div class="inprev fr-${ins.frame} lay-${ins.layout}${bgs ? ' hasbg' : ''}" id="deco-inside" style="${esc(`${bgs ? bgs + ';' : ''}--fc:${pastelOf(decoDraft.cover)}`)}"><div class="ghosts">${'<i></i>'.repeat(n)}</div>${stickersHtml(decoDraft.stickers, 'inside')}</div>`;
+}
+
+const INSIDE_FRAME_NAMES = [['none', 'なし'], ['white', '白ふち'], ['sparkle', 'きらきら'], ['pastel', 'パステル']];
+const insBtn = (action, t, v, label, style, text = '') => `<button type="button" class="sw dsw" data-action="${action}" data-t="${esc(t)}" data-v="${esc(v)}" style="${esc(style)}" aria-label="${esc(label)}" aria-pressed="false">${text}</button>`;
+
+// 棚の中の背景を えらぶ（t：none / color / gradient / pattern）
+function decoInBg(t, v, base) {
+  const d = decoDraft;
+  if (t === 'none') d.inside.bg = { type: 'none', value: '' };
+  else if (t === 'color') d.inside.bg = { type: 'color', value: v };
+  else if (t === 'gradient') d.inside.bg = { type: 'gradient', value: v };
+  else if (t === 'pattern') {
+    if (v) d.inPattern.pattern = v;
+    if (base) d.inPattern.value = base;
+    d.inside.bg = { type: 'pattern', ...d.inPattern };
+  }
+  decoRefresh();
 }
 
 function decoRefresh() {
@@ -126,6 +170,13 @@ function decoRefresh() {
   mark('#deco-cards .sw', () => false);
   mark('#deco-marks .sw', (b) => (d.icon.type === 'emoji' && b.dataset.v === d.icon.value) || (d.icon.type === 'none' && b.dataset.action === 'deco-none'));
   mark('[data-action=deco-where]', (b) => b.dataset.v === d.where);
+  const bg = d.inside.bg;
+  mark('#deco-in-bg [data-action=deco-in-bg]', (b) => b.dataset.t === bg.type && (bg.type === 'none' || b.dataset.v === String(bg.value)));
+  mark('#deco-in-patterns .sw', (b) => bg.type === 'pattern' && b.dataset.v === bg.pattern);
+  mark('#deco-in-pbase .sw', (b) => bg.type === 'pattern' && b.dataset.v === bg.value);
+  mark('#deco-in-layout .btn', (b) => b.dataset.v === d.inside.layout);
+  mark('#deco-in-frame .btn', (b) => b.dataset.v === d.inside.frame);
+  $('#deco-inside-pane').hidden = d.where !== 'inside';
   $('#deco-cover-pane').hidden = d.where === 'inside';
   $('#deco-inside-note').hidden = d.where !== 'inside';
   stkSyncSel();
@@ -287,13 +338,17 @@ function initStickerDrag() {
 }
 
 // 切り抜いた写真を、保存前の画像として持つ（保存するまで assets には入れない）
-async function decoUseBlob(blob) {
+// target：'cover'（ひょうし）か 'inside'（棚の中の背景。assets の kind は ひょうしと同じ 'cover'）
+async function decoUseBlob(blob, target = 'cover') {
   try {
     const out = await cropToCoverBlob(blob);
-    releasePending(); // 前に選んだ写真は使わない
+    const cur = target === 'inside' ? decoDraft.inside.bg : decoDraft.cover;
+    const prev = cur.type === 'image' && pendingImages[cur.value]; // 同じ場所で前に選んだ写真は使わない（もう一方の場所の写真は残す）
+    if (prev) { URL.revokeObjectURL(prev.url); delete pendingImages[cur.value]; }
     const id = 'img' + uid();
     pendingImages[id] = { id, kind: 'cover', blob: out, url: URL.createObjectURL(out) };
-    decoDraft.cover = { type: 'image', value: id };
+    if (target === 'inside') decoDraft.inside.bg = { type: 'image', value: id };
+    else decoDraft.cover = { type: 'image', value: id };
     decoRefresh();
   } catch (err) { toast(err.message); }
 }
@@ -307,8 +362,8 @@ async function decoCardPhoto(cardId) {
 async function decoSave() {
   const f = folderById(decoDraft.fid);
   if (!f) { closeModal(); return; }
-  const draft = { ...f, icon: decoDraft.icon, cover: decoDraft.cover, stickers: decoDraft.stickers };
-  const used = [draft.cover].filter((x) => x.type === 'image').map((x) => pendingImages[x.value]).filter(Boolean);
+  const draft = { ...f, icon: decoDraft.icon, cover: decoDraft.cover, stickers: decoDraft.stickers, inside: decoDraft.inside };
+  const used = [draft.cover, draft.inside.bg].filter((x) => x.type === 'image').map((x) => pendingImages[x.value]).filter(Boolean);
   try {
     const saved = await Store.saveFolder(draft, used.map(({ id, kind, blob }) => ({ id, kind, blob })));
     Object.assign(f, saved);

@@ -136,6 +136,25 @@ function normStickers(list) {
   return out;
 }
 
+// 棚の中のページの見た目（Issue #65）：folder.inside = { bg, layout, frame }。古いデータ（inside なし）は今の見た目（背景なし・ふつう・ふちなし）
+const INSIDE_LAYOUTS = ['list', 'binder'];
+const INSIDE_FRAMES = ['none', 'white', 'sparkle', 'pastel'];
+function normInside(x, assetIds = null) {
+  const src = x && typeof x === 'object' ? x : {};
+  const bg = src.bg && typeof src.bg === 'object' ? src.bg : {};
+  const base = FOLDER_COLORS.includes(bg.value) ? bg.value : FOLDER_COLORS[0];
+  let out = { type: 'none', value: '' };
+  if (bg.type === 'color' && FOLDER_COLORS.includes(bg.value)) out = { type: 'color', value: bg.value };
+  else if (bg.type === 'gradient') out = { type: 'gradient', value: String(Math.min(FOLDER_GRADS - 1, toInt(bg.value, FOLDER_GRADS - 1))) };
+  else if (bg.type === 'pattern') out = { type: 'pattern', value: base, pattern: COVER_PATTERNS.includes(bg.pattern) ? bg.pattern : COVER_PATTERNS[0] };
+  else if (bg.type === 'image' && typeof bg.value === 'string' && bg.value && (!assetIds || assetIds.has(bg.value))) out = { type: 'image', value: clip(bg.value, 40) };
+  return {
+    bg: out,
+    layout: INSIDE_LAYOUTS.includes(src.layout) ? src.layout : 'list',
+    frame: INSIDE_FRAMES.includes(src.frame) ? src.frame : 'none',
+  };
+}
+
 // assetIds を渡したときは、存在しない画像を指すフォルダを既定の見た目に戻す（バックアップの復元用）
 function normFolder(f, i = 0, assetIds = null) {
   const ic = f.icon || {};
@@ -166,6 +185,7 @@ function normFolder(f, i = 0, assetIds = null) {
     pocketsPerPage: FOLDER_POCKETS.includes(Number(f.pocketsPerPage)) ? Number(f.pocketsPerPage) : 9,
     catalogIds: [...new Set((Array.isArray(f.catalogIds) ? f.catalogIds : []).map(String))].slice(0, 100),
     stickers: normStickers(f.stickers),
+    inside: normInside(f.inside, assetIds),
     createdAt: Number(f.createdAt) || 0,
   };
 }
@@ -478,6 +498,7 @@ function pruneAssets(s) {
     for (const f of fReq.result) {
       if (f.icon?.type === 'image') used.add(f.icon.value);
       if (f.cover?.type === 'image') used.add(f.cover.value);
+      if (f.inside?.bg?.type === 'image') used.add(f.inside.bg.value);
     }
     const oReq = s.owned.getAll();
     oReq.onsuccess = () => {

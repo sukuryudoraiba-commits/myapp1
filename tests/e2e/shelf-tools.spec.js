@@ -98,38 +98,35 @@ test('検索：名前・番号・レアリティ。かな（ひらがな/カタ�
 
 test('並べ替え：追加順・番号順・名前順・レアリティ順・枚数順、昇順と降順', async ({ page }) => {
   await seed(page, CARDS);
+  // 並べ替えは1つの選択（向きもふくむ）
   const sort = page.locator('[data-action=shelf-sort-by]');
-  const dir = page.locator('[data-action=shelf-dir]');
   const U = 'ひかるうさぎ', N = 'ねむりねこ', D = 'ＡＢＣドラゴン', P = 'カラフルペンギン';
 
-  expect(await names(page)).toEqual([U, N, D, P]); // はじめ＝追加順
-  await expect(dir).toContainText('昇順');
-  await dir.click();
-  await expect(dir).toContainText('降順');
+  expect(await names(page)).toEqual([U, N, D, P]); // はじめ＝追加順（古い順）
+  await expect(sort).toHaveValue('added:asc');
+  await expect(sort.locator('option:checked')).toHaveText('追加順（古い順）');
+  await sort.selectOption('added:desc');
+  await expect(sort.locator('option:checked')).toHaveText('追加順（新しい順）');
   expect(await names(page)).toEqual([P, D, N, U]);
-  await dir.click();
 
-  await sort.selectOption('no');
+  await sort.selectOption('no:asc');
   expect(await names(page)).toEqual([P, N, U, D]); // 001 002 010 100
-  await dir.click();
+  await sort.selectOption('no:desc');
   expect(await names(page)).toEqual([D, U, N, P]);
-  await dir.click();
 
-  await sort.selectOption('name');
+  await sort.selectOption('name:asc');
   const asc = await names(page);
-  await dir.click();
+  await sort.selectOption('name:desc');
   expect(await names(page)).toEqual([...asc].reverse());
-  await dir.click();
 
-  await sort.selectOption('rarity'); // N R PR SR（アプリのレアリティの順）
+  await sort.selectOption('rarity:asc'); // N R PR SR（アプリのレアリティの順）
   expect(await names(page)).toEqual([N, P, D, U]);
-  await dir.click();
+  await sort.selectOption('rarity:desc');
   expect(await names(page)).toEqual([U, D, P, N]);
-  await dir.click();
 
-  await sort.selectOption('qty'); // 1 1 2 3（同じ枚数は追加順）
+  await sort.selectOption('qty:asc'); // 1 1 2 3（同じ枚数は追加順）
   expect(await names(page)).toEqual([U, P, D, N]);
-  await dir.click();
+  await sort.selectOption('qty:desc');
   expect(await names(page)).toEqual([N, D, U, P]);
 
   // 検索と並べ替えは重ねて使える
@@ -142,24 +139,44 @@ test('表示の大きさ：大・小（小は3列、360px で4列）。写真な
   await page.setViewportSize({ width: 360, height: 740 });
   await seed(page, CARDS);
   const cols = async () => { await settle(page); return page.locator('#easy-cards').evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length); };
-  await expect(page.locator('[data-action=shelf-size][data-v=large]')).toHaveAttribute('aria-pressed', 'true');
+  const toggle = page.locator('[data-action=shelf-size-toggle]'); // 1つのアイコンボタンで 大⇔小
+  await expect(toggle).toHaveAttribute('aria-label', /表示の大きさ：大/);
   expect(await cols()).toBe(2);
-  await page.click('[data-action=shelf-size][data-v=small]');
-  await expect(page.locator('[data-action=shelf-size][data-v=small]')).toHaveAttribute('aria-pressed', 'true');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-label', /表示の大きさ：小/);
   expect(await cols()).toBe(4);
   // 写真なしカードにも番号が出る
   await expect(page.locator('#easy-cards .ecard .eph').first()).toHaveText(/010/);
   await page.setViewportSize({ width: 412, height: 740 });
   expect(await cols()).toBe(3);
-  await page.click('[data-action=shelf-size][data-v=large]');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-label', /表示の大きさ：大/);
   expect(await cols()).toBe(2);
+});
+
+test('ツールバーは360pxで1行（高さ64px以下）。ボタンは48px以上・文字16px', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await seed(page, CARDS);
+  const h = await page.locator('#shelf-tools').evaluate((e) => e.getBoundingClientRect().height);
+  expect(h).toBeLessThanOrEqual(64);
+  const parts = await page.locator('#shelf-tools > *').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height, top: r.top, right: r.right, fs: parseFloat(getComputedStyle(e).fontSize) }; }));
+  expect(parts).toHaveLength(3); // 検索・並べ替え・大きさ
+  for (const p of parts) {
+    expect(p.h).toBeGreaterThanOrEqual(48);
+    expect(p.w).toBeGreaterThanOrEqual(48);
+    expect(p.fs).toBeGreaterThanOrEqual(16);
+    expect(p.right).toBeLessThanOrEqual(360);
+    expect(Math.abs(p.top - parts[0].top)).toBeLessThan(2); // 同じ高さに並ぶ
+  }
+  // 検索の入力欄を開いても、ツールバーは1行のまま
+  await page.click('[data-action=shelf-search-toggle]');
+  expect(await page.locator('#shelf-tools').evaluate((e) => e.getBoundingClientRect().height)).toBeLessThanOrEqual(64);
 });
 
 test('並べ替えと大きさはアプリ全体で覚え、再読み込みで残る。別の棚にも効く', async ({ page }) => {
   await seed(page, CARDS);
-  await page.selectOption('[data-action=shelf-sort-by]', 'qty');
-  await page.click('[data-action=shelf-dir]');
-  await page.click('[data-action=shelf-size][data-v=small]');
+  await page.selectOption('[data-action=shelf-sort-by]', 'qty:desc');
+  await page.click('[data-action=shelf-size-toggle]');
   const saved = await page.evaluate(() => new Promise((resolve) => {
     const req = indexedDB.open('card-closet');
     req.onsuccess = () => {
@@ -171,8 +188,7 @@ test('並べ替えと大きさはアプリ全体で覚え、再読み込みで�
 
   await page.reload();
   await page.locator('.etile:not(.eadd)').first().click();
-  await expect(page.locator('[data-action=shelf-sort-by]')).toHaveValue('qty');
-  await expect(page.locator('[data-action=shelf-dir]')).toContainText('降順');
+  await expect(page.locator('[data-action=shelf-sort-by]')).toHaveValue('qty:desc');
   await expect(page.locator('#easy-cards')).toHaveClass(/small/);
   expect(await names(page)).toEqual(['ねむりねこ', 'ＡＢＣドラゴン', 'ひかるうさぎ', 'カラフルペンギン']);
 });
@@ -189,8 +205,7 @@ test('古いデータ（見かたの保存がない）は、追加順・昇順�
   }));
   await page.reload();
   await page.locator('.etile:not(.eadd)').first().click();
-  await expect(page.locator('[data-action=shelf-sort-by]')).toHaveValue('added');
-  await expect(page.locator('[data-action=shelf-dir]')).toContainText('昇順');
+  await expect(page.locator('[data-action=shelf-sort-by]')).toHaveValue('added:asc');
   await expect(page.locator('#easy-cards')).toHaveClass(/large/);
   expect(await names(page)).toEqual(['ひかるうさぎ', 'ねむりねこ', 'ＡＢＣドラゴン', 'カラフルペンギン']);
 });
@@ -233,8 +248,8 @@ test('360px・ダークモードで横スクロールなし。外部通信0件',
   await page.emulateMedia({ colorScheme: 'dark' });
   await seed(page, CARDS);
   await page.click('[data-action=shelf-search-toggle]');
-  for (const size of ['large', 'small']) {
-    await page.click(`[data-action=shelf-size][data-v=${size}]`);
+  for (let i = 0; i < 2; i++) { // 小 → 大 と切りかえる
+    await page.click('[data-action=shelf-size-toggle]');
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(over).toBeLessThanOrEqual(0);
   }
@@ -245,7 +260,7 @@ test('360px・ダークモードで横スクロールなし。外部通信0件',
   });
   expect(c.fg[0] + c.fg[1] + c.fg[2]).toBeGreaterThan(c.bg[0] + c.bg[1] + c.bg[2]);
   // ツールバーの各ボタンが画面内に収まる
-  const boxes = await page.locator('#shelf-tools > *, #shelf-tools .esize > *').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return r.right; }));
+  const boxes = await page.locator('#shelf-tools > *').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return r.right; }));
   for (const r of boxes) expect(r).toBeLessThanOrEqual(360);
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);

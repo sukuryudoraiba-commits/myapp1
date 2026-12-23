@@ -1,5 +1,5 @@
 // オフラインでも開けるように、アプリ本体をキャッシュする
-const CACHE = 'card-closet-v9';
+const CACHE = 'card-closet-v10';
 const ASSETS = ['./', 'index.html', 'style.css', 'js/db.js', 'js/ocr.js', 'js/similar.js', 'js/cardfit.js', 'js/fit.js', 'js/easy.js', 'js/stickers.js', 'js/deco.js', 'app.js', 'manifest.webmanifest', 'icons/icon.svg'];
 
 self.addEventListener('install', (e) => {
