@@ -378,7 +378,8 @@ body.easy .sheet h3 { font-size: 20px; }
 .etile.eadd .cover { background: transparent; border: 2px dashed var(--muted); box-shadow: none; color: var(--muted); }
 .ecards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 @media (min-width: 560px) { .ecards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.etools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 10px; }
+.etools { display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; margin: 4px 0 10px; } /* 1行（Issue #65） */
+.etools .esortby { flex: 1 1 0; min-width: 0; text-overflow: ellipsis; }
 .etool { min-height: 48px; min-width: 48px; padding: 4px 10px; font-size: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
 .etools select.etool { border: 1px solid var(--line); border-radius: 10px; background: var(--card, transparent); color: var(--text); max-width: 100%; }
 .etool[aria-pressed=true] { background: var(--pink); color: var(--on-pink, #fff); border-color: var(--pink); }
@@ -519,3 +520,34 @@ body.easy .field > span, body.easy .field small { font-size: 16px; }
 body.easy .strip { font-size: 16px; line-height: 1.35; }
 body.easy .strip .btn, body.easy .strip .btn.small { padding: 8px 8px; }
 body.easy .ststeps { font-size: 16px; }
+
+/* ===== 棚の中のページのデコ（Issue #65）：背景・バインダー表示・カードのふち。すべて CSS だけで作る（P1・P5） ===== */
+.shelfbg.hasbg { padding: 12px; border-radius: 16px; }
+/* 背景があるときは、文字の下に不透明の面を敷いて、どんな背景・写真でも読めるようにする */
+.shelfbg.hasbg .etitle { display: inline-flex; background: var(--card); color: var(--text); padding: 4px 12px; border-radius: 12px; }
+.shelfbg.hasbg .etitle small, .shelfbg.hasbg .eno { color: var(--text); }
+.shelfbg.hasbg .ecn, .shelfbg.hasbg .eno, .shelfbg.hasbg .ehits, .shelfbg.hasbg #shelf-pageno { background: var(--card); color: var(--text); padding: 2px 6px; border-radius: 6px; }
+.shelfbg.hasbg .ehits { display: inline-block; }
+.shelfbg.nostk > .stks { display: none; }
+/* カードのふち */
+.shelfbg.fr-white .eph, .inprev.fr-white .ghosts i { box-shadow: 0 0 0 3px #fff, 0 3px 8px rgba(0,0,0,.25); }
+.shelfbg.fr-pastel .eph, .inprev.fr-pastel .ghosts i { box-shadow: 0 0 0 3px var(--fc), 0 3px 8px rgba(0,0,0,.2); }
+.shelfbg.fr-sparkle .eph, .inprev.fr-sparkle .ghosts i { position: relative; }
+.shelfbg.fr-sparkle .eph::after, .inprev.fr-sparkle .ghosts i::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 3px; pointer-events: none;
+  background: linear-gradient(135deg, #ffe27a, #ff9ed2 30%, #9ad7ff 55%, #c9a8ff 78%, #ffe27a);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+/* バインダー表示：9ポケット（3×3）のページ。ポケットはうすい透明シート風のふち */
+.bpages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 8px; border-radius: 14px; border: 1px solid rgba(150,150,170,.5); background: rgba(255,255,255,.14); touch-action: pan-y; }
+.bpocket { min-width: 0; min-height: 172px; padding: 4px; border-radius: 8px; border: 1.5px solid rgba(150,150,170,.6); background: linear-gradient(160deg, rgba(255,255,255,.34), rgba(255,255,255,.08)); box-shadow: inset 0 1px 0 rgba(255,255,255,.6); }
+.bpocket .ecard { width: 100%; }
+.bpager { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 12px 0 4px; }
+.bpager span { min-width: 64px; text-align: center; font-size: 16px; font-weight: 700; }
+.bpager .btn:disabled { opacity: .4; }
+.inprev.lay-binder .ghosts { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+/* デコ画面「棚の中」の 切りかえボタン（ページの見た目・カードのふち） */
+.inseg { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.inseg .btn { flex: 1 1 0; min-width: 72px; min-height: 48px; padding: 4px 6px; font-size: 16px; white-space: nowrap; }
+.inseg .btn[aria-pressed=true] { background: var(--line); font-weight: 800; border-color: var(--text); }

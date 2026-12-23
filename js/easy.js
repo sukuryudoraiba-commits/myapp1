@@ -49,7 +49,6 @@ const easyCamLabel = (cls, text) => `<label class="btn ${cls} filebtn easycam">$
 // ---- 棚の中の検索・並べ替え・大きさ（Issue #64）
 // 検索用にそろえる：全角/半角（NFKC）・大文字小文字・カタカナ→ひらがな
 const normKey = (s) => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60)).replace(/\s+/g, ' ').trim();
-const SORT_LABELS = [['added', '追加順'], ['no', '番号順'], ['name', '名前順'], ['rarity', 'レアリティ順'], ['qty', '枚数順']];
 
 // 並べ替えと検索をかけた、棚の中のカード
 function shelfView(f) {
@@ -72,15 +71,57 @@ function shelfView(f) {
   return list.sort((a, b) => (empty(a) - empty(b)) || sign * key(a, b) || (a.createdAt || 0) - (b.createdAt || 0) || idx.get(a.id) - idx.get(b.id)); // 空の項目はいつも最後
 }
 
-function shelfItemsHtml(list) {
-  return list.map((c) => {
-    const u = photoUrl(c);
-    const label = `${c.name || c.no || 'カード'}${c.no && c.name ? `（${c.no}）` : ''}${c.qty > 1 ? `、${c.qty}枚` : ''}`;
-    return `<button class="ecard" data-action="easy-card" data-id="${esc(c.id)}" aria-label="${esc(label)}を見る">
-      <span class="eph" style="${esc(u ? `background-image:url(${u})` : '')}">${u ? '' : esc(c.no || '？')}${c.qty > 1 ? `<span class="eqty">×${c.qty}</span>` : ''}</span>
-      <span class="ecn">${esc(c.name || c.no || 'カード')}</span>${c.no && c.name ? `<span class="eno">${esc(c.no)}</span>` : ''}
-    </button>`;
-  }).join('');
+function shelfCardHtml(c) {
+  const u = photoUrl(c);
+  const label = `${c.name || c.no || 'カード'}${c.no && c.name ? `（${c.no}）` : ''}${c.qty > 1 ? `、${c.qty}枚` : ''}`;
+  return `<button class="ecard" data-action="easy-card" data-id="${esc(c.id)}" aria-label="${esc(label)}を見る">
+    <span class="eph" style="${esc(u ? `background-image:url(${u})` : '')}">${u ? '' : esc(c.no || '？')}${c.qty > 1 ? `<span class="eqty">×${c.qty}</span>` : ''}</span>
+    <span class="ecn">${esc(c.name || c.no || 'カード')}</span>${c.no && c.name ? `<span class="eno">${esc(c.no)}</span>` : ''}
+  </button>`;
+}
+const shelfItemsHtml = (list) => list.map(shelfCardHtml).join('');
+
+// ---- 棚の中のページの見た目（Issue #65）：背景・ページの見た目・カードのふち
+const POCKETS = 9; // バインダー表示は 1ページ 9ポケット（3×3）
+const pageCount = (n) => Math.max(1, Math.ceil(n / POCKETS));
+const insideOf = (f) => f.inside || { bg: { type: 'none', value: '' }, layout: 'list', frame: 'none' };
+
+// 背景の style。写真は暗くして、カードの文字が読めるようにする
+function insideBgStyle(bg) {
+  if (!bg || bg.type === 'none') return '';
+  if (bg.type === 'image') {
+    const u = assetUrl(bg.value);
+    return u ? `background:linear-gradient(rgba(0,0,0,.5),rgba(0,0,0,.5)),center/cover no-repeat url(${u})` : '';
+  }
+  return coverStyle(bg);
+}
+// 「パステル」のふちの色：表紙の色を白と混ぜる（#rrggbb）
+function pastelOf(cover) {
+  const base = cover.type === 'gradient' ? (GRADS[Number(cover.value)] || GRADS[0])[0] : cover.type === 'image' ? Store.FOLDER_COLORS[0] : cover.value;
+  const m = /^#([0-9a-f]{6})$/i.exec(base || '');
+  const n = m ? parseInt(m[1], 16) : 0xffb3d1;
+  const mix = (v) => Math.round(v * 0.55 + 255 * 0.45).toString(16).padStart(2, '0');
+  return `#${mix(n >> 16 & 255)}${mix(n >> 8 & 255)}${mix(n & 255)}`;
+}
+function shelfBgAttrs(f) {
+  const ins = insideOf(f);
+  const hasbg = ins.bg.type !== 'none' && !!insideBgStyle(ins.bg);
+  const cls = `shelfbg fr-${ins.frame} lay-${ins.layout}${hasbg ? ' hasbg' : ''}${ins.layout === 'binder' && state.shelfPage > 0 ? ' nostk' : ''}`;
+  return { cls, style: `${hasbg ? insideBgStyle(ins.bg) + ';' : ''}--fc:${pastelOf(f.cover)}` };
+}
+
+// バインダー表示：9ポケットのページ。下の「‹ 1 / 3 ›」とスワイプでめくる
+function shelfBinderHtml(list) {
+  const pages = pageCount(list.length);
+  state.shelfPage = Math.min(Math.max(0, state.shelfPage), pages - 1);
+  const p = state.shelfPage;
+  const pockets = Array.from({ length: POCKETS }, (_, i) => { const c = list[p * POCKETS + i]; return `<div class="bpocket${c ? '' : ' blank'}">${c ? shelfCardHtml(c) : ''}</div>`; }).join('');
+  return `<div class="bpages" id="easy-cards" data-page="${p}">${pockets}</div>
+    <div class="bpager" id="shelf-pager">
+      <button class="btn etool" data-action="shelf-page-prev" aria-label="前のページ" ${p <= 0 ? 'disabled' : ''}>‹</button>
+      <span id="shelf-pageno" role="status" aria-live="polite">${p + 1} / ${pages}</span>
+      <button class="btn etool" data-action="shelf-page-next" aria-label="次のページ" ${p >= pages - 1 ? 'disabled' : ''}>›</button>
+    </div>`;
 }
 
 // カードの並びの部分（検索のたびに、ここだけ入れ替える。入力欄のフォーカスを保つため）
@@ -90,6 +131,7 @@ function shelfListHtml(f) {
   const hits = state.shelfQ.trim() ? `<p class="ehits" id="easy-hits" role="status">${list.length}件</p>` : '';
   if (!total) return `<div class="eguide" id="easy-empty"><p>まだカードがありません。</p>${easyCamLabel('primary', 'カードを追加')}</div>`;
   if (!list.length) return `${hits}<p class="eguide" id="easy-nohit">見つかりません</p>`;
+  if (insideOf(f).layout === 'binder') return `${hits}${shelfBinderHtml(list)}`;
   return `${hits}<div class="ecards ${state.view.size}" id="easy-cards">${shelfItemsHtml(list)}</div>`;
 }
 
@@ -97,19 +139,54 @@ function refreshShelfList() {
   const f = state.binder && folderById(state.binder.id);
   const box = document.getElementById('easy-list');
   if (f && box) box.innerHTML = shelfListHtml(f);
+  const bg = document.getElementById('shelf-bg'); // バインダー表示は、シールが1ページ目の上にだけ重なる
+  if (f && bg) bg.classList.toggle('nostk', insideOf(f).layout === 'binder' && state.shelfPage > 0);
 }
 
+function shelfPage(d) {
+  const f = state.binder && folderById(state.binder.id);
+  if (!f) return;
+  const pages = pageCount(shelfView(f).length);
+  state.shelfPage = Math.min(Math.max(0, state.shelfPage + d), pages - 1);
+  refreshShelfList();
+}
+
+// バインダー表示のページを、左右のスワイプ（50px以上）でめくる。スワイプのあとは、カードを開かない
+function initShelfSwipe() {
+  let sx = 0, sy = 0, on = false, swiped = false;
+  document.addEventListener('pointerdown', (e) => {
+    on = !!e.target.closest?.('.bpages') && e.isPrimary;
+    swiped = false; sx = e.clientX; sy = e.clientY;
+  });
+  const end = (e) => {
+    if (!on) return;
+    on = false;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (e.type === 'pointerup' && Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { swiped = true; shelfPage(dx < 0 ? 1 : -1); }
+  };
+  document.addEventListener('pointerup', end);
+  document.addEventListener('pointercancel', end);
+  document.addEventListener('click', (e) => { if (swiped) { swiped = false; e.stopPropagation(); e.preventDefault(); } }, true);
+}
+
+// 並べ替え（向きもふくめて1つの選択）
+const SORT_OPTS = [
+  ['added:asc', '追加順（古い順）'], ['added:desc', '追加順（新しい順）'],
+  ['no:asc', '番号順 ↑'], ['no:desc', '番号順 ↓'],
+  ['name:asc', '名前順 ↑'], ['name:desc', '名前順 ↓'],
+  ['rarity:asc', 'レアリティ順 ↑'], ['rarity:desc', 'レアリティ順 ↓'],
+  ['qty:asc', '枚数順 ↑'], ['qty:desc', '枚数順 ↓'],
+];
+
+// 1行にまとめる：検索（アイコン）／並べ替え（1つの選択）／表示の大きさ（アイコン1つで 大⇔小）
 function shelfToolbarHtml() {
   const v = state.view;
-  const asc = v.dir === 'asc';
+  const large = v.size === 'large';
+  const cur = `${v.sort}:${v.dir}`;
   return `<div class="etools" id="shelf-tools" role="toolbar" aria-label="棚の表示">
     <button class="btn etool" data-action="shelf-search-toggle" aria-label="検索" aria-expanded="${state.shelfSearch}">${ic('search')}</button>
-    <select class="etool esortby" data-action="shelf-sort-by" aria-label="並べ替え">${SORT_LABELS.map(([k, l]) => `<option value="${k}" ${v.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-    <button class="btn etool" data-action="shelf-dir" aria-label="${asc ? '昇順（押すと降順）' : '降順（押すと昇順）'}">${ic(asc ? 'up' : 'down')}<span>${asc ? '昇順' : '降順'}</span></button>
-    <span class="esize" role="group" aria-label="表示の大きさ">
-      <button class="btn etool" data-action="shelf-size" data-v="large" aria-pressed="${v.size === 'large'}" aria-label="大きく表示">大</button>
-      <button class="btn etool" data-action="shelf-size" data-v="small" aria-pressed="${v.size === 'small'}" aria-label="小さく表示">小</button>
-    </span>
+    <select class="etool esortby" data-action="shelf-sort-by" aria-label="並べ替え">${SORT_OPTS.map(([k, l]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <button class="btn etool" data-action="shelf-size-toggle" data-size="${v.size}" aria-label="表示の大きさ：${large ? '大' : '小'}（押すと${large ? '小' : '大'}にします）">${ic(large ? 'gridL' : 'gridS')}</button>
   </div>
   ${state.shelfSearch ? `<input class="esearch" id="shelf-q" type="search" inputmode="search" autocomplete="off" aria-label="名前・番号・レアリティで検索" placeholder="名前・番号・レアリティで検索" value="${esc(state.shelfQ)}">` : ''}`;
 }
@@ -124,8 +201,9 @@ function easyShelfHtml() {
   const f = folderById(state.binder.id);
   if (!f) { state.binder = null; return easyHomeHtml(); }
   const has = shelfCards(f).length > 0;
+  const at = shelfBgAttrs(f);
   return `
-    <div class="shelfbg" id="shelf-bg">${stickersHtml(f.stickers, 'inside')}
+    <div class="${at.cls}" id="shelf-bg" style="${esc(at.style)}">${stickersHtml(f.stickers, 'inside')}
     <div class="ehead"><button class="btn" data-action="easy-back">${ic('back')} マイ棚</button> <button class="btn decobtn" data-action="deco-open" data-id="${esc(f.id)}">${ic('party')} デコ</button> ${moreBtn(f.id, f.name)}</div>
     <h2 class="etitle" id="easy-shelf-name">${esc(f.name)} <small id="easy-shelf-count">${shelfCount(f)}枚</small></h2>
     ${has ? `${shelfToolbarHtml()}<div id="easy-list">${shelfListHtml(f)}</div><span class="vh easycam">${easyCamInput}</span>` : shelfListHtml(f)}
