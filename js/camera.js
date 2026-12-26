@@ -24,23 +24,36 @@ const Camera = (() => {
   }
   const frameCorners = (r) => [{ x: r.x, y: r.y }, { x: r.x + r.w, y: r.y }, { x: r.x + r.w, y: r.y + r.h }, { x: r.x, y: r.y + r.h }];
 
+  // 画面いっぱい表示（object-fit: cover）のとき、画面の枠（px）が、映像のどこにあたるか（映像の幅・高さに対する割合 0〜1）
+  // 映像は画面を覆うように拡大され、はみ出た分は切れて見えない。その余白（ox, oy）を引いてから、拡大率で割る
+  function screenToVideo(rect, W, H, vw, vh) {
+    const s = Math.max(W / vw, H / vh);
+    const ox = (W - vw * s) / 2, oy = (H - vh * s) / 2;
+    const cl = (v) => Math.min(1, Math.max(0, v));
+    const pt = (x, y) => ({ x: cl((x - ox) / s / vw), y: cl((y - oy) / s / vh) });
+    return [pt(rect.x, rect.y), pt(rect.x + rect.w, rect.y), pt(rect.x + rect.w, rect.y + rect.h), pt(rect.x, rect.y + rect.h)];
+  }
+  // 案内の枠：画面（W×H px）の幅の 80%（縦長の画面）。高さがたりないときは高さに合わせる。やや上寄りに置く
+  function screenFrame(W, H) {
+    let w = 0.8 * W, h = w / RATIO;
+    if (h > 0.62 * H) { h = 0.62 * H; w = h * RATIO; }
+    return { x: (W - w) / 2, y: Math.max(0, H * 0.47 - h / 2), w, h };
+  }
+
   function html() {
-    return `<div class="modal camlayer" id="camlayer" style="z-index:30">
-      <div class="sheet camsheet" role="dialog" aria-modal="true" aria-labelledby="cam-title">
-        <h3 id="cam-title">カードを撮る</h3>
-        <div class="camstage" id="cam-stage">
-          <video id="cam-video" playsinline muted autoplay></video>
-          <div class="camframe" id="cam-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-        </div>
+    return `<div class="camlayer" id="camlayer" role="dialog" aria-modal="true" aria-label="カードを撮る">
+      <video id="cam-video" playsinline muted autoplay></video>
+      <div class="camframe" id="cam-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="camtop">
         <p id="cam-guide" class="camguide" role="status">枠いっぱいにカードを入れてください。画面の真上から撮ります。</p>
-        <p id="cam-hint" class="muted small">反射をさけるため、スリーブは外すか、光の向きを変えてください。</p>
-        <div class="estack">
-          <button type="button" class="btn primary big" id="cam-shutter" data-cam="shutter" disabled>撮る</button>
-          <div class="bact">
-            <button type="button" class="btn" id="cam-torch" data-cam="torch" aria-pressed="false" hidden>ライト：オフ</button>
-            <button type="button" class="btn" id="cam-pick" data-cam="pick">写真を選ぶ</button>
-            <button type="button" class="btn" id="cam-close" data-cam="close">閉じる</button>
-          </div>
+        <p id="cam-hint" class="camhint">反射をさけるため、スリーブは外すか、光の向きを変えてください。</p>
+      </div>
+      <div class="cambar">
+        <button type="button" class="camside" id="cam-torch" data-cam="torch" aria-pressed="false" hidden>ライト：オフ</button>
+        <div class="camrow">
+          <button type="button" class="camside" id="cam-pick" data-cam="pick">写真を選ぶ</button>
+          <button type="button" class="camshutter" id="cam-shutter" data-cam="shutter" aria-label="撮る" disabled></button>
+          <button type="button" class="camside" id="cam-close" data-cam="close">閉じる</button>
         </div>
       </div>
     </div>`;
@@ -55,7 +68,9 @@ const Camera = (() => {
     c.stream.getTracks().forEach((t) => { try { t.stop(); } catch { /* 止められなくても続ける */ } });
     const v = document.getElementById('cam-video');
     if (v) v.srcObject = null;
+    window.removeEventListener('resize', c.place);
     document.getElementById('camlayer')?.remove();
+    if (typeof histSync === 'function') histSync();
     c.done(c.result);
   }
   function finish(result) { if (cur) { cur.result = result; stop(); } }
@@ -66,7 +81,8 @@ const Camera = (() => {
     const v = document.getElementById('cam-video');
     if (!c || !v || !v.videoWidth) return null;
     const track = c.stream.getVideoTracks()[0];
-    const fr = frameRect(v.videoWidth, v.videoHeight);
+    const layer = document.getElementById('camlayer');
+    const corners = screenToVideo(screenFrame(layer.clientWidth, layer.clientHeight), layer.clientWidth, layer.clientHeight, v.videoWidth, v.videoHeight);
     // 1) 対応していれば、カメラ本来の大きな写真（takePhoto）
     if (window.ImageCapture && track && track.readyState === 'live') {
       try {
@@ -75,7 +91,7 @@ const Camera = (() => {
           const bmp = await createImageBitmap(blob);
           const ok = Math.abs(bmp.width / bmp.height - v.videoWidth / v.videoHeight) < 0.02; // 写る範囲が映像と同じときだけ、枠の角を手がかりにできる
           if (bmp.close) bmp.close();
-          return { blob, corners: ok ? frameCorners(fr) : null };
+          return { blob, corners: ok ? corners : null };
         }
       } catch { /* 動画のフレームから取る */ }
     }
@@ -85,7 +101,7 @@ const Camera = (() => {
     cv.getContext('2d').drawImage(v, 0, 0);
     const blob = await new Promise((res) => cv.toBlob(res, 'image/jpeg', 0.95));
     cv.width = cv.height = 1;
-    return blob ? { blob, corners: frameCorners(fr) } : null;
+    return blob ? { blob, corners } : null;
   }
 
   async function onClick(e) {
@@ -126,13 +142,14 @@ const Camera = (() => {
       document.addEventListener('keydown', onKey, true);
       cur = { stream, done: resolve, result: { kind: 'close' } };
       const v = document.getElementById('cam-video');
-      const place = () => { // 案内の枠を、映像の真ん中に置く（割合）
-        if (!cur || !v.videoWidth) return;
-        const r = frameRect(v.videoWidth, v.videoHeight);
-        document.getElementById('cam-frame').style.cssText = `left:${r.x * 100}%;top:${r.y * 100}%;width:${r.w * 100}%;height:${r.h * 100}%`;
-        v.style.aspectRatio = `${v.videoWidth} / ${v.videoHeight}`;
-        document.getElementById('cam-shutter').disabled = false;
+      const place = () => { // 案内の枠を、画面の決まった場所に置く（px）。映像の割合は、撮るときに画面の枠から求める
+        if (!cur) return;
+        const r = screenFrame(layer.clientWidth, layer.clientHeight);
+        document.getElementById('cam-frame').style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`;
+        if (v.videoWidth) document.getElementById('cam-shutter').disabled = false;
       };
+      cur.place = place;
+      window.addEventListener('resize', place);
       v.addEventListener('loadedmetadata', place);
       v.addEventListener('resize', place);
       v.srcObject = stream;
@@ -142,7 +159,8 @@ const Camera = (() => {
       try { caps = (track && track.getCapabilities && track.getCapabilities()) || {}; } catch { /* ライトなし */ }
       if (caps.torch) document.getElementById('cam-torch').hidden = false;
       document.getElementById('cam-shutter').focus();
-      if (v.videoWidth) place();
+      place();
+      if (typeof histSync === 'function') histSync();
     });
   }
 
@@ -195,5 +213,8 @@ const Camera = (() => {
     start(t);
   }, true);
 
-  return { supported, start, again, shotInfo, frameRect };
+  const isOpen = () => !!cur;
+  const close = () => finish({ kind: 'close' }); // スマホの「戻る」から
+
+  return { supported, start, again, shotInfo, frameRect, screenFrame, screenToVideo, isOpen, close };
 })();
