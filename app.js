@@ -317,7 +317,7 @@ function thumbIcon(card) {
  * 「棚の中」「モーダルが開いている」の数だけ、履歴に1つずつ積む（history.pushState）。
  * 画面が先に変わったら、積みすぎた分を history.go(-n) で戻す。戻している間は、新しく積まない。 */
 let histN = 0, histGo = 0, histBusy = false, histReady = false;
-const histWant = () => (state.tab === 'home' && state.binder && folderById(state.binder.id) ? 1 : 0) + ($('#modal').hidden ? 0 : 1);
+const histWant = () => (state.tab === 'home' && state.binder && folderById(state.binder.id) ? 1 : 0) + ($('#modal').hidden ? 0 : 1) + (Camera.isOpen() ? 1 : 0);
 function histSync() {
   if (!histReady || histBusy) return;
   const want = histWant();
@@ -330,7 +330,8 @@ function initHistory() {
   window.addEventListener('popstate', () => {
     if (histBusy) { histBusy = false; histN = histGo; histSync(); return; } // 自分で戻した分
     histN = Math.max(0, histN - 1); // 利用者が「戻る」を押した
-    if (!$('#modal').hidden) closeModal();
+    if (Camera.isOpen()) Camera.close();
+    else if (!$('#modal').hidden) closeModal();
     else if (state.binder) { state.shelfQ = ''; state.shelfSearch = false; state.binder = null; render(); }
     histSync();
   });
