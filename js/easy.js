@@ -423,6 +423,7 @@ async function startEasyAdd(file, wantNo = '') {
       <div id="easy-extra"></div>
       <label>名前（任意）<input name="name" maxlength="${Store.LIMITS.name}" autocomplete="off"></label>
       <label>番号（任意）<input name="no" maxlength="${Store.LIMITS.no}" autocomplete="off"></label>
+      ${noHelpHtml()}
       <label>レアリティ（任意）<input name="rarity" maxlength="${Store.LIMITS.rarity}" autocomplete="off" list="dl-erarity"></label>
       <datalist id="dl-erarity">${RARITIES.map((r) => `<option value="${esc(r)}">`).join('')}</datalist>
       <div class="actions"><div class="right">
@@ -486,6 +487,7 @@ function easyExtra() {
         <span class="eph" style="${esc(`background-image:url(${photoUrl(c)})`)}"></span><span class="ecn">${esc(c.name || c.no || 'カード')}</span></button>`).join('')}</div>
       <div class="estack"><button type="button" class="btn" id="easy-sim-no" data-action="easy-sim-no">違う</button></div></div>`;
   } else box.innerHTML = '';
+  noHelpUpdate($('#modal [data-form=easy-add] .nohelp'), { blob: d.photo.blob, setId: d.setId, show: d.done }); // 読み取りが終わって番号が空なら、拡大と候補
 }
 
 const easyDoneModal = (card, title) => {

@@ -152,7 +152,7 @@ const CardOcr = (() => {
   }
 
   // 色のまま拡大した画像（白い文字が色つきの帯の上にあっても読めるように、白黒にしない）。
-  // mode：'color'＝そのまま／'contrast'＝明るさのはばを広げる／'sat'＝彩度の低い画素（白い文字）を黒、ほかを白／'invert'＝白黒の反転
+  // mode：'bright'＝まわりより明るい点を黒・ほかを白／'color'＝そのまま／'contrast'＝明るさのはばを広げる／'sat'＝彩度の低い画素（白い文字）を黒、ほかを白／'invert'＝白黒の反転
   function prepareColor(src, rect, mode = 'color', scale = CROP_SCALE) {
     const W = rect.w * scale, H = rect.h * scale, M = 16;
     const cv = document.createElement('canvas');
@@ -163,7 +163,31 @@ const CardOcr = (() => {
     x.drawImage(src, rect.x, rect.y, rect.w, rect.h, M, M, W, H);
     if (mode === 'color') return cv;
     const img = x.getImageData(0, 0, cv.width, cv.height), d = img.data, n = cv.width * cv.height;
-    if (mode === 'contrast') {
+    if (mode === 'bright') {
+      // 明るさ＝min(r,g,b)（色つきの帯は低く、白い文字は高い）。まわり（文字の高さの2倍ほど）の平均より はっきり明るい点を文字（黒）に、ほかは白にする
+      const cw = cv.width, ch = cv.height, R = Math.max(12, Math.round(H * 0.2)), M = 16;
+      const g = new Uint8Array(n), I = new Float64Array((cw + 1) * (ch + 1));
+      let sum = 0;
+      for (let i = 0; i < n; i++) { g[i] = Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]); sum += g[i]; }
+      if (sum / n > 205) { cv.skip = true; return cv; } // ほとんど白っぽい地（黒い字のふつうのカード）には、白い文字はない。読む時間をむだにしない
+      for (let yy = 0; yy < ch; yy++) {
+        let row = 0;
+        for (let xx = 0; xx < cw; xx++) { row += g[yy * cw + xx]; I[(yy + 1) * (cw + 1) + xx + 1] = I[yy * (cw + 1) + xx + 1] + row; }
+      }
+      for (let yy = 0; yy < ch; yy++) {
+        const y0 = Math.max(M, yy - R), y1 = Math.min(ch - M, yy + R + 1);
+        for (let xx = 0; xx < cw; xx++) {
+          const i = yy * cw + xx;
+          let v = 255;
+          if (xx >= M && xx < cw - M && yy >= M && yy < ch - M) { // 余白（白く足した部分）は文字にしない
+            const x0 = Math.max(M, xx - R), x1 = Math.min(cw - M, xx + R + 1);
+            const mean = (I[y1 * (cw + 1) + x1] - I[y0 * (cw + 1) + x1] - I[y1 * (cw + 1) + x0] + I[y0 * (cw + 1) + x0]) / ((x1 - x0) * (y1 - y0));
+            if (g[i] > mean + 30 && g[i] > 110) v = 0;
+          }
+          d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255;
+        }
+      }
+    } else if (mode === 'contrast') {
       const hist = new Array(256).fill(0);
       for (let i = 0; i < n; i++) hist[Math.round(0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2])]++;
       let lo = 0, hi = 255, acc = 0;
@@ -185,7 +209,8 @@ const CardOcr = (() => {
     x.putImageData(img, 0, 0);
     return cv;
   }
-  const PREPS = ['color', 'contrast', 'sat', 'invert']; // この順にためす（全部で4回まで）
+  const PREPS = ['bright', 'color', 'contrast', 'sat', 'invert']; // この順にためす。bright＝まわりより明るい点だけを文字にする（色つきの帯の上の白い文字）
+  const MAX_READS = 12; // 1枚で読む回数の上限
 
   // 単語ごとの確からしさ（0〜100）の平均。日本語をふくむ単語だけ数える。単語の情報がなければ null
   function nameConfidence(words) {
@@ -240,10 +265,10 @@ const CardOcr = (() => {
 
   // 切り出しを読んだ文字から、番号らしいものを選ぶ。texts は読んだ文字の並び（左下が先）。
   // 得点：形に合わせて直せた=10／ふつうの形（英字1〜3＋数字0〜2＋ハイフン＋数字2〜3けた）=6（形を学んだあとは4）／それ以外は選ばない。レアリティも読めたら+1
-  function pickNo(texts, shapes = []) {
+  function pickNo(texts, shapes = [], bonus = []) {
     let best = null;
     const add = (no, rarity, score, order) => {
-      const sc = score + (rarity ? 1 : 0) - order * 0.01;
+      const sc = score + (rarity ? 1 : 0) + (bonus[order] || 0) - order * 0.01;
       if (!best || sc > best.score) best = { no, rarity, score: sc };
     };
     (texts || []).forEach((raw, order) => {
@@ -258,7 +283,8 @@ const CardOcr = (() => {
         if (fixed) { add(fixed, m[3] || '', 10, order); continue; }
         const plain = `${m[1].toUpperCase()}-${toDigits(m[2])}`;
         if (!STRICT_NO.test(plain)) continue; // きびしい形に合わないもの（F9・S4・4 など）は入れない（空のほうがよい）
-        add(plain, m[3] || '', shapes.length ? 4 : 6, order);
+        const mixed = /[A-Z][a-z]+[A-Z]/.test(m[1]) ? 1.5 : 0; // 「QxX」のような大文字・小文字のまざり方は、読みまちがいの印
+        add(plain, m[3] || '', (shapes.length ? 4 : 6) - mixed, order);
       }
       // ハイフンが読めなかったとき（「E101」）は、学んだ形があるときだけ直せる
       if (shapes.length) {
@@ -318,26 +344,39 @@ const CardOcr = (() => {
     active++;
     try { return await run(image, session, onStatus, hints); } finally { active--; }
   }
-  // すみを読む（左下から順に。形に合う番号が読めたら、そこでやめる）
+  let preferBright = false; // 直前のカードが bright で読めたか
+  // すみを読む（左下のいくつかの枠を順に。形に合う番号が読めたら、そこでやめる）
   async function readCorners(worker, image, session, shapes) {
     const src = image instanceof Blob ? await createImageBitmap(image) : image;
     const texts = [];
     try {
-      // 第一候補：左下を、色のまま4倍に拡大し、「まばらな文字」モード（11）で読む。読めなければ、コントラスト→彩度→反転の順に（全部で4回まで）
+      // 左下の候補の枠を、4倍に拡大して「まばらな文字」モード（11）で読む。1周目：どの枠も bright と color。2周目：のこりの前処理。全部で MAX_READS 回まで
       await worker.setParameters({ tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789- ', tessedit_pageseg_mode: '11' });
-      const rect = regions(src.width, src.height)[0];
-      for (const mode of PREPS) {
+      const all = regions(src.width, src.height);
+      const rects = ['bl', 'bl2', 'bl4', 'blc'].map((k) => all.find((r) => r.key === k)); // きっちり→広め。切り抜きが少しずれても番号が入るように
+      const plan = [];
+      // 黒い字のふつうのカードは color の1回で終わる。白い文字は次の bright で読む。前のカードが bright で読めたときは、同じデザインが続くと考えて bright を先に
+      for (const r of rects) for (const m of preferBright ? ['bright', 'color'] : ['color', 'bright']) plan.push([r, m]);
+      for (const r of rects) for (const m of PREPS.slice(2)) plan.push([r, m]);
+      for (const [rect, mode] of plan.slice(0, MAX_READS)) {
         if (session.cancelled) throw new Error('cancelled');
-        const { data } = await worker.recognize(prepareColor(src, rect, mode));
+        const cvs = prepareColor(src, rect, mode);
+        if (cvs.skip) continue;
+        const { data } = await worker.recognize(cvs);
         texts.push(data.text || '');
         const p = pickNo(texts, shapes);
-        if (p && (p.score >= 10 || (!shapes.length && p.score >= 7))) break; // 形に合う番号、または形を学んでいないときは「ふつうの形の番号＋レアリティ」が読めた
+        if (p && (p.score >= 10 || (!shapes.length && p.score >= 7))) { preferBright = mode === 'bright'; break; } // 形に合う番号、または形を学んでいないときは「ふつうの形の番号＋レアリティ」が読めた
       }
     } finally {
       await worker.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '3' }).catch(() => {});
       if (src.close) src.close();
     }
-    return pickNo(texts, shapes);
+    const best = pickNo(texts, shapes);
+    if (best && !best.rarity) { // レアリティが読めなかったときは、同じ番号を読んだほかの読みから補う
+      const other = texts.map((t, i) => pickNo([t], shapes)).find((p) => p && p.no === best.no && p.rarity);
+      if (other) best.rarity = other.rarity;
+    }
+    return best;
   }
   async function run(image, session, onStatus, hints) {
     const PREP = '読み取りの準備をしています（はじめてだけ少し時間がかかります）';

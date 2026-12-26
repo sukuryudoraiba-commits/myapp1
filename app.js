@@ -1881,6 +1881,7 @@ function scanConfirm() {
         <div class="esims">${similar.map((c) => `<button type="button" class="esim" data-action="scan-sim" data-no="${esc(c.no)}" aria-label="${esc(c.no)} ${esc(c.name)}">
           <span class="eph" style="${esc(`background-image:url(${photoUrl(c)})`)}"></span><span class="ecn">${esc(c.name || c.no)}</span></button>`).join('')}</div></div>` : ''}
       ${row('番号', 'no', f.no, f.noFrom)}
+      ${noHelpHtml()}
       ${row('名前', 'name', f.name, f.nameFrom)}
       ${row('レアリティ', 'rarity', f.rarity, f.rarityFrom, 'list="dl-rarity"')}
       <datalist id="dl-rarity">${RARITIES.map((r) => `<option value="${esc(r)}">`).join('')}</datalist>
@@ -1890,6 +1891,7 @@ function scanConfirm() {
         <button class="btn primary">この内容で登録</button>
       </div></div>
     </form>`);
+  noHelpUpdate($('#modal .nohelp'), { blob: photo.blob, setId: ctx.setId, show: true }); // 番号が空のとき、番号のあたりの拡大と候補を出す
 }
 
 async function saveScan(fd) {
@@ -1965,7 +1967,9 @@ async function onClick(e) {
   switch (action) {
     case 'close': closeModal(); break;
     case 'scan-cancel': cancelScan(); break;
-    case 'scan-sim': { const i = $('#modal input[name=no]'); if (i) { i.value = el.dataset.no; $('#scan-similar')?.remove(); } break; }
+    case 'scan-sim': { const i = $('#modal input[name=no]'); if (i) { i.value = el.dataset.no; $('#scan-similar')?.remove(); noHelpRefresh(i); } break; }
+    case 'nohelp-next': noHelpNext(el); break;
+    case 'nohelp-cand': noHelpUseCand(el); break;
     case 'easy-dup-inc': await easyDupInc(); break;
     case 'easy-dup-new': await easyDupNew(); break;
     case 'easy-sim-pick': await easySimPick(id); break;
@@ -2443,6 +2447,7 @@ function onInput(e) {
     if (t.name === 'color') oshiDraft.color = t.value;
     refreshOshiForm();
   }
+  if (t.name === 'no' && t.closest('[data-form=scan], [data-form=easy-add]')) noHelpRefresh(t);
   if (t.name === 'stamptext') { folderDraft.stamp.text = Array.from(t.value.trim()).slice(0, 2).join(''); useStamp(); }
   if (t.name === 'no' && t.closest('[data-form=card]')) refreshGroupHint();
   if (t.name === 'name' && t.closest('[data-form=card]')) refreshNameHint();
