@@ -87,6 +87,7 @@ async function bulkProcess(mine, file, shapes) {
   try {
     const fit = await FitUi.auto(file); // 確認画面は出さない
     row.blob = fit.blob;
+    row.blur = !!fit.blur; // カメラで撮った写真で、番号のあたりがぼけているかも
     row.url = URL.createObjectURL(fit.blob);
     if (bulk !== mine) { URL.revokeObjectURL(row.url); return false; }
     bulkAddRow(row);
@@ -94,10 +95,10 @@ async function bulkProcess(mine, file, shapes) {
     if (!window.__bulkNoRead) { // （テスト用：読み取りを止める）
       const session = { cancelled: false, worker: null };
       mine.session = session;
-      try { text = await CardOcr.recognize(fit.image, session, () => {}, { shapes }); } catch { text = ''; }
+      try { text = await CardOcr.recognize(fit.image, session, () => {}, { shapes, corner: fit.hires }); } catch { text = ''; }
       mine.session = null;
     }
-    fit.image = null; // 大きい画像はすぐ手放す。持つのは保存用の小さい画像だけ
+    fit.image = null; fit.hires = null; // 大きい画像はすぐ手放す。持つのは保存用の小さい画像だけ
     if (bulk !== mine) return false;
     const found = interpretScan(text, mine.setId);
     Object.assign(row, { no: found.no, name: found.name, rarity: found.rarity });
@@ -142,7 +143,7 @@ const bulkIsSame = (row) => (bulkMatch(row) ? row.force !== 'new' : false);
 function bulkStatusText(row) {
   if (row.error) return '読み込めませんでした';
   if (!row.ready) return '読み取り中…';
-  return bulkIsSame(row) ? '枚数+1（同じカード）' : '新しく追加';
+  return (bulkIsSame(row) ? '枚数+1（同じカード）' : '新しく追加') + (row.blur ? '　ぶれているかもしれません' : '');
 }
 
 function bulkAddRow(row) {
