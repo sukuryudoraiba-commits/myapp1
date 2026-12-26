@@ -635,3 +635,11 @@ body.easy .themefx input { width: 48px; height: 48px; flex: none; margin: 0; }
 .brow[data-nonum="1"] { border-left: 6px solid color-mix(in srgb, #e0a030 55%, var(--card)); }
 #empty-shoot { margin-top: 10px; margin-right: 8px; }
 #shoot-next[aria-busy="true"] { cursor: progress; }
+
+/* 番号が読めなかったときの助け（Issue #90）：番号のあたりの拡大と候補ボタン */
+.nohelp { display: grid; gap: 6px; padding: 8px; border: 1px dashed var(--line); border-radius: 10px; background: var(--card); color: var(--text); min-width: 0; }
+.nohelp[hidden] { display: none; }
+.nohelp-cap { margin: 0; }
+.nozoom { display: block; width: 100%; height: auto; max-width: 100%; border-radius: 6px; background: var(--line); }
+.nohelp-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.nohelp-btns .btn[hidden] { display: none; }

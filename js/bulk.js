@@ -167,6 +167,7 @@ function bulkRowUpdate(row, full = false) {
           <input name="no" maxlength="${Store.LIMITS.no}" autocomplete="off" placeholder="自動の番号" aria-label="番号" value="${esc(row.no)}" ${row.ready ? '' : 'disabled'}>
           <input name="name" maxlength="${Store.LIMITS.name}" autocomplete="off" placeholder="名前" aria-label="名前" value="${esc(row.name)}" ${row.ready ? '' : 'disabled'}>
         </div>
+        ${noHelpHtml()}
         <div class="bact">
           <span class="bstat" role="status"></span>
           <button type="button" class="btn small btoggle" data-action="bulk-toggle" data-key="${row.key}" hidden></button>
@@ -184,6 +185,8 @@ function bulkRowUpdate(row, full = false) {
   }
   li.dataset.kind = row.error ? 'error' : !row.ready ? 'wait' : bulkIsSame(row) ? 'same' : 'new';
   li.dataset.nonum = bulkNoNum(row) ? '1' : '0';
+  // 番号が空の行には、番号のあたりの拡大と候補（ほかの行が使っている番号は、候補にしない）
+  noHelpUpdate($('.nohelp', li), { blob: row.blob, setId: bulk.setId, show: row.ready && !row.error, exclude: () => bulk.rows.filter((r) => r !== row && !r.removed && !r.error).map((r) => r.no.trim()) });
 }
 
 // 番号が読めなかった（空のまま＝自動の番号になる）行
