@@ -365,7 +365,7 @@ const CardOcr = (() => {
         const { data } = await worker.recognize(cvs);
         texts.push(data.text || '');
         const p = pickNo(texts, shapes);
-        if (p && (p.score >= 10 || (!shapes.length && p.score >= 7))) { preferBright = mode === 'bright'; break; } // 形に合う番号、または形を学んでいないときは「ふつうの形の番号＋レアリティ」が読めた
+        if (p && (p.score >= 10 || (!shapes.length && p.rarity && p.score >= 6))) { preferBright = mode === 'bright'; break; } // 形に合う番号、または形を学んでいないときは「ふつうの形の番号＋レアリティ」が読めた（読んだ順の小さな減点で 7 を下回っても止める）
       }
     } finally {
       await worker.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '3' }).catch(() => {});
