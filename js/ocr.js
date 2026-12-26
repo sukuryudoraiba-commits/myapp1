@@ -265,11 +265,22 @@ const CardOcr = (() => {
 
   // 切り出しを読んだ文字から、番号らしいものを選ぶ。texts は読んだ文字の並び（左下が先）。
   // 得点：形に合わせて直せた=10／ふつうの形（英字1〜3＋数字0〜2＋ハイフン＋数字2〜3けた）=6（形を学んだあとは4）／それ以外は選ばない。レアリティも読めたら+1
+  // Issue #91：形に合わせて直せなかった「ふつうの形」だけの番号は、1回だけ読めたものは採らない（まちがった番号より、空のほうがよい）。
+  //   ちがう読み方（枠か前処理がちがう）で2回以上同じ番号に読めたとき、またはレアリティも読めたときだけ入れる。戻り値の count は、その番号が読めた回数
   function pickNo(texts, shapes = [], bonus = []) {
-    let best = null;
+    const cands = [];
     const add = (no, rarity, score, order) => {
-      const sc = score + (rarity ? 1 : 0) + (bonus[order] || 0) - order * 0.01;
-      if (!best || sc > best.score) best = { no, rarity, score: sc };
+      cands.push({ no, rarity, score: score + (rarity ? 1 : 0) + (bonus[order] || 0) - order * 0.01, order, strict: score < 7 });
+    };
+    const reads = (no) => new Set(cands.filter((c) => c.no === no).map((c) => c.order)).size;
+    const finalize = () => {
+      let best = null;
+      for (const c of cands) {
+        const count = reads(c.no);
+        if (c.strict && count < 2 && !c.rarity) continue;
+        if (!best || c.score > best.score) best = { no: c.no, rarity: c.rarity, score: c.score, count };
+      }
+      return best;
     };
     (texts || []).forEach((raw, order) => {
       const t = normalize(raw).replace(/[^A-Za-z0-9\-|\s]/g, ' ');
@@ -298,7 +309,7 @@ const CardOcr = (() => {
         });
       }
     });
-    return best;
+    return finalize();
   }
 
   /* ---------- 読み取り（部品は、はじめて使うときだけ読み込む） ---------- */
@@ -348,6 +359,7 @@ const CardOcr = (() => {
   // すみを読む（左下のいくつかの枠を順に。形に合う番号が読めたら、そこでやめる）
   async function readCorners(worker, image, session, shapes) {
     const src = image instanceof Blob ? await createImageBitmap(image) : image;
+    const scale = src.height > 1500 ? 2 : CROP_SCALE; // 元の写真からつくった高解像度の画像（長い辺 2200px）は、2倍で十分な細かさ（Issue #91）
     const texts = [];
     try {
       // 左下の候補の枠を、4倍に拡大して「まばらな文字」モード（11）で読む。1周目：どの枠も bright と color。2周目：のこりの前処理。全部で MAX_READS 回まで
@@ -360,9 +372,10 @@ const CardOcr = (() => {
       for (const r of rects) for (const m of PREPS.slice(2)) plan.push([r, m]);
       for (const [rect, mode] of plan.slice(0, MAX_READS)) {
         if (session.cancelled) throw new Error('cancelled');
-        const cvs = prepareColor(src, rect, mode);
+        const cvs = prepareColor(src, rect, mode, scale);
         if (cvs.skip) continue;
         const { data } = await worker.recognize(cvs);
+        cvs.width = cvs.height = 1; // 大きい切り出しはすぐ手放す
         texts.push(data.text || '');
         const p = pickNo(texts, shapes);
         if (p && (p.score >= 10 || (!shapes.length && p.rarity && p.score >= 6))) { preferBright = mode === 'bright'; break; } // 形に合う番号、または形を学んでいないときは「ふつうの形の番号＋レアリティ」が読めた（読んだ順の小さな減点で 7 を下回っても止める）
@@ -398,7 +411,8 @@ const CardOcr = (() => {
       const { data } = await worker.recognize(image);
       if (session.cancelled) throw new Error('cancelled');
       let corner = null;
-      try { corner = await readCorners(worker, image, session, hints.shapes || []); } catch (e) { if (session.cancelled) throw e; }
+      // すみは、あれば元の写真からつくった高解像度の画像（hints.corner）から読む。全体の文字は今までの大きさの画像で
+      try { corner = await readCorners(worker, hints.corner || image, session, hints.shapes || []); } catch (e) { if (session.cancelled) throw e; }
       if (session.cancelled) throw new Error('cancelled');
       if (!spare) { spare = Promise.resolve(worker); session.worker = null; } // 次のために取っておく
       const words = data.words || (data.blocks || []).flatMap((bl) => (bl.paragraphs || []).flatMap((pa) => (pa.lines || []).flatMap((l) => l.words || [])));

@@ -1834,11 +1834,12 @@ async function startScan(file) {
     ? { kind: 'form', setId: $('#modal select[name=setId]').value, cardId: form.dataset.id }
     : { kind: 'detail', setId: cardById(detailId)?.setId || '', cardId: detailId };
   let photo;
-  let image;
+  let image, corner;
   try {
     const fit = await FitUi.run(file); // 保存の前に、カードを切り抜いてまっすぐにする（読み取りは、ととのえた大きめの画像で）
     if (!fit) return;
     image = fit.image;
+    corner = fit.hires;
     photo = { id: 'ph' + uid(), blob: fit.blob, url: URL.createObjectURL(fit.blob) };
   } catch (err) { toast(err.message || '写真を読み込めませんでした。もう一度ためしてください'); return; }
   const session = { cancelled: false, worker: null };
@@ -1853,7 +1854,8 @@ async function startScan(file) {
       const m = $('#scan-msg'), b = $('#scan-bar');
       if (m) m.textContent = msg;
       if (b) b.value = pct || 0;
-    }, { shapes: knownShapes(ctx.setId) });
+    }, { shapes: knownShapes(ctx.setId), corner });
+    corner = null; // 大きい画像はすぐ手放す
     console.log(`読み取り：${((performance.now() - t0) / 1000).toFixed(2)} 秒`);
   } catch { failed = true; }
   if (session.cancelled || scanSession !== session) { URL.revokeObjectURL(photo.url); return; }

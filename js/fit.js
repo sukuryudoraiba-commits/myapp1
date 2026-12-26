@@ -13,6 +13,8 @@ const FitUi = (() => {
   const READ_SIDE = 1100; // 読み取り用（大きめ）
   const SRC_SIDE = 1600; // 元の写真を縮める大きさ（長い辺）
   const PREVIEW_SIDE = 480; // 動かしている間の、すぐ出る見本
+  const HIRES_SIDE = 2200; // 番号のすみを読むための、元の写真からつくる高解像度（長い辺）。全体の読み取り・保存は今までの大きさ
+  const BLUR_MIN = 0.12; // くっきり具合（ラプラシアンの分散 ÷ 明るさの分散）がこれより低いと「ぶれているかも」
   const NAMES = ['左上', '右上', '右下', '左下'];
   let cur = null; // 開いているあいだの状態
 
@@ -50,6 +52,59 @@ const FitUi = (() => {
     const d = small.getContext('2d').getImageData(0, 0, small.width, small.height);
     const r = CardFit.detect(d);
     return { found: r.found, corners: r.corners.map((p) => ({ x: p.x / sc, y: p.y / sc })) };
+  }
+
+  // アプリの中のカメラで撮った写真なら、案内の枠の4つの角（canvas の大きさに直したもの）。なければ null
+  function frameHint(file, canvas) {
+    const info = typeof Camera !== 'undefined' ? Camera.shotInfo(file) : null;
+    return info && info.corners ? info.corners.map((p) => ({ x: p.x * canvas.width, y: p.y * canvas.height })) : null;
+  }
+
+  // 番号のあたり（左下）のくっきり具合。ラプラシアンの分散を、明るさの分散でわった値。のっぺりした場所（字がない）は null（判断しない）
+  function sharpness(cv) {
+    const y0 = Math.floor(cv.height * 0.85), w = Math.floor(cv.width * 0.4), h = cv.height - y0;
+    if (w < 8 || h < 8) return null;
+    const d = cv.getContext('2d').getImageData(0, y0, w, h).data;
+    const g = new Float32Array(w * h);
+    let sum = 0, sum2 = 0;
+    for (let i = 0; i < w * h; i++) { const v = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]; g[i] = v; sum += v; sum2 += v * v; }
+    const gv = sum2 / (w * h) - (sum / (w * h)) ** 2;
+    if (gv < 150) return null;
+    let ls = 0, ls2 = 0, n = 0;
+    for (let y = 1; y < h - 1; y++) for (let xx = 1; xx < w - 1; xx++) {
+      const i = y * w + xx;
+      const l = 4 * g[i] - g[i - 1] - g[i + 1] - g[i - w] - g[i + w];
+      ls += l; ls2 += l * l; n++;
+    }
+    return (ls2 / n - (ls / n) ** 2) / gv;
+  }
+  const isBlurry = (cv) => { const s = sharpness(cv); return s !== null && s < BLUR_MIN; };
+
+  // 元の写真（長い辺 4000px まで）から、4つの角（k 倍に縮めた座標）でまっすぐにした、大きめの canvas。
+  // 全体を読むのではなく、番号のすみを細かく読むための画像。元の写真が小さいときは作らない（null）
+  function hiresFor(img, corners, k) {
+    if (!(k > 1.3)) return null;
+    const pts = corners.map((p) => ({ x: p.x * k, y: p.y * k }));
+    const bx0 = Math.max(0, Math.floor(Math.min(...pts.map((p) => p.x)))), by0 = Math.max(0, Math.floor(Math.min(...pts.map((p) => p.y))));
+    const bx1 = Math.min(img.width, Math.ceil(Math.max(...pts.map((p) => p.x)))), by1 = Math.min(img.height, Math.ceil(Math.max(...pts.map((p) => p.y))));
+    const cw = bx1 - bx0, ch = by1 - by0;
+    if (cw < 8 || ch < 8) return null;
+    const part = makeCanvas(cw, ch);
+    part.getContext('2d').drawImage(img, bx0, by0, cw, ch, 0, 0, cw, ch);
+    const data = part.getContext('2d').getImageData(0, 0, cw, ch);
+    const { w, h } = CardFit.outSize(HIRES_SIDE);
+    const out = CardFit.warp(data, pts.map((p) => ({ x: p.x - bx0, y: p.y - by0 })), w, h);
+    part.width = part.height = 1; // 大きい画像はすぐ手放す
+    CardFit.enhance(out);
+    const cv = makeCanvas(w, h);
+    cv.getContext('2d').putImageData(new ImageData(out.data, w, h), 0, 0);
+    return cv;
+  }
+  async function hiresBlob(img, corners, k) {
+    if (window.__noHires) return null; // （テスト用：高解像度を使わない）
+    const cv = hiresFor(img, corners, k);
+    if (!cv) return null;
+    try { return await toBlob(cv); } finally { cv.width = cv.height = 1; }
   }
 
   // 4つの角でまっすぐにして、明るさをととのえた canvas
@@ -142,6 +197,13 @@ const FitUi = (() => {
           </div>
           <div class="fitres"><canvas id="fit-canvas" aria-label="ととのえた写真"></canvas></div>
           <p id="fit-note" class="muted small" role="status"></p>
+          <div class="blurnote" id="fit-blur" role="alert" hidden>
+            <p>ぶれているかもしれません。もう一度撮りますか？</p>
+            <div class="bact">
+              <button type="button" class="btn primary" id="fit-retake" data-fit="retake">撮りなおす</button>
+              <button type="button" class="btn" id="fit-keep" data-fit="keep">このまま使う</button>
+            </div>
+          </div>
           <div class="estack">
             <button type="button" class="btn primary" id="fit-ok" data-fit="ok">これでOK</button>
             <button type="button" class="btn" id="fit-adjust" data-fit="adjust">角を動かす</button>
@@ -187,6 +249,11 @@ const FitUi = (() => {
         small.getContext('2d').drawImage(big, 0, 0, s.w, s.h);
       }
       const result = { blob: await toBlob(small), image: await toBlob(big), mode };
+      if (mode !== 'orig') { // 番号のすみを細かく読むための、元の写真からの切り出し（あれば）
+        const hb = await hiresBlob(cur.img, cur.corners, cur.k);
+        if (hb) result.hires = hb;
+      }
+      big.width = big.height = 1; small.width = small.height = 1; // 大きい画像はすぐ手放す
       close(result);
     } catch (err) {
       const c = cur;
@@ -203,6 +270,8 @@ const FitUi = (() => {
     else if (a === 'orig') finish('orig');
     else if (a === 'cancel') close(null);
     else if (a === 'adjust') openEditor();
+    else if (a === 'keep') q('#fit-blur').hidden = true;
+    else if (a === 'retake') { close(null); Camera.again(); }
   }
 
   // 写真（File）をととのえる。確認画面を出して、結果を返す
@@ -216,7 +285,7 @@ const FitUi = (() => {
       layer.addEventListener('click', onClick);
       layer.querySelectorAll('[data-handle]').forEach((h) => h.addEventListener('pointerdown', (e) => startDrag(e, Number(h.dataset.handle))));
       document.addEventListener('keydown', onKey, true);
-      cur = { src: canvas, done: resolve, fail: reject, corners: null, data: null, raf: 0, busy: false, edited: false, found: false };
+      cur = { src: canvas, img, k: img.width / canvas.width, done: resolve, fail: reject, corners: null, data: null, raf: 0, busy: false, edited: false, found: false };
       // 少しだけ待って「ととのえています…」を描いてから、重い計算をする
       setTimeout(() => {
         if (!cur || cur.src !== canvas) return;
@@ -224,11 +293,19 @@ const FitUi = (() => {
           cur.data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
           const r = findCorners(canvas);
           cur.corners = r.corners; cur.found = r.found;
-          cur.whole = !r.found && CardFit.isCardShaped(canvas.width, canvas.height); // カードだけの画像は、切り抜かず全体を使う
+          const hint = !r.found ? frameHint(file, canvas) : null; // カードが見つからないとき、カメラの案内の枠の角を使う
+          if (hint) cur.corners = hint;
+          cur.whole = !r.found && !hint && CardFit.isCardShaped(canvas.width, canvas.height); // カードだけの画像は、切り抜かず全体を使う
           if (cur.whole) cur.corners = CardFit.wholeCorners(canvas.width, canvas.height);
           drawPreview();
+          if (Camera.shotInfo(file)) { // カメラで撮った写真は、ぶれていないか見る
+            const probe = render(READ_SIDE);
+            q('#fit-blur').hidden = !isBlurry(probe);
+            probe.width = probe.height = 1;
+          }
           q('#fit-note').textContent = r.found
             ? 'カードを見つけて、まっすぐにしました'
+            : hint ? 'カードが見つからなかったので、案内の枠の位置を使いました。「角を動かす」で直せます'
             : cur.whole ? 'カードだけの写真のようなので、全体をそのまま使います。「角を動かす」で直せます'
             : 'カードが見つからなかったので、中央を切り抜きました。「角を動かす」で直せます';
           q('#fit-msg').hidden = true;
@@ -249,13 +326,17 @@ const FitUi = (() => {
     const canvas = shrink(img, SRC_SIDE);
     const st = { data: canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height), corners: null };
     const r = findCorners(canvas);
-    st.corners = !r.found && CardFit.isCardShaped(canvas.width, canvas.height) ? CardFit.wholeCorners(canvas.width, canvas.height) : r.corners;
+    const hint = !r.found ? frameHint(file, canvas) : null;
+    st.corners = hint || (!r.found && CardFit.isCardShaped(canvas.width, canvas.height) ? CardFit.wholeCorners(canvas.width, canvas.height) : r.corners);
+    const k = img.width / canvas.width;
     canvas.width = canvas.height = 1;
     const big = render(READ_SIDE, st);
+    const blur = Camera.shotInfo(file) ? isBlurry(big) : false;
+    const hb = await hiresBlob(img, st.corners, k);
     const s = CardFit.outSize(SAVE_SIDE);
     const small = makeCanvas(s.w, s.h);
     small.getContext('2d').drawImage(big, 0, 0, s.w, s.h);
-    try { return { blob: await toBlob(small), image: await toBlob(big), mode: 'auto' }; }
+    try { return { blob: await toBlob(small), image: await toBlob(big), mode: 'auto', blur, hires: hb || undefined }; }
     finally { big.width = big.height = 1; small.width = small.height = 1; st.data = null; }
   }
 

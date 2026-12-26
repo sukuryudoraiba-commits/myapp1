@@ -406,12 +406,13 @@ function dropEasyDraft() {
 async function startEasyAdd(file, wantNo = '') {
   const f = state.binder && folderById(state.binder.id);
   if (!f) return;
-  let image, photo, set;
+  let image, corner, photo, set;
   try {
     set = await shelfSet(f);
     const fit = await FitUi.run(file); // 切り抜き・まっすぐ（見つからないときは、もとの写真のままも選べる）
     if (!fit) return;
     image = fit.image; // 読み取りは、ととのえた大きめの画像で
+    corner = fit.hires; // 番号のすみは、元の写真からの高解像度で
     photo = { id: 'ph' + uid(), blob: fit.blob, url: URL.createObjectURL(fit.blob) };
   } catch (err) { toast(err.message || '写真を読み込めませんでした。もう一度試してください'); return; }
   dropEasyDraft();
@@ -432,18 +433,18 @@ async function startEasyAdd(file, wantNo = '') {
       </div></div>
     </form>`);
   if (wantNo) { easyField('no').value = wantNo; easyDraft.touched.no = true; } // 足りない番号から来たときは、その番号を入れる
-  easyRead(photo, image, set.id, easyDraft); // 写真から名前・番号・レアリティの候補をさがす（うらで。できなくてもよい）
+  easyRead(photo, image, set.id, easyDraft, corner); // 写真から名前・番号・レアリティの候補をさがす（うらで。できなくてもよい）
 }
 
 const easyField = (name) => $(`#modal form[data-form=easy-add] input[name=${name}]`);
 const easyReadMsg = (state, text) => { const p = $('#easy-read'); if (p) { p.dataset.state = state; p.textContent = text; } };
 
-async function easyRead(photo, image, setId, draft) {
+async function easyRead(photo, image, setId, draft, corner) {
   const session = { cancelled: false, worker: null };
   scanSession = session; // 閉じたときに、読み取りもやめる（closeModal）
   let text = '';
   let ok = true;
-  try { text = await CardOcr.recognize(image, session, () => {}, { shapes: knownShapes(setId) }); } catch { ok = false; }
+  try { text = await CardOcr.recognize(image, session, () => {}, { shapes: knownShapes(setId), corner }); } catch { ok = false; }
   if (session.cancelled || easyDraft !== draft) return;
   if (scanSession === session) scanSession = null;
   const found = ok ? interpretScan(text, setId) : { no: '', name: '', rarity: '' };
