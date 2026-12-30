@@ -81,12 +81,12 @@ async function expectGrownUpWords(page, label, strip = []) {
   expect(kids, `${label}：ひらがなだけの文`).toEqual([]);
 }
 
-test('はじめは かんたんモード：下のタブは「マイ棚」「設定」だけ。ホームは「マイ棚」', async ({ page }) => {
+test('はじめは かんたんモード：下のタブは「マイ棚」「交換・売却」「設定」。ホームは「マイ棚」', async ({ page }) => {
   const w = watch(page);
   await page.goto('/');
   await expect(page.locator('body')).toHaveClass(/easy/);
   const tabs = page.locator('.tabbar button');
-  await expect(tabs).toHaveText(['マイ棚', '設定']);
+  await expect(tabs).toHaveText(['マイ棚', '交換・売却', '設定']);
   await expect(page.locator('#view h2').first()).toHaveText('マイ棚');
   await expect(page.locator('[data-action=easy-new-shelf]')).toContainText('＋ 棚を作る');
   await expect(page.locator('#easy-first')).toContainText('最初の棚を作りましょう');
@@ -481,7 +481,7 @@ test('詳細モードに切りかえても、データはそのまま。もど�
 
   await page.check('#mode-box input[data-action=mode-toggle]');
   await expect(page.locator('body')).not.toHaveClass(/easy/);
-  await expect(page.locator('.tabbar button')).toHaveText(['ホーム', 'カード', 'コレクション', '設定']);
+  await expect(page.locator('.tabbar button')).toHaveText(['ホーム', 'カード', 'コレクション', '交換・売却', '設定']);
   await expect(page.locator('#mode-box input')).toBeChecked();
   // 今の画面：バインダーの棚に、同じ名前のバインダーがある。カードも見える
   await page.click('[data-tab=home]');

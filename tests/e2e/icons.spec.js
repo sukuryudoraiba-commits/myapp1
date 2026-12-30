@@ -10,7 +10,7 @@ for (const scheme of ['light', 'dark']) {
     await page.setViewportSize({ width: 360, height: 740 });
     const w = watch(page);
     await page.goto('/');
-    await expect(page.locator('.tabbar button svg')).toHaveCount(4);
+    await expect(page.locator('.tabbar button svg')).toHaveCount(5);
     for (const t of await page.locator('.tabbar button').all()) {
       expect(await t.innerText()).not.toMatch(EMOJI);
       await expect(t.locator('svg')).toHaveAttribute('stroke', 'currentColor');

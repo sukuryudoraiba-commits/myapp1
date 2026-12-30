@@ -74,7 +74,7 @@ test('古いデータが初回起動で変換され、画面では同じよう�
 
   // 保存場所が新しい形になっている
   const d = await dump(page);
-  expect(d.version).toBe(4);
+  expect(d.version).toBe(5);
   expect(d.names).toEqual(expect.arrayContaining(['folders', 'catalogs', 'cards', 'owned', 'assets']));
   expect(d.names).not.toContain('sets');
   // どのバインダーにも入っていない弾には、起動時にバインダーができる（Issue #35）。弾ごとに1つ・同じ名前

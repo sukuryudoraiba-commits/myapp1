@@ -8,7 +8,7 @@
  * ============================================================ */
 
 const DB_NAME = 'card-closet';
-const DB_VERSION = 4; // v4：推しの設定を入れる prefs を追加
+const DB_VERSION = 5; // v4：推しの設定を入れる prefs を追加／v5：owned に sell（売る印）と keep（手元に残す枚数）を追加
 
 // 保存時の文字数の上限（長文が入り込まないようにする。P4）
 const LIMITS = { name: 40, no: 12, rarity: 12, tag: 40, memo: 200, ruleLabel: 20, rulePrefix: 8, ruleSep: 2, ruleCount: 500, ruleDigits: 4, ruleNoMax: 9999, tagName: 20, source: 40, importRows: 1000, importChars: 100000, stampText: 2, oshiName: 20, oshiCount: 3, oshiCards: 5000, termCustom: 6, assetBytes: 1500000, assetCount: 100, photoCount: 3000, shareCards: 5000, shareRules: 20, shareBytes: 3000000 };
@@ -398,12 +398,16 @@ function parseShare(data, newId) {
 // 写真は assets の id（文字列）で持つ。古い形（dataURL）は keepLegacy のときだけ通す（Blob への変換の前段階）
 const photoId = (p) => (typeof p === 'string' && p.length > 0 && p.length <= 40 && !p.includes(':') ? p : null);
 const normPos = (p) => (Number.isInteger(p) && p >= 0 && p < 100000 ? p : null); // 棚の中で「自由に配置」した場所（通し番号。Issue #96）。古いデータは null
+// 手元に残す枚数（Issue #97）。null＝決めていない（1枚として数える）。古いデータには無いので null
+const normKeep = (k) => (k == null || k === '' || !Number.isFinite(Number(k)) ? null : toInt(k));
 function normOwned(o, keepLegacy = false) {
   return {
     cardId: String(o.cardId),
     qty: toInt(o.qty),
     wish: !!o.wish,
     trade: !!o.trade,
+    sell: !!o.sell, // 「売る」の印（Issue #97）。古いデータには無いので false
+    keep: normKeep(o.keep),
     photo: photoId(o.photo) || (keepLegacy && isPhoto(o.photo) ? o.photo : null),
     sample: photoId(o.sample), // みほん画像（assets の id）。写真（photo）とは別の項目。古いデータにはないので null
     memo: clip(o.memo, LIMITS.memo),
@@ -443,6 +447,8 @@ function toView(def, o) {
     qty: o.qty || 0,
     wish: !!o.wish,
     trade: !!o.trade,
+    sell: !!o.sell,
+    keep: normKeep(o.keep),
     memo: o.memo || '',
     photo: o.photo || null,
     sample: o.sample || null,
@@ -460,7 +466,7 @@ function fromView(v) {
       tags: { [TAG_NAMES[0]]: v.brand, [TAG_NAMES[1]]: v.category }, createdAt: v.createdAt, refPageUrl: v.refPageUrl,
     }),
     owned: normOwned({
-      cardId: v.id, qty: v.qty, wish: v.wish, trade: v.trade, photo: v.photo, sample: v.sample, memo: v.memo, pos: v.pos, updatedAt: v.updatedAt,
+      cardId: v.id, qty: v.qty, wish: v.wish, trade: v.trade, sell: v.sell, keep: v.keep, photo: v.photo, sample: v.sample, memo: v.memo, pos: v.pos, updatedAt: v.updatedAt,
     }),
   };
 }
@@ -495,6 +501,12 @@ function openDB() {
           };
         };
       } else if (ev.oldVersion === 2) migratePhotos(t);
+      // v3・v4 → v5：持っているカードに sell・keep の項目を足す（すでにある値は変えない）。読むときも同じ整え方をするので、途中で失敗しても壊れない
+      if (ev.oldVersion >= 3 && ev.oldVersion < 5) {
+        const os = t.objectStore('owned');
+        const r = os.getAll();
+        r.onsuccess = () => { for (const o of r.result) os.put({ ...o, sell: !!o.sell, keep: normKeep(o.keep) }); };
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
