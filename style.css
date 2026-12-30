@@ -359,7 +359,35 @@ a.btn { color: var(--text); text-decoration: none; }
 .othumb span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* かんたんモード（Issue #44）：押せるところは 48px 以上、文字は 16px 以上 */
-.tabbar[data-mode=easy] { grid-template-columns: repeat(2, 1fr); }
+.tabbar[data-mode=easy] { grid-template-columns: repeat(3, 1fr); }
+.tabbar[data-mode=detail] { grid-template-columns: repeat(5, 1fr); }
+body:not(.easy) .tabbar button { font-size: 10px; }
+
+/* 交換・売却（Issue #97） */
+.ecard .espare { position: absolute; left: 4px; bottom: 4px; padding: 1px 7px; border-radius: 999px; background: var(--pink-d); color: var(--on-pink-d, #fff); font-size: 13px; font-weight: 700; }
+.trlead { margin: 0 0 8px; }
+.trfilters { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.trfilters label { display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: var(--muted); min-width: 0; }
+.trfilters select { min-height: 44px; min-width: 0; width: 100%; }
+.trsum { margin: 8px 0; }
+.trlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.trow { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px; min-width: 0; }
+.trtop { display: flex; gap: 10px; min-width: 0; }
+.trph { flex: none; width: 48px; aspect-ratio: 5 / 7; border-radius: 6px; border: 1px solid var(--line); background: var(--pink-d) center / cover; color: var(--on-pink-d, #fff); display: grid; place-items: center; font-size: 11px; font-weight: 700; overflow: hidden; }
+.trinfo { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.trname { font-weight: 700; overflow-wrap: anywhere; }
+.trsub { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.trnums { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.trspare { font-weight: 700; color: var(--pink-d); }
+.trctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; }
+.trkeep { display: inline-flex; align-items: center; gap: 6px; }
+.trkeep button { width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 18px; }
+.trkeep button:disabled, .trgive:disabled { opacity: .4; }
+.trkeep b { min-width: 1.5em; text-align: center; }
+.trmark { min-height: 44px; display: inline-flex; align-items: center; gap: 4px; }
+.trmark input { width: 22px; height: 22px; }
+.trgive { min-height: 44px; }
+.tractions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 body.easy { font-size: 16px; }
 body.easy .tabbar button { font-size: 16px; font-weight: 700; }
 body.easy .oshi-label, body.easy .notice, body.easy .muted, body.easy .small, body.easy .toast,

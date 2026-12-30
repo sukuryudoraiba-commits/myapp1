@@ -242,7 +242,7 @@ test('古いデータ（v3）を開いても、データはそのままで推し
   await page.click('[data-tab=settings]');
   await expect(page.locator('.setline .name')).toContainText('旧データの弾');
   const names = await page.evaluate(() => new Promise((res) => { const q = indexedDB.open('card-closet'); q.onsuccess = () => { res({ v: q.result.version, n: [...q.result.objectStoreNames] }); q.result.close(); }; }));
-  expect(names.v).toBe(4);
+  expect(names.v).toBe(5);
   expect(names.n).toContain('prefs');
   await expect(page.locator('#oshi-label')).toBeHidden();
 });

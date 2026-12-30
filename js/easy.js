@@ -89,9 +89,9 @@ function shelfView(f) {
 
 function shelfCardHtml(c) {
   const u = photoUrl(c);
-  const label = `${c.name || c.no || 'カード'}${c.no && c.name ? `（${c.no}）` : ''}${c.qty > 1 ? `、${c.qty}枚` : ''}`;
+  const label = `${c.name || c.no || 'カード'}${c.no && c.name ? `（${c.no}）` : ''}${c.qty > 1 ? `、${c.qty}枚` : ''}${spareOf(c) > 0 ? `、出せる${spareOf(c)}枚` : ''}`;
   return `<button class="ecard" data-action="easy-card" data-id="${esc(c.id)}" aria-label="${esc(label)}を見る">
-    <span class="eph" style="${esc(u ? `background-image:url(${u})` : '')}">${u ? '' : esc(c.no || '？')}${c.qty > 1 ? `<span class="eqty">×${c.qty}</span>` : ''}</span>
+    <span class="eph" style="${esc(u ? `background-image:url(${u})` : '')}">${u ? '' : esc(c.no || '？')}${c.qty > 1 ? `<span class="eqty">×${c.qty}</span>` : ''}${spareOf(c) > 0 ? `<span class="espare" title="交換・売却に出せる枚数">出せる×${spareOf(c)}</span>` : ''}</span>
     <span class="ecn">${esc(c.name || c.no || 'カード')}</span>${c.no && c.name ? `<span class="eno">${esc(c.no)}</span>` : ''}
   </button>`;
 }

@@ -64,7 +64,7 @@ test('ぜんぶ：マス目の数と色・グループごとの進み具合・�
     { prefix: 'ZZ', from: 1, to: 4, label: 'おまけ' },
   ]);
   await page.click('[data-tab=collection]');
-  await expect(page.locator('.tabbar button')).toHaveCount(4);
+  await expect(page.locator('.tabbar button')).toHaveCount(5);
   await expect(page.locator('[data-coll=all]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#coll-kinds')).toHaveText('持っている種類 0 / 全体 14（0%）');
   await expect(page.locator('#coll-done')).toHaveText('0');

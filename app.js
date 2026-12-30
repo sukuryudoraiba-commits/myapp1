@@ -435,8 +435,8 @@ async function initKeep() {
 
 /* ---------- views ---------- */
 const NAV = {
-  detail: [['home', 'home', 'ホーム'], ['cards', 'cards', 'カード'], ['collection', 'chart', 'コレクション'], ['settings', 'gear', '設定']],
-  easy: [['home', 'home', 'マイ棚'], ['settings', 'gear', '設定']],
+  detail: [['home', 'home', 'ホーム'], ['cards', 'cards', 'カード'], ['collection', 'chart', 'コレクション'], ['trade', 'swap', '交換・売却'], ['settings', 'gear', '設定']],
+  easy: [['home', 'home', 'マイ棚'], ['trade', 'swap', '交換・売却'], ['settings', 'gear', '設定']],
 };
 function renderEasy() {
   const view = $('#view');
@@ -446,7 +446,7 @@ function renderEasy() {
   fab.hidden = !(inShelf && shelfCards(folderById(state.binder.id)).length);
   fab.dataset.action = 'easy-add';
   fab.setAttribute('aria-label', 'カードを追加');
-  view.innerHTML = hintsHtml() + (state.tab === 'settings' ? easySettingsHtml() : inShelf ? easyShelfHtml() : easyHomeHtml());
+  view.innerHTML = hintsHtml() + (state.tab === 'trade' ? tradeViewHtml() : state.tab === 'settings' ? easySettingsHtml() : inShelf ? easyShelfHtml() : easyHomeHtml());
   if (inShelf) CardOcr.warm().catch(() => {}); // たなを開いたら、読み取りの部品を うらで先に読み込んでおく（Issue #48）
   histSync();
 }
@@ -459,7 +459,7 @@ function renderCore() {
     nav.innerHTML = NAV[state.mode].map(([tab, icon, label]) => `<button data-tab="${tab}"><span>${ic(icon)}</span>${label}</button>`).join('');
   }
   document.body.classList.toggle('easy', isEasy());
-  if (isEasy() && state.tab !== 'settings') state.tab = 'home'; // かんたんモードの画面は「たな」と「せってい」だけ
+  if (isEasy() && state.tab !== 'settings' && state.tab !== 'trade') state.tab = 'home'; // かんたんモードの画面は「たな」と「せってい」だけ
   document.querySelectorAll('.tabbar button').forEach((b) =>
     b.classList.toggle('active', b.dataset.tab === state.tab));
   if (isEasy()) {
@@ -469,12 +469,12 @@ function renderCore() {
   // 設定画面と、バインダー表示中（ページ送りに重なるため）は「＋」を隠す
   // バインダーを開いているときの「＋」は、そのバインダーにカードを足す動きにする
   const inBinder = state.tab === 'home' && !!state.binder && !!folderById(state.binder.id);
-  $('#fab').hidden = state.tab === 'settings';
+  $('#fab').hidden = state.tab === 'settings' || state.tab === 'trade';
   $('#fab').dataset.action = inBinder ? 'add-in-binder' : 'new-card';
   $('#fab').setAttribute('aria-label', inBinder ? 'このバインダーにカードを追加' : 'カードを追加');
   const view = $('#view');
   const fn = state.tab === 'home' && state.binder ? viewBinder
-    : { home: viewHome, cards: viewCards, collection: viewCollection, settings: viewSettings }[state.tab];
+    : { home: viewHome, cards: viewCards, collection: viewCollection, trade: tradeViewHtml, settings: viewSettings }[state.tab];
   view.innerHTML = hintsHtml() + fn();
   histSync();
 }
@@ -741,6 +741,7 @@ function cardDetail(id) {
           </div>
         </div>
         <label class="check"><input type="checkbox" data-detail="trade" ${c.trade ? 'checked' : ''}> 🔁 交換に出す</label>
+        <label class="check"><input type="checkbox" data-detail="sell" ${c.sell ? 'checked' : ''}> 売る</label>
         <label>メモ<textarea data-detail="memo" rows="2" maxlength="200" placeholder="交換の約束、入手した場所など">${esc(c.memo)}</textarea></label>
         ${oshiMarkHtml(c)}
         ${ref}
@@ -2024,7 +2025,11 @@ async function onClick(e) {
     case 'shelf-down': await shelfMove(id, 1); break;
     case 'shelf-delete': shelfDeleteAsk(id); break;
     case 'shelf-delete-go': await shelfDelete(id); break;
-    case 'undo-toast': shelfUndoDelete(); break;
+    case 'undo-toast': if (!(await tradeGiveUndo())) shelfUndoDelete(); break;
+    case 'trade-keep': await tradeKeep(id, Number(el.dataset.d)); break;
+    case 'trade-give': await tradeGive(id); break;
+    case 'trade-copy': await copyText(tradeText(tradeList()), 'コピーしました'); break;
+    case 'trade-share': await tradeShare(); break;
     case 'easy-card': easyCard(id); break;
     case 'sample-pick': samplePick(); break;
     case 'sample-ok': sampleOk(); break;
@@ -2236,6 +2241,8 @@ async function onClick(e) {
 
 async function onChange(e) {
   const t = e.target;
+  if (t.dataset.tradeF) { tradeUi[t.dataset.tradeF] = t.value; render(); return; }
+  if (t.dataset.tradeMark) { await tradeSave(t.dataset.id, { [t.dataset.tradeMark]: t.checked }); return; }
   if (t.dataset.collFilter && t.tagName === 'SELECT') {
     state.coll[t.dataset.collFilter] = t.value;
     if (t.dataset.collFilter === 'setId') { state.coll.group = ''; state.coll.rarity = ''; }
@@ -2402,10 +2409,10 @@ async function onChange(e) {
     } catch (err) { toast(err.message || '写真を保存できませんでした。もう一度ためしてください'); }
     return;
   }
-  if (t.dataset.detail === 'memo' || t.dataset.detail === 'trade') {
+  if (t.dataset.detail === 'memo' || t.dataset.detail === 'trade' || t.dataset.detail === 'sell') {
     const c = cardById(detailId);
     if (!c) return;
-    await saveCard(t.dataset.detail === 'memo' ? { ...c, memo: t.value.trim() } : { ...c, trade: t.checked });
+    await saveCard(t.dataset.detail === 'memo' ? { ...c, memo: t.value.trim() } : { ...c, [t.dataset.detail]: t.checked });
     render();
     toast('保存しました');
     return;
