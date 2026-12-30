@@ -280,8 +280,8 @@ function folderCards(f) {
   return sortCards(state.cards.filter((c) => ids.has(c.setId)));
 }
 
-function coverHtml(f, p, extra = '') {
-  return `<div class="cover${extra ? ' ' + extra : ''}" style="${esc(coverStyle(f.cover))}"><div class="ic">${iconHtml(f.icon)}</div>${stickersHtml(f.stickers, 'cover')}${
+function coverHtml(f, p, extra = '', initial = '') {
+  return `<div class="cover${extra ? ' ' + extra : ''}${initial ? ' hasinit' : ''}" style="${esc(coverStyle(f.cover))}"><div class="ic">${initial ? `<span class="cinit" aria-hidden="true">${esc(initial)}</span>` : iconHtml(f.icon)}</div>${stickersHtml(f.stickers, 'cover')}${
     p ? `<div class="prog"><b style="width:${p.pct}%"></b></div>` : ''}</div>`;
 }
 

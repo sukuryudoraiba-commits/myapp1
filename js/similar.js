@@ -167,6 +167,10 @@ const Similar = (() => {
   const ROTATIONS = [-8, -4, 4, 8]; // 撮った写真は、この角度だけ回したものともくらべる（度）
   const COLOR_MIN = 0.3; // 色のある部分（白・黒・灰でない画素）がこの割合より少ないカードは、見た目では「確か」にしない（文字だけの白いカードは、どれも似てしまう）
   const UNRELATED = 0.66; // 2 番目がいないときは、「関係ないカード」でもこのくらい出るものとして差を数える
+  // 「確か」かどうか。score＝点数、gap＝2 番目との差、firm＝色や形が合っているか（境目をテストで確かめられるよう切り出した）
+  function isSure(score, gap, firm) {
+    return !!firm && score >= MATCH_MIN && gap >= MATCH_GAP && (score >= MATCH_SURE || gap >= MATCH_GAP_WIDE);
+  }
   function best(fp, items) {
     if (!informative(fp) || !fp.blocks) return null;
     const byId = new Map();
@@ -185,7 +189,7 @@ const Similar = (() => {
     const list = [...byId].map(([id, v]) => ({ id, ...v })).sort((x, y) => y.score - x.score);
     if (!list.length) return null;
     const top = list[0], gap = top.score - (list[1] ? list[1].score : UNRELATED);
-    return { id: top.id, score: top.score, gap, sure: top.firm && top.score >= MATCH_MIN && gap >= MATCH_GAP && (top.score >= MATCH_SURE || gap >= MATCH_GAP_WIDE), list: list.slice(0, 3) };
+    return { id: top.id, score: top.score, gap, sure: isSure(top.score, gap, top.firm), list: list.slice(0, 3) };
   }
 
   // fp に近い順に、近いものだけ最大 max 個。items は [{ id, fp }]
@@ -240,6 +244,6 @@ const Similar = (() => {
     } finally { URL.revokeObjectURL(url); }
   }
 
-  return { toGray, resizeGray, dhash, blockHash, hueHist, describe, parts, score, best, distance, informative, rank, fingerprint, MAX_RATIO, MIN_SPREAD, MATCH_MIN, MATCH_GAP };
+  return { toGray, resizeGray, dhash, blockHash, hueHist, describe, parts, score, best, isSure, distance, informative, rank, fingerprint, MAX_RATIO, MIN_SPREAD, MATCH_MIN, MATCH_GAP, MATCH_SURE, MATCH_GAP_WIDE };
 })();
 if (typeof module !== 'undefined') module.exports = Similar;

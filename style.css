@@ -742,5 +742,6 @@ body.easy .themefx input { width: 48px; height: 48px; flex: none; margin: 0; }
 .cropcv { width: 100%; max-width: 300px; height: auto; border-radius: 10px; border: 2px solid var(--pink-d, #d6336c); touch-action: none; cursor: grab; background: #fff; }
 .croprange input { width: 100%; min-height: 48px; }
 .etile .cover.photo { aspect-ratio: 2 / 3; border-radius: 14px; box-shadow: 0 4px 10px rgba(0,0,0,.18); place-items: end start; }
+.cover .cinit { font-size: 56px; font-weight: 700; line-height: 1; color: #fff; text-shadow: 0 2px 4px rgba(0,0,0,.35); }
 .etile .cover.photo .ic { font-size: 24px; padding: 8px; }
 .etile .cover.photo .icimg { width: 36px; height: 36px; }
