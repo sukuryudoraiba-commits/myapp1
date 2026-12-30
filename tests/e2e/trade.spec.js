@@ -44,6 +44,13 @@ async function seed(page, cards = CARDS) {
 }
 
 const open = async (page) => { await page.click('[data-tab=trade]'); await expect(page.locator('h2', { hasText: '交換・売却' })).toBeVisible(); };
+// 行をタップして、小さなパネル（残す・交換に出す・売る・1枚出した）を開く
+const openRow = async (page, id) => {
+  const r = page.locator(`.trow[data-id=${id}]`);
+  if ((await r.locator('.trmain').getAttribute('aria-expanded')) !== 'true') await r.locator('.trmain').click();
+  await expect(r.locator('.trpanel')).toBeVisible();
+  return r;
+};
 const nos = (page) => page.locator('#trade-list .trow .trsub').evaluateAll((els) => els.map((e) => e.textContent.split(' · ')[0]));
 const readOwned = (page) => page.evaluate(() => new Promise((resolve) => {
   const req = indexedDB.open('card-closet');
@@ -63,6 +70,7 @@ test('下のタブは「マイ棚・交換・売却・設定」の3つ。ダブ�
   await expect(row).toContainText('みどり棚');
   await expect(row.locator('.tr-qty')).toHaveText('3');
   await expect(row.locator('.tr-spare')).toHaveText('2'); // 3枚−残す1枚
+  await openRow(page, 'a');
   await expect(row.locator('.tr-keep')).toHaveText('1');
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
@@ -71,7 +79,7 @@ test('下のタブは「マイ棚・交換・売却・設定」の3つ。ダブ�
 test('残す枚数を変えると、出せる枚数が変わる（0〜枚数）。再読み込みしても残る', async ({ page }) => {
   await seed(page);
   await open(page);
-  const row = page.locator('.trow[data-id=a]');
+  const row = await openRow(page, 'a');
   await row.getByRole('button', { name: /残す枚数を1つ増やす/ }).click();
   await expect(row.locator('.tr-keep')).toHaveText('2');
   await expect(row.locator('.tr-spare')).toHaveText('1');
@@ -85,18 +93,24 @@ test('残す枚数を変えると、出せる枚数が変わる（0〜枚数）�
   await expect(row.getByRole('button', { name: /残す枚数を1つ減らす/ })).toBeDisabled();
   await page.reload();
   await open(page);
-  await expect(page.locator('.trow[data-id=a] .tr-keep')).toHaveText('0');
   await expect(page.locator('.trow[data-id=a] .tr-spare')).toHaveText('3');
+  await openRow(page, 'a');
+  await expect(page.locator('.trow[data-id=a] .tr-keep')).toHaveText('0');
 });
 
 test('並べ方と、棚・レアリティのしぼりこみ', async ({ page }) => {
   await seed(page);
   await open(page);
-  await page.selectOption('[data-trade-f=sort]', 'no');
+  const chip = (v) => page.locator(`[data-action=trade-sort][data-v=${v}]`);
+  await expect(chip('spare')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-trade-f]')).toHaveCount(0); // 棚・レアリティは「しぼりこむ」の中にたたんである
+  await chip('no').click();
+  await expect(chip('no')).toHaveAttribute('aria-pressed', 'true');
   expect(await nos(page)).toEqual(['T1-01', 'T1-02', 'T2-01']);
-  await page.selectOption('[data-trade-f=sort]', 'shelf'); // あお棚 → みどり棚
+  await chip('shelf').click(); // あお棚 → みどり棚
   expect(await nos(page)).toEqual(['T2-01', 'T1-01', 'T1-02']);
-  await page.selectOption('[data-trade-f=sort]', 'spare');
+  await chip('spare').click();
+  await page.click('[data-action=trade-filter-toggle]');
   await page.selectOption('[data-trade-f=shelf]', { label: 'みどり棚' });
   expect(await nos(page)).toEqual(['T1-01', 'T1-02']);
   await expect(page.locator('#trade-count')).toHaveText('2種類・出せる 3枚');
@@ -110,14 +124,19 @@ test('並べ方と、棚・レアリティのしぼりこみ', async ({ page }) 
 test('「交換に出す」「売る」の印は、再読み込みしても残る', async ({ page }) => {
   await seed(page);
   await open(page);
-  await page.locator('.trow[data-id=a]').getByLabel(/を交換に出す/).check();
-  await page.locator('.trow[data-id=c]').getByLabel(/を売る/).check();
+  await (await openRow(page, 'a')).getByLabel(/を交換に出す/).check();
+  await (await openRow(page, 'c')).getByLabel(/を売る/).check();
   // 保存が終わるのを待ってから読み込みなおす
   await expect.poll(async () => (await readOwned(page)).filter((o) => o.trade || o.sell).length).toBe(2);
   await page.reload();
   await open(page);
+  await expect(page.locator('.trow[data-id=a] .trtag')).toHaveText(['交換']); // 行にも印が出る
+  await expect(page.locator('.trow[data-id=c] .trtag')).toHaveText(['売却']);
+  await openRow(page, 'a'); // パネルは1つだけ開く
   await expect(page.locator('.trow[data-id=a]').getByLabel(/を交換に出す/)).toBeChecked();
   await expect(page.locator('.trow[data-id=a]').getByLabel(/を売る/)).not.toBeChecked();
+  await openRow(page, 'c');
+  await expect(page.locator('.trpanel')).toHaveCount(1);
   await expect(page.locator('.trow[data-id=c]').getByLabel(/を売る/)).toBeChecked();
   const owned = await readOwned(page);
   expect(owned.find((o) => o.cardId === 'a')).toMatchObject({ trade: true, sell: false });
@@ -128,9 +147,11 @@ test('書き出す文：番号・レアリティ・名前・出せる枚数だ�
   await context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
   await seed(page);
   await open(page);
-  await page.locator('.trow[data-id=a]').getByLabel(/を交換に出す/).check();
-  await page.locator('.trow[data-id=c]').getByLabel(/を売る/).check();
-  await page.locator('.trow[data-id=b]').getByRole('button', { name: /残す枚数を1つ増やす/ }).click(); // b は出せる 0 枚 → 入らない
+  await (await openRow(page, 'a')).getByLabel(/を交換に出す/).check();
+  await (await openRow(page, 'c')).getByLabel(/を売る/).check();
+  await (await openRow(page, 'b')).getByRole('button', { name: /残す枚数を1つ増やす/ }).click(); // b は出せる 0 枚 → 入らない
+  await page.click('[data-action=trade-send]');
+  await expect(page.locator('#trade-preview')).toHaveValue(/T1-01 SR ひかるうさぎ ×2（交換）/); // 押したときに、書き出す文の見本が出る
   await page.click('[data-action=trade-copy]');
   const text = await page.evaluate(() => navigator.clipboard.readText()).catch(() => null);
   const shown = text ?? (await page.locator('#modal textarea').inputValue()); // コピーが使えない環境では、テキスト欄に出る
@@ -146,6 +167,7 @@ test('共有（navigator.share）にも、同じ文が渡る', async ({ page }) 
   await page.addInitScript(() => { navigator.share = async (d) => { window.__shared = d; }; });
   await seed(page);
   await open(page);
+  await page.click('[data-action=trade-send]');
   await page.click('[data-action=trade-share]');
   const shared = await page.evaluate(() => window.__shared);
   expect(Object.keys(shared)).toEqual(['text']); // 写真（files）は渡さない
@@ -155,7 +177,7 @@ test('共有（navigator.share）にも、同じ文が渡る', async ({ page }) 
 test('「1枚出した」で枚数が1つ減り、5秒のあいだは元に戻せる', async ({ page }) => {
   await seed(page);
   await open(page);
-  const row = page.locator('.trow[data-id=c]');
+  const row = await openRow(page, 'c');
   await row.getByRole('button', { name: /1枚出した/ }).click();
   await expect(row.locator('.tr-qty')).toHaveText('4');
   await expect(row.locator('.tr-spare')).toHaveText('3');
@@ -165,7 +187,7 @@ test('「1枚出した」で枚数が1つ減り、5秒のあいだは元に戻�
   await expect(page.locator('#toast')).toContainText('元に戻しました');
   expect((await readOwned(page)).find((o) => o.cardId === 'c').qty).toBe(5);
   // 戻さないと、そのまま減る。2枚→1枚になったカードは一覧から消える
-  await page.locator('.trow[data-id=b]').getByRole('button', { name: /残す枚数を1つ減らす/ }).click();
+  await (await openRow(page, 'b')).getByRole('button', { name: /残す枚数を1つ減らす/ }).click();
   await expect(page.locator('.trow[data-id=b] .tr-spare')).toHaveText('2');
   await page.locator('.trow[data-id=b]').getByRole('button', { name: /1枚出した/ }).click();
   await expect(page.locator('.trow[data-id=b]')).toHaveCount(0);
@@ -203,6 +225,7 @@ test('古いデータ（DB v4・sell/keep なし）が自動で変換され、�
   await open(page);
   const row = page.locator('.trow[data-id=o1]');
   await expect(row.locator('.tr-spare')).toHaveText('2'); // keep なし＝1枚残す
+  await openRow(page, 'o1');
   await expect(row.getByLabel(/を交換に出す/)).toBeChecked(); // 前からの trade は残る
   await expect(row.getByLabel(/を売る/)).not.toBeChecked();
   const o = (await readOwned(page)).find((x) => x.cardId === 'o1');
@@ -211,21 +234,49 @@ test('古いデータ（DB v4・sell/keep なし）が自動で変換され、�
   expect(v).toBe(5);
 });
 
-test('360px・ダークモードで横スクロールが出ず、外部通信は0件', async ({ page }) => {
+test('360×740：行は1段で4枚以上見える。行をタップするとパネルが開く。コピーのボタンは常に見える。ダークモード・横スクロールなし', async ({ page }) => {
   const w = watch(page);
-  await page.setViewportSize({ width: 360, height: 700 });
+  await page.setViewportSize({ width: 360, height: 740 });
   await page.emulateMedia({ colorScheme: 'dark' });
-  await seed(page);
+  const many = Array.from({ length: 8 }, (_, i) => ({ id: 'm' + i, shelf: i % 2, no: `T${(i % 2) + 1}-${String(i + 10)}`, name: `ためしカード${i}`, rarity: 'N', qty: 2 + (i % 3) }));
+  await seed(page, many);
   await open(page);
-  await page.locator('.trow[data-id=a]').getByLabel(/を売る/).check();
+  const rows = page.locator('#trade-list .trow');
+  await expect(rows).toHaveCount(8);
+  // 画面（タブと、下に固定したボタンの上）に全部入って見える行が4枚以上
+  const bar = await page.locator('#trade-bar').boundingBox();
+  const vis = await rows.evaluateAll((els, limit) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= limit; }).length, bar.y);
+  expect(vis).toBeGreaterThanOrEqual(4);
+  const h = await rows.first().evaluate((e) => e.getBoundingClientRect().height);
+  expect(h).toBeLessThan(80); // 1段
+  // 並べ方はチップ。棚とレアリティは、たたんである
+  await expect(page.locator('.trchip')).toHaveCount(4);
+  await expect(page.locator('[data-trade-f]')).toHaveCount(0);
+  await page.click('[data-action=trade-filter-toggle]');
+  await expect(page.locator('[data-trade-f]')).toHaveCount(2);
+  await page.click('[data-action=trade-filter-toggle]');
+  // 行をタップするとパネルが開く（もう一度で閉じる）
+  await expect(page.locator('.trpanel')).toHaveCount(0);
+  await rows.first().locator('.trmain').click();
+  await expect(page.locator('.trpanel')).toHaveCount(1);
+  await rows.first().locator('.trmain').click();
+  await expect(page.locator('.trpanel')).toHaveCount(0);
+  await rows.first().locator('.trmain').click();
+  // コピーのボタンは、画面の下（タブの上）に固定。一覧を下まで動かしても見える
+  const btn = page.locator('[data-action=trade-send]');
+  const inView = async () => { const r = await btn.boundingBox(); const t = await page.locator('.tabbar').boundingBox(); return r.y >= 0 && r.y + r.height <= t.y + 1 && r.height >= 44; };
+  expect(await inView()).toBe(true);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  expect(await inView()).toBe(true);
+  await expect(page.locator('#trade-count')).toContainText('出せる');
+  await expect(btn).toHaveText('文をコピー・共有');
+  // 横にはみ出さない・押せるところは44px以上・ダークモードでも読める
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(over).toBeLessThanOrEqual(0);
   const bad = await page.evaluate(() => [...document.querySelectorAll('.trow *')].filter((e) => e.getBoundingClientRect().right > document.documentElement.clientWidth + 1).length);
   expect(bad).toBe(0);
-  // 押せるところは44px以上
-  const small = await page.locator('.trow button, .trow label.trmark').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().height < 44).length);
+  const small = await page.locator('.trmain, .trpanel button, .trpanel label.trmark').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().height < 44).length);
   expect(small).toBe(0);
-  // ダークモードでも文字が読める（背景と文字の色がちがう）
   const colors = await page.locator('.trow').first().evaluate((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]);
   expect(colors[0]).not.toBe(colors[1]);
   expect(w.errors).toEqual([]);

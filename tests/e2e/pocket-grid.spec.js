@@ -333,3 +333,97 @@ test('360px でも横スクロールが出ない（9・4マス）。ダークモ
   const col = await page.locator('#easy-cards .ecn').first().evaluate((e) => getComputedStyle(e).color);
   expect(col).not.toBe('rgb(0, 0, 0)');
 });
+
+// ---- Issue #101：1ページが1画面に見える・置く先のマスだけ光る・写真のないカードは無地に小さな番号
+for (const per of [9, 4]) {
+  test(`360×740：${per}マスの1ページとページめくりが1画面に入り、「＋」と重ならない`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await newShelf(page);
+    await putCards(page, Array.from({ length: 12 }, (_, i) => mk(i + 1)));
+    if (per === 4) await page.evaluate(() => Store.saveFolder({ ...state.folders[0], inside: { ...state.folders[0].inside, pocket: 4 } }).then((f) => { Object.assign(state.folders[0], f); render(); }));
+    const pockets = page.locator('#easy-cards .bpocket');
+    await expect(pockets).toHaveCount(per);
+    await settle(page);
+    const tab = await page.locator('.tabbar').boundingBox();
+    const tools = await page.locator('#shelf-tools').boundingBox();
+    const fab = await page.locator('#fab').boundingBox();
+    const pager = await page.locator('#shelf-pager').boundingBox();
+    const pagerParts = await page.locator('#shelf-pager > *').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }));
+    const grid = await page.locator('#easy-cards').boundingBox();
+    const boxes = await pockets.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }));
+    for (const b of boxes) {
+      expect(b.y).toBeGreaterThanOrEqual(tools.y + tools.height - 1); // ツールの行より下
+      expect(b.y + b.h).toBeLessThanOrEqual(tab.y); // 下のタブより上（どのマスも見える）
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.w).toBeLessThanOrEqual(360);
+      expect(Math.abs(b.w / b.h - 63 / 88)).toBeLessThan(0.02); // 63:88 を保つ
+      const overlap = b.x < fab.x + fab.width && b.x + b.w > fab.x && b.y < fab.y + fab.height && b.y + b.h > fab.y;
+      expect(overlap).toBe(false); // 「＋」と重ならない
+    }
+    // ページめくりの行は、ページのすぐ下。「＋」とも重ならない
+    expect(pager.y - (grid.y + grid.height)).toBeLessThan(16);
+    expect(pager.y + pager.height).toBeLessThanOrEqual(tab.y);
+    for (const p of pagerParts) expect(p.x + p.w <= fab.x || p.x >= fab.x + fab.width || p.y + p.h <= fab.y || p.y >= fab.y + fab.height).toBe(true);
+    await expect(page.locator('#shelf-pageno')).toBeVisible();
+    // 文字：名前は 11px・番号は 10px
+    const fs = await page.locator('#easy-cards .ecn').first().evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+    expect(fs).toBe(11);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  });
+}
+
+test('ドラッグ中は、置く先（指の下）のマスだけに印がつく。持ち上げたカードのもとのマスには薄い影が残る', async ({ page }) => {
+  await newShelf(page);
+  await putCards(page, [mk(1), mk(2), mk(3)]);
+  await setOrder(page, 'free');
+  await settle(page);
+  const a = await page.locator('#easy-cards .bpocket[data-slot="0"]').boundingBox();
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(400);
+  await expect(page.locator('#easy-cards.dragging')).toBeVisible();
+  const shadows = () => page.locator('#easy-cards .bpocket').evaluateAll((els) => els.map((e) => ({ drop: e.classList.contains('drop'), lifted: e.classList.contains('lifted'), shadow: getComputedStyle(e).boxShadow, bg: getComputedStyle(e).backgroundColor })));
+  const b = await page.locator('#easy-cards .bpocket[data-slot="5"]').boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 5 });
+  await expect(page.locator('#easy-cards .bpocket.drop')).toHaveCount(1);
+  const s = await shadows();
+  expect(s.filter((x) => x.drop)).toHaveLength(1);
+  expect(s[5].drop).toBe(true);
+  expect(s[5].shadow).toMatch(/3px/); // 太いふち
+  const others = s.filter((x, i) => i !== 5 && !x.lifted);
+  expect(others.length).toBe(7);
+  expect(new Set(others.map((x) => x.shadow)).size).toBe(1); // ほかのマスは光らない（みな同じ）
+  expect(others[0].shadow).not.toBe(s[5].shadow);
+  expect(s[0].lifted).toBe(true); // もとのマスに薄い影
+  expect(s[0].bg).not.toBe('rgba(0, 0, 0, 0)');
+  await expect(page.locator('#easy-cards .bpocket[data-slot="0"] .ecard')).toBeHidden();
+  // 別のマスへ動かすと、印も動く（つねに1つだけ）
+  const c = await page.locator('#easy-cards .bpocket[data-slot="7"]').boundingBox();
+  await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2, { steps: 5 });
+  await expect(page.locator('#easy-cards .bpocket.drop')).toHaveCount(1);
+  await expect(page.locator('#easy-cards .bpocket[data-slot="7"]')).toHaveClass(/drop/);
+  await page.mouse.up();
+});
+
+test('写真のないカードは、薄い色の無地に番号が小さく（左下）。ダークモードでも読める', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await newShelf(page);
+  await putCards(page, [mk(1)]);
+  const card = page.locator('#easy-cards .ecard.nophoto').first();
+  await expect(card).toBeVisible();
+  const m = await card.evaluate((e) => {
+    const eph = e.querySelector('.eph');
+    const cs = getComputedStyle(eph);
+    const r = e.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(eph);
+    const t = range.getBoundingClientRect();
+    return { fs: parseFloat(cs.fontSize), bg: cs.backgroundColor, text: eph.textContent, left: t.left - r.left, bottom: r.bottom - t.bottom, w: r.width, h: r.height };
+  });
+  expect(m.text).toBe('001');
+  expect(m.fs).toBeLessThanOrEqual(10); // 小さい番号（マスいっぱいの大きな文字ではない）
+  expect(m.bg).not.toBe('rgba(0, 0, 0, 0)'); // 無地の色がある
+  expect(m.left).toBeLessThan(m.w / 3); // 左
+  expect(m.bottom).toBeLessThan(m.h / 4); // 下
+});
