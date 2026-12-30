@@ -679,6 +679,8 @@ body.easy .themefx input { width: 48px; height: 48px; flex: none; margin: 0; }
 .bpair input { min-width: 0; width: 100%; font-size: 16px; }
 .bact { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .bstat { flex: 1 1 100%; font-size: 14px; color: var(--muted); }
+.blook { flex: 1 1 100%; font-size: 12px; color: var(--accent, var(--muted)); }
+.blook[hidden] { display: none; }
 .bact .btn { min-height: 44px; }
 #bulk-bar { width: 100%; accent-color: var(--pink-d); } /* ブラウザの青ではなく、テーマカラー */
 #empty-bulk { margin-top: 10px; }

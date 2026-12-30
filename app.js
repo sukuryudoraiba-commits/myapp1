@@ -209,7 +209,10 @@ const PATTERN_CSS = {
 const assetUrls = new Map();
 const pendingImages = {}; // バインダー編集中に選んだ、まだ保存していない画像 { id: { id, kind, blob, url } }
 const assetUrl = (id) => pendingImages[id]?.url || assetUrls.get(id) || '';
+const assetBlobs = new Map(); // 画像の id → Blob（見た目で当てるときに、保存の中を読み直さなくてよいように持つ。Blob は端末の中のもの）
 function syncAssets(list) {
+  assetBlobs.clear();
+  for (const a of list) assetBlobs.set(a.id, a.blob);
   const ids = new Set(list.map((a) => a.id));
   for (const [id, url] of assetUrls) if (!ids.has(id)) { URL.revokeObjectURL(url); assetUrls.delete(id); }
   for (const a of list) if (!assetUrls.has(a.id)) assetUrls.set(a.id, URL.createObjectURL(a.blob));
@@ -1384,14 +1387,16 @@ function parseList(text) {
 
 const importTarget = () => $('#modal [data-import=target]').value; // '' = 新しいまとまり
 
-function importDialog() {
+// setId があれば、その棚のカードの一覧に取りこむ（かんたんモードの「カードの一覧を取りこむ」から）
+function importDialog(setId = '') {
   importDraft = { rows: [], long: 0, bad: 0, merged: 0 };
   openModal(`
     <h3>リストから取り込む</h3>
     <form class="form" data-form="import">
       <div class="notice" id="import-notice">${esc(IMPORT_NOTICE)}</div>
+      <p class="small" id="import-own"><b>自分で用意した一覧だけを使ってください。</b>この端末の中だけで使い、外には送りません。</p>
       <label>取り込み先
-        <select data-import="target">${option('', `新しい${termWord()}を作る`, '')}${state.sets.map((s) => option(s.id, s.name, '')).join('')}</select>
+        <select data-import="target">${option('', `新しい${termWord()}を作る`, setId)}${state.sets.map((s) => option(s.id, s.name, setId)).join('')}</select>
       </label>
       <label id="import-newname">新しい${termH()}の名前<input data-import="name" maxlength="${Store.LIMITS.name}" placeholder="例：ためしのリスト"></label>
       <label>リストを貼り付け（1行に1枚：番号、名前、レアリティ）
@@ -1805,25 +1810,61 @@ const knownShapes = (setId) => CardOcr.learnShapes([...state.cards.filter((c) =>
 const ownedByNo = (no, setId) => (no ? state.cards.find((c) => c.setId === setId && c.no === no && c.qty > 0) || null : null);
 
 // 写真の見た目の近さ：同じまとまりで持っているカードの写真と比べて、近い順に最大3まい
-const fpCache = new Map(); // 写真の id → 指紋（写真は あとから書きかわらないので、使い回せる）
+const fpCache = new Map(); // 写真の id → 指紋の Promise（写真は あとから書きかわらないので、使い回せる）
+const fpOf = (aid) => {
+  if (!fpCache.has(aid)) fpCache.set(aid, Similar.fingerprint(assetBlobs.get(aid)).catch(() => null));
+  return fpCache.get(aid);
+};
+// くらべる相手：同じまとまりの、持っているカードの写真と、みほん画像（持っていなくても、写真がなくても入る）
+async function lookItems(setId) {
+  const items = [];
+  for (const c of state.cards) {
+    if (c.setId !== setId) continue;
+    for (const aid of [c.qty > 0 ? c.photo : null, c.sample]) if (aid && assetBlobs.has(aid)) items.push({ id: c.id, aid });
+  }
+  await Promise.all(items.map(async (it) => { it.fp = await fpOf(it.aid); }));
+  return items;
+}
+// 起動のあと、ひまなときに写真の指紋を作っておく（はじめの1枚を待たせない）
+function warmFingerprints() {
+  const run = async () => { for (const c of state.cards) for (const aid of [c.photo, c.sample]) if (aid && assetBlobs.has(aid)) await fpOf(aid); };
+  (window.requestIdleCallback || setTimeout)(() => { run().catch(() => {}); });
+}
+
 async function similarCards(blob, setId, max = 3) {
   try {
     const fp = await Similar.fingerprint(blob);
     if (!Similar.informative(fp)) return [];
-    const photos = new Map((await Store.loadAssets()).map((a) => [a.id, a.blob]));
-    const items = [];
-    for (const c of state.cards) {
-      if (c.setId !== setId) continue;
-      // くらべる相手：持っているカードの写真と、みほん画像（持っていなくても、写真がなくても入る）
-      for (const aid of [c.qty > 0 ? c.photo : null, c.sample]) {
-        if (!aid || !photos.has(aid)) continue;
-        if (!fpCache.has(aid)) fpCache.set(aid, await Similar.fingerprint(photos.get(aid)).catch(() => null));
-        items.push({ id: c.id, fp: fpCache.get(aid) });
-      }
-    }
+    const items = await lookItems(setId);
     const seen = new Set();
     return Similar.rank(fp, items, max * 2).filter((r) => !seen.has(r.id) && seen.add(r.id)).slice(0, max).map((r) => cardById(r.id)).filter(Boolean);
   } catch { return []; } // 比べられなくても、そのままいれられる
+}
+
+// 撮った写真を、端末の中の写真・みほん画像と見た目でくらべる（Issue #98）。{ card, sure, score, cards } か null
+async function lookMatch(blob, setId) {
+  if (window.__lookOff) return null; // （テスト用：見た目では当てない。文字の読み取りだけの流れを確かめるとき）
+  try {
+    const fp = await Similar.fingerprint(blob, { rotate: true }); // 少しかたむいた写真にも強くする
+    const b = Similar.best(fp, await lookItems(setId));
+    const card = b && cardById(b.id);
+    return card ? { card, sure: b.sure, score: b.score, gap: b.gap, cards: b.list.map((x) => cardById(x.id)).filter(Boolean) } : null;
+  } catch { return null; }
+}
+
+// 文字の読み取り（found）と見た目（look）を合わせる。まちがった値を入れるより、空のままにする
+// ・見た目が「確か」なら、そのカードの番号・名前・レアリティを使う（文字の結果とちがうときも、確からしさの高い見た目を使う）
+// ・そうでなければ、文字の結果のまま
+function applyLook(found, look) {
+  if (!look?.sure) return { ...found, look: null };
+  const c = look.card;
+  const same = found.no === c.no;
+  return {
+    no: c.no, noFrom: '見た目',
+    name: c.name || (same ? found.name : ''), nameFrom: c.name ? '見た目' : same && found.name ? found.nameFrom : '',
+    rarity: c.rarity || (same ? found.rarity : ''), rarityFrom: c.rarity ? '見た目' : same && found.rarity ? found.rarityFrom : '',
+    look: { id: c.id, score: look.score },
+  };
 }
 
 function scanScreen(msg, pct) {
@@ -1865,7 +1906,8 @@ async function startScan(file) {
   } catch { failed = true; }
   if (session.cancelled || scanSession !== session) { URL.revokeObjectURL(photo.url); return; }
   scanSession = null;
-  const found = interpretScan(failed ? '' : text, ctx.setId);
+  let found = interpretScan(failed ? '' : text, ctx.setId);
+  if (ctx.kind === 'form') found = applyLook(found, await lookMatch(photo.blob, ctx.setId)); // 見た目が確かなら、番号・名前・レアリティを入れる
   const draft = { ctx, photo, found, failed: !found.no && !found.name, similar: [] };
   scanDraft = draft;
   if (!found.no && ctx.kind === 'form') draft.similar = await similarCards(photo.blob, ctx.setId); // 番号が読めないときは、写真の見た目でさがす
@@ -1979,6 +2021,7 @@ async function onClick(e) {
     case 'nohelp-cand': noHelpUseCand(el); break;
     case 'easy-dup-inc': await easyDupInc(); break;
     case 'easy-dup-new': await easyDupNew(); break;
+    case 'easy-import': await easyImport(); break;
     case 'easy-sim-pick': await easySimPick(id); break;
     case 'easy-sim-no': if (easyDraft) { easyDraft.simNo = true; easyExtra(); } break;
     case 'easy-new-shelf': easyShelfForm(); break;
@@ -2587,6 +2630,7 @@ async function load() {
   await ensureBinders(); // 古いデータ：どのバインダーにも入っていない弾に、バインダーを作る
   syncAssets(assets);
   applyOshi();
+  warmFingerprints();
 }
 
 async function init() {

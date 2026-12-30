@@ -20,8 +20,16 @@ function bulkMenu() {
       <label class="btn primary filebtn easycam menuitem">${ic('camera')} 1枚撮る${easyCamInput}<small class="mdesc">1枚ずつ確かめながら追加</small></label>
       <label class="btn filebtn easycam menuitem" id="shoot-pick">${ic('camera')} 続けて撮る<input type="file" accept="image/*" capture="environment" data-action="shoot-photo" class="vh"><small class="mdesc">次々に撮って、最後にまとめて確かめる</small></label>
       <label class="btn filebtn easycam menuitem" id="bulk-pick">${ic('image')} 写真をまとめて選ぶ<input type="file" accept="image/*" multiple data-action="bulk-photos" class="vh"><small class="mdesc">撮ってある写真から選ぶ</small></label>
+      <button type="button" class="btn menuitem" id="easy-import" data-action="easy-import">${ic('chart')} カードの一覧を取りこむ</button>
       <button type="button" class="btn" data-action="close">キャンセル</button>
     </div>`);
+}
+
+// この棚に、自分で用意したカードの一覧（CSV）を取りこむ（Issue #98）。既存の取りこみ画面を、この棚を選んだ状態で開く
+async function easyImport() {
+  const f = state.binder && folderById(state.binder.id);
+  if (!f) return;
+  try { importDialog((await shelfSet(f)).id); } catch (err) { toast(err.message || '開けませんでした'); }
 }
 
 function dropBulk() {
@@ -100,8 +108,10 @@ async function bulkProcess(mine, file, shapes) {
     }
     fit.image = null; fit.hires = null; // 大きい画像はすぐ手放す。持つのは保存用の小さい画像だけ
     if (bulk !== mine) return false;
-    const found = interpretScan(text, mine.setId);
-    Object.assign(row, { no: found.no, name: found.name, rarity: found.rarity });
+    const look = await lookMatch(fit.blob, mine.setId); // 見た目でも当てる（Issue #98）
+    if (bulk !== mine) return false;
+    const found = applyLook(interpretScan(text, mine.setId), look);
+    Object.assign(row, { no: found.no, name: found.name, rarity: found.rarity, look: !!found.look });
   } catch {
     row.error = true;
     if (!row.url) bulkAddRow(row);
@@ -171,6 +181,7 @@ function bulkRowUpdate(row, full = false) {
         ${noHelpHtml()}
         <div class="bact">
           <span class="bstat" role="status"></span>
+          <span class="blook" hidden>見た目で一致</span>
           <button type="button" class="btn small btoggle" data-action="bulk-toggle" data-key="${row.key}" hidden></button>
           <button type="button" class="btn small" data-action="bulk-remove" data-key="${row.key}" aria-label="この行を外す">外す</button>
         </div>
@@ -178,6 +189,8 @@ function bulkRowUpdate(row, full = false) {
   }
   const stat = $('.bstat', li);
   if (stat) stat.textContent = bulkStatusText(row);
+  const lk = $('.blook', li);
+  if (lk) lk.hidden = !row.look; // 見た目で当たった行（Issue #98）
   const tg = $('.btoggle', li);
   if (tg) {
     const show = row.ready && !row.error && bulkMatch(row);
@@ -211,7 +224,7 @@ function bulkEdit(input) {
   const row = li && bulk.rows.find((r) => r.key === li.dataset.key);
   if (!row) return;
   row[input.name] = input.value;
-  if (input.name === 'no') row.force = null;
+  if (input.name === 'no') { row.force = null; row.look = false; }
   bulkRefreshAll();
 }
 
@@ -338,7 +351,7 @@ function shootRefresh() {
   if (row && !b.busy) {
     const label = row.error ? '読み込めませんでした' : `${row.no.trim() || '番号なし'}${row.name.trim() ? ' ' + row.name.trim() : ''}`;
     card.innerHTML = `<span class="bth" style="${row.url ? esc(`background-image:url(${row.url})`) : ''}" role="img" aria-label="写真"></span>
-      <div class="bfields"><strong class="sc-name">${esc(label)}</strong><span class="bstat sc-stat">${esc(row.error ? '' : bulkStatusText(row))}</span></div>`;
+      <div class="bfields"><strong class="sc-name">${esc(label)}</strong><span class="bstat sc-stat">${esc(row.error ? '' : bulkStatusText(row))}</span>${row.look ? '<span class="blook">見た目で一致</span>' : ''}</div>`;
   }
   const off = b.busy || full;
   const nx = $('#shoot-next');
