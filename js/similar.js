@@ -158,10 +158,12 @@ const Similar = (() => {
   // しきい値は実験で決めた（tests/e2e/look-match.spec.js の擬似カード。角度 ±8°・明るさ ±30%・ぼかし・反射の帯を組み合わせた 36 通りで、
   // 同じカードは 点数 0.75 以上・2 番目との差 0.073 以上・色相 0.70 以上・色の配置 0.78 以上。登録していないカードは、
   // 差が 0.071 以下・色相が 0.65 以下のどれかになり、すべての条件を満たすものは 0 件）
-  const MATCH_MIN = 0.7; // これ以上の点数
+  const MATCH_MIN = 0.7; // これ以上の点数（下の MATCH_SURE と MATCH_GAP_WIDE も見る）。擬似カード（下の説明）の同じカードは 0.75 以上。本物のカード3枚（リポジトリには入れない）で確かめると、同じカードは角度 ±6°・明るさ ±25%・ぼかしで 0.84 以上、登録していない同じシリーズのカードは 0.73 まで（0.70 だとまちがえて「確か」になった）
   const HIST_MIN = 0.68; // 色相の分布の近さが、これ以上（色合いが合っていること）
   const GRID_MIN = 0.7; // 色の配置の近さが、これ以上（どこにどんな色があるかが合っていること）
   const MATCH_GAP = 0.066; // 2 番目（べつのカード）との差がこれ以上
+  const MATCH_SURE = 0.745; // 点数がこれ未満のときは、差が MATCH_GAP_WIDE 以上あるときだけ「確か」にする
+  const MATCH_GAP_WIDE = 0.085; // 本物のカードで、登録していないカードの差は 0.071 まで
   const ROTATIONS = [-8, -4, 4, 8]; // 撮った写真は、この角度だけ回したものともくらべる（度）
   const COLOR_MIN = 0.3; // 色のある部分（白・黒・灰でない画素）がこの割合より少ないカードは、見た目では「確か」にしない（文字だけの白いカードは、どれも似てしまう）
   const UNRELATED = 0.66; // 2 番目がいないときは、「関係ないカード」でもこのくらい出るものとして差を数える
@@ -183,7 +185,7 @@ const Similar = (() => {
     const list = [...byId].map(([id, v]) => ({ id, ...v })).sort((x, y) => y.score - x.score);
     if (!list.length) return null;
     const top = list[0], gap = top.score - (list[1] ? list[1].score : UNRELATED);
-    return { id: top.id, score: top.score, gap, sure: top.firm && top.score >= MATCH_MIN && gap >= MATCH_GAP, list: list.slice(0, 3) };
+    return { id: top.id, score: top.score, gap, sure: top.firm && top.score >= MATCH_MIN && gap >= MATCH_GAP && (top.score >= MATCH_SURE || gap >= MATCH_GAP_WIDE), list: list.slice(0, 3) };
   }
 
   // fp に近い順に、近いものだけ最大 max 個。items は [{ id, fp }]
