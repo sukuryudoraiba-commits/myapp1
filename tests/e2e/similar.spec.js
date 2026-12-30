@@ -79,6 +79,28 @@ test.describe('Similar（写真の指紋）', () => {
     expect(Similar.best(a, [{ id: 'a', fp: a }]).sure).toBe(true);
   });
 
+  test('isSure：点数 0.745 未満は、2番目との差 0.085 以上のときだけ「確か」。境目で変わる（Issue #106）', () => {
+    const { isSure } = Similar;
+    expect(Similar.MATCH_SURE).toBe(0.745);
+    expect(Similar.MATCH_GAP_WIDE).toBe(0.085);
+    // 点数の境目（差は十分に広くないとき）
+    expect(isSure(0.744, 0.084, true)).toBe(false);
+    expect(isSure(0.746, 0.084, true)).toBe(true);
+    expect(isSure(0.745, 0.084, true)).toBe(true);
+    // 差の境目（点数が低いとき）
+    expect(isSure(0.744, 0.086, true)).toBe(true);
+    expect(isSure(0.744, 0.085, true)).toBe(true);
+    expect(isSure(0.73, 0.071, true)).toBe(false); // 本物で起きた、登録していないカードの例
+    // 点数が高くても、差が MATCH_GAP（0.066）未満なら確かではない
+    expect(isSure(0.9, 0.065, true)).toBe(false);
+    expect(isSure(0.9, 0.066, true)).toBe(true);
+    // 最低点・色や形が合っていないとき
+    expect(isSure(0.699, 0.2, true)).toBe(false);
+    expect(isSure(0.7, 0.2, true)).toBe(true);
+    expect(isSure(0.9, 0.2, false)).toBe(false);
+    expect(isSure(0.9, 0.2, undefined)).toBe(false);
+  });
+
   test('resizeGray は平均で縮める／distance は長さがちがうと無限大', () => {
     const g = new Float32Array(4 * 4).fill(10);
     g[0] = 50;

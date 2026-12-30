@@ -150,6 +150,15 @@ function bulkMatch(row) {
 }
 const bulkIsSame = (row) => (bulkMatch(row) ? row.force !== 'new' : false);
 
+// 見た目で当たった行の表示（モック v2 ③）。持っているカードなら「→ 枚数 2 → 3」（この中の前の行の分も数える）
+function bulkLookText(row) {
+  const no = row.no.trim();
+  const c = ownedByNo(no, bulk.setId);
+  if (!c) return '見た目で一致';
+  const before = bulk.rows.slice(0, bulk.rows.indexOf(row)).filter((r) => !r.removed && !r.error && r.no.trim() === no).length;
+  return lookLineText({ no, name: row.name.trim() || c.name, rarity: c.rarity }, c.qty + before);
+}
+
 function bulkStatusText(row) {
   if (row.error) return '読み込めませんでした';
   if (!row.ready) return '読み取り中…';
@@ -190,7 +199,7 @@ function bulkRowUpdate(row, full = false) {
   const stat = $('.bstat', li);
   if (stat) stat.textContent = bulkStatusText(row);
   const lk = $('.blook', li);
-  if (lk) lk.hidden = !row.look; // 見た目で当たった行（Issue #98）
+  if (lk) { lk.hidden = !row.look; if (row.look) lk.textContent = bulkLookText(row); } // 見た目で当たった行（Issue #98）
   const tg = $('.btoggle', li);
   if (tg) {
     const show = row.ready && !row.error && bulkMatch(row);
@@ -351,7 +360,7 @@ function shootRefresh() {
   if (row && !b.busy) {
     const label = row.error ? '読み込めませんでした' : `${row.no.trim() || '番号なし'}${row.name.trim() ? ' ' + row.name.trim() : ''}`;
     card.innerHTML = `<span class="bth" style="${row.url ? esc(`background-image:url(${row.url})`) : ''}" role="img" aria-label="写真"></span>
-      <div class="bfields"><strong class="sc-name">${esc(label)}</strong><span class="bstat sc-stat">${esc(row.error ? '' : bulkStatusText(row))}</span>${row.look ? '<span class="blook">見た目で一致</span>' : ''}</div>`;
+      <div class="bfields"><strong class="sc-name">${esc(label)}</strong><span class="bstat sc-stat">${esc(row.error ? '' : bulkStatusText(row))}</span>${row.look ? `<span class="blook">${esc(bulkLookText(row))}</span>` : ''}</div>`;
   }
   const off = b.busy || full;
   const nx = $('#shoot-next');

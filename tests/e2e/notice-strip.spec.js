@@ -95,7 +95,7 @@ test('新しい棚にはマークが出ない（色だけ）。デコで「な�
   await makeShelf(page, 'ほしぞら');
   await page.click('[data-action=easy-back]');
   const ic = page.locator('#easy-shelves .etile:not(.eadd) .cover .ic');
-  await expect(ic).toHaveText('');
+  await expect(ic).toHaveText('ほ'); // マークはなく、棚の名前の頭文字が出る（Issue #106）
   // マークを選ぶ → 「なし」にもどす
   await page.click('[data-action=easy-open]');
   await page.click('[data-action=deco-open]');
@@ -113,9 +113,9 @@ test('新しい棚にはマークが出ない（色だけ）。デコで「な�
   await page.click('[data-action=deco-none]');
   await page.click('[data-action=deco-save]');
   await page.click('[data-action=easy-back]');
-  await expect(ic).toHaveText('');
+  await expect(ic).toHaveText('ほ');
   await page.reload();
-  await expect(ic).toHaveText(''); // 保存されている
+  await expect(ic).toHaveText('ほ'); // 保存されている
 });
 
 for (const scheme of ['light', 'dark']) {

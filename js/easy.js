@@ -36,21 +36,25 @@ function guideHtml() {
   </section>`;
 }
 
+// 表紙の画像もアイコンもない棚は、棚の名前の頭文字を大きく出す（どの棚か分かるように）
+const tileInitial = (f) => (f.cover.type !== 'image' && f.icon.type === 'none' ? [...String(f.name || '').trim()][0] || '' : '');
+
 function easyHomeHtml() {
   const shelves = visibleShelves();
   const tiles = shelves.map((f) => `
     <div class="etilewrap">
       <button class="etile" data-action="easy-open" data-id="${esc(f.id)}" aria-label="棚「${esc(f.name)}」を開く（${shelfCount(f)}枚）">
-        ${coverHtml(f, null, f.cover.type === 'image' ? 'photo' : '')}
+        ${coverHtml(f, null, f.cover.type === 'image' ? 'photo' : '', tileInitial(f))}
         <span class="enm">${esc(f.name)}</span>
         <span class="ecnt">${shelfCount(f)}枚${f.goal ? ` <span class="epct" data-pct>${goalStats(f).pct}%</span>` : ''}</span>
         ${f.goal ? `<span class="etbar" role="progressbar" aria-label="進み具合" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${goalStats(f).pct}"><i style="width:${goalStats(f).pct}%"></i></span>` : ''}
       </button>
       ${moreBtn(f.id, f.name)}
     </div>`).join('');
+  const head = lookHeaderHtml('マイ棚');
+  const hasHeader = head.includes('id="look-header"'); // ヘッダー画像があるときは、画像がいちばん上・案内はそのすぐ下
   return `
-    ${guideHtml()}
-    ${lookHeaderHtml('マイ棚')}
+    ${hasHeader ? head + guideHtml() : guideHtml() + head}
     ${shelves.length ? '' : '<p class="eguide" id="easy-first">「＋ 棚を作る」を押して、最初の棚を作りましょう。</p>'}
     <div class="etiles" id="easy-shelves">
       ${tiles}
@@ -679,6 +683,9 @@ async function easyRead(photo, image, setId, draft, corner) {
   easyExtra();
 }
 
+// 見た目で当たったときの表示（モック v2 ③）：「QX-002 きらめきリボン R ／ 見た目で一致（持っているカード）→ 枚数 2 → 3」
+const lookLineText = (c, qty) => `${[c.no, c.name, c.rarity].filter(Boolean).join(' ')} ／ 見た目で一致（持っているカード）→ 枚数 ${qty} → ${qty + 1}`;
+
 // 「すでに持っています」または「このカードですか？」を出す（なければ消す）
 function easyExtra() {
   const d = easyDraft, box = $('#easy-extra');
@@ -691,7 +698,7 @@ function easyExtra() {
     box.innerHTML = `<div class="notice edup" id="easy-dup" role="alert" data-look="${byLook ? '1' : '0'}">
       <div class="edupbody"><span class="eph s" style="${esc(u ? `background-image:url(${u})` : '')}">${u ? '' : esc(dup.no)}</span>
         <div><b>すでに持っています。${dup.qty + 1}枚目にしますか？</b>
-        ${byLook ? `<br><span id="easy-look">${esc([dup.no, dup.name, dup.rarity].filter(Boolean).join(' '))} ／ 見た目で一致（持っているカード）→ 枚数 ${dup.qty} → ${dup.qty + 1}。このまま「追加」で増やします</span>` : ''}</div></div>
+        ${byLook ? `<br><span id="easy-look">${esc(lookLineText(dup, dup.qty))}</span>` : ''}</div></div>
       <div class="estack">
         <button type="button" class="btn" id="easy-dup-inc" data-action="easy-dup-inc">枚数を増やす</button>
         <button type="button" class="btn" id="easy-dup-new" data-action="easy-dup-new">別のカードとして追加</button>
