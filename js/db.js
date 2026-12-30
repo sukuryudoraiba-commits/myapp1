@@ -265,6 +265,14 @@ function normView(v) {
   };
 }
 
+/* ---------- 自分の見た目（Issue #99）：prefs の { key: 'look' } に1件。アプリのアイコン（512px・180px の PNG）とマイ棚のヘッダー画像。assets の id を持つ。共有ファイルには入れない ---------- */
+function normLook(l, ids) {
+  const src = l && typeof l === 'object' ? l : {};
+  const ok = (v) => typeof v === 'string' && v && v.length <= 40 && (!ids || ids.has(v));
+  const icon = ok(src.icon512) && ok(src.icon180);
+  return { icon512: icon ? src.icon512 : '', icon180: icon ? src.icon180 : '', header: ok(src.header) ? src.header : '' };
+}
+
 /* ---------- テーマ（Issue #76）：prefs の { key: 'theme' } に1件。色（#rrggbb）・上のバーの見た目・追加の演出。共有ファイルには入れない ---------- */
 // 色の名前は自作（特定の作品を思わせない）。8色。推しの色（#rrggbb）と同じ値を共有する
 const THEME_COLORS = [
@@ -286,7 +294,7 @@ function normTheme(t) {
 
 /* ---------- 自分の画像（assets）：Blob で保存。種類は png / jpeg / webp / gif だけ（SVG は不可） ---------- */
 // sample＝持っていないカードの「みほん画像」（自分で保存した画像。端末の中だけ。Issue #46）
-const ASSET_KINDS = ['icon', 'cover', 'photo', 'oshi', 'sample'];
+const ASSET_KINDS = ['icon', 'cover', 'photo', 'oshi', 'sample', 'appicon', 'header'];
 const ASSET_MIME = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
 // 先頭のバイトが宣言した種類と合っているか（SVG などを画像のふりで入れられないように）
@@ -561,8 +569,13 @@ function pruneAssets(s) {
       const pReq = s.prefs.get('oshi');
       pReq.onsuccess = () => {
         for (const x of pReq.result?.list || []) if (x.image) used.add(x.image);
-        const kReq = s.assets.getAllKeys();
-        kReq.onsuccess = () => { for (const k of kReq.result) if (!used.has(k)) s.assets.delete(k); };
+        const lReq = s.prefs.get('look');
+        lReq.onsuccess = () => {
+          const l = lReq.result || {};
+          for (const k of [l.icon512, l.icon180, l.header]) if (k) used.add(k);
+          const kReq = s.assets.getAllKeys();
+          kReq.onsuccess = () => { for (const k of kReq.result) if (!used.has(k)) s.assets.delete(k); };
+        };
       };
     };
   };
@@ -623,6 +636,7 @@ const Store = {
       mode: normMode(prefs.find((p) => p.key === 'mode')?.value),
       view: normView(prefs.find((p) => p.key === 'view')),
       theme: normTheme(prefs.find((p) => p.key === 'theme')),
+      look: normLook(prefs.find((p) => p.key === 'look'), new Set(assets.map((a) => a.id))),
     };
   },
 
@@ -630,6 +644,17 @@ const Store = {
   async saveTheme(theme) {
     const d = normTheme(theme);
     await tx(['prefs'], 'readwrite', (s) => s.prefs.put({ key: 'theme', ...d }));
+    return d;
+  },
+
+  // 自分の見た目と、新しく作った画像（{id, kind:'appicon'|'header', blob}）を1回で保存する。使われなくなった画像は消す
+  async saveLook(look, newAssets = []) {
+    const d = normLook(look);
+    await tx(['folders', 'assets', 'owned', 'prefs'], 'readwrite', (s) => {
+      for (const a of newAssets) if (okBlob(a) && (a.kind === 'appicon' || a.kind === 'header')) s.assets.put({ id: String(a.id), kind: a.kind, blob: a.blob });
+      s.prefs.put({ key: 'look', ...d });
+      pruneAssets(s);
+    });
     return d;
   },
 
@@ -796,7 +821,7 @@ const Store = {
   async exportData() {
     const [folders, catalogs, cards, owned, assets, prefs] = await Promise.all(Object.keys(STORES).map(getAll));
     const imgs = await Promise.all(assets.map(async (a) => ({ id: a.id, kind: a.kind, data: await blobToDataUrl(a.blob) })));
-    return { app: 'card-closet', version: 3, exportedAt: new Date().toISOString(), folders, catalogs, cards, owned, assets: imgs, oshi: normOshi(prefs.find((p) => p.key === 'oshi')), term: normTerm(prefs.find((p) => p.key === 'term')), mode: normMode(prefs.find((p) => p.key === 'mode')?.value), view: normView(prefs.find((p) => p.key === 'view')), theme: normTheme(prefs.find((p) => p.key === 'theme')) };
+    return { app: 'card-closet', version: 3, exportedAt: new Date().toISOString(), folders, catalogs, cards, owned, assets: imgs, oshi: normOshi(prefs.find((p) => p.key === 'oshi')), term: normTerm(prefs.find((p) => p.key === 'term')), mode: normMode(prefs.find((p) => p.key === 'mode')?.value), view: normView(prefs.find((p) => p.key === 'view')), theme: normTheme(prefs.find((p) => p.key === 'theme')), look: normLook(prefs.find((p) => p.key === 'look')) };
   },
 
   // カタログ1つ分の共有ファイルの中身（文字情報だけ）
@@ -821,7 +846,7 @@ const Store = {
     if (Array.isArray(data.sets) && Array.isArray(data.cards)) {
       const conv = convertLegacy(data.sets, data.cards);
       const r = resolvePhotos(conv.owned, []);
-      return { ...conv, owned: r.owned, folders: [], assets: r.assets, skippedAssets: r.skipped, oshi: normOshi(null), term: normTerm(null), mode: null, theme: normTheme(null) };
+      return { ...conv, owned: r.owned, folders: [], assets: r.assets, skippedAssets: r.skipped, oshi: normOshi(null), term: normTerm(null), mode: null, theme: normTheme(null), look: normLook(null) };
     }
     if (Array.isArray(data.catalogs) && Array.isArray(data.cards) && Array.isArray(data.owned)) {
       // 画像は1枚ずつ確かめる。合わないもの（種類・大きさ・中身）は読み込まずに捨て、数だけ知らせる
@@ -849,6 +874,7 @@ const Store = {
         mode: normMode(data.mode),
         view: normView(data.view),
         theme: normTheme(data.theme),
+        look: normLook(data.look, new Set(assets.filter((a) => a.kind === 'appicon' || a.kind === 'header').map((a) => a.id))),
       };
     }
     return null;
@@ -867,6 +893,7 @@ const Store = {
       s.prefs.put({ key: 'term', ...normTerm(b.term) });
       s.prefs.put({ key: 'view', ...normView(b.view) });
       s.prefs.put({ key: 'theme', ...normTheme(b.theme) });
+      s.prefs.put({ key: 'look', ...normLook(b.look) });
       if (normMode(b.mode)) s.prefs.put({ key: 'mode', value: b.mode }); // モードのない古いバックアップは、はじめの状態にもどる
     });
   },

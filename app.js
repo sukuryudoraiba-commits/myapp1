@@ -63,6 +63,7 @@ const state = {
   filter: { setId: '', group: '', rarity: '', category: '', own: 'all', q: '' },
   coll: { view: 'all', setId: '', group: '', rarity: '', oshiId: '' }, // コレクション画面（all | missing | wish | dupes）
   theme: { color: '#ff6fae', bar: 'gradient', fx: true }, // テーマ（Issue #76）
+  look: { icon512: '', icon180: '', header: '' }, // 自分のアイコンとマイ棚のヘッダー画像（Issue #99）
   oshi: { list: [], selected: '' }, // 推し（最大3人）と、いま表示する推しの id
   term: { kind: 'season', custom: '' }, // カードのまとまりの呼び方（Issue #36）
   view: { sort: 'added', dir: 'asc', size: 'large' }, // 棚の中の並べ替えと大きさ（Issue #64）
@@ -279,8 +280,8 @@ function folderCards(f) {
   return sortCards(state.cards.filter((c) => ids.has(c.setId)));
 }
 
-function coverHtml(f, p) {
-  return `<div class="cover" style="${esc(coverStyle(f.cover))}"><div class="ic">${iconHtml(f.icon)}</div>${stickersHtml(f.stickers, 'cover')}${
+function coverHtml(f, p, extra = '') {
+  return `<div class="cover${extra ? ' ' + extra : ''}" style="${esc(coverStyle(f.cover))}"><div class="ic">${iconHtml(f.icon)}</div>${stickersHtml(f.stickers, 'cover')}${
     p ? `<div class="prog"><b style="width:${p.pct}%"></b></div>` : ''}</div>`;
 }
 
@@ -1197,7 +1198,7 @@ function modeSettingsHtml() {
 }
 
 function viewSettings() {
-  return modeSettingsHtml() + themeSettingsHtml() + termSettingsHtml() + setListHtml() + oshiSettingsHtml() + keepSettingsHtml() + `
+  return modeSettingsHtml() + themeSettingsHtml() + lookSettingsHtml() + termSettingsHtml() + setListHtml() + oshiSettingsHtml() + keepSettingsHtml() + `
     <h2>データの管理</h2>
     <div class="stack">
       <button class="btn block" data-action="export">⬇️ バックアップを保存（JSON）</button>
@@ -2282,7 +2283,8 @@ async function onClick(e) {
       state.mode = defaultMode();
       state.view = { sort: 'added', dir: 'asc', size: 'large' };
       state.theme = { color: '#ff6fae', bar: 'gradient', fx: true };
-      syncAssets([]); applyOshi();
+      state.look = { icon512: '', icon180: '', header: '' };
+      syncAssets([]); applyOshi(); applyOwnIcon();
       render(); toast('すべて削除しました'); // 描きなおしてから知らせる（テストの完了の目印）
       break;
   }
@@ -2630,6 +2632,7 @@ async function load() {
   await ensureBinders(); // 古いデータ：どのバインダーにも入っていない弾に、バインダーを作る
   syncAssets(assets);
   applyOshi();
+  applyOwnIcon();
   warmFingerprints();
 }
 
@@ -2640,6 +2643,7 @@ async function init() {
   if (keepGet(KEEP.guideOn) === null && !state.folders.length && !state.cards.length) keepSet(KEEP.guideOn, '1');
   initHistory();
   initDecoLongPress();
+  initLook();
   initStickerDrag();
   initShelfSwipe();
   initShelfDrag();

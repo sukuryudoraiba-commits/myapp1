@@ -730,3 +730,17 @@ body.easy .themefx input { width: 48px; height: 48px; flex: none; margin: 0; }
 #cam-torch[aria-pressed=true] { background: var(--accent, #e0558f); color: #fff; }
 .blurnote { border: 1px solid var(--accent, #e0558f); border-radius: 12px; padding: 10px 12px; font-size: 13px; line-height: 1.6; margin: 8px 0; }
 .blurnote .bact { margin-top: 6px; }
+
+/* 自分の見た目（Issue #99） */
+.lookrow { display: flex; align-items: center; gap: 12px; }
+.lookprev { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; border: 1px solid var(--line); flex: none; }
+.lookhead { position: relative; height: 120px; border-radius: 14px; overflow: hidden; margin: 0 0 14px; background: var(--line) center / cover no-repeat; display: flex; align-items: flex-end; }
+.lookhead::before { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,.6), rgba(0,0,0,.05) 70%); }
+.lookhead .etitle { position: relative; margin: 0; padding: 10px 14px; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.5); }
+.lookhead.small { height: 60px; margin: 0; }
+.croparea { display: grid; justify-items: center; margin-bottom: 10px; }
+.cropcv { width: 100%; max-width: 300px; height: auto; border-radius: 10px; border: 2px solid var(--pink-d, #d6336c); touch-action: none; cursor: grab; background: #fff; }
+.croprange input { width: 100%; min-height: 48px; }
+.etile .cover.photo { aspect-ratio: 2 / 3; border-radius: 14px; box-shadow: 0 4px 10px rgba(0,0,0,.18); place-items: end start; }
+.etile .cover.photo .ic { font-size: 24px; padding: 8px; }
+.etile .cover.photo .icimg { width: 36px; height: 36px; }
