@@ -365,21 +365,30 @@ body:not(.easy) .tabbar button { font-size: 10px; }
 
 /* 交換・売却（Issue #97） */
 .ecard .espare { position: absolute; left: 4px; bottom: 4px; padding: 1px 7px; border-radius: 999px; background: var(--pink-d); color: var(--on-pink-d, #fff); font-size: 13px; font-weight: 700; }
-.trlead { margin: 0 0 8px; }
-.trfilters { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-bottom: 8px; }
+/* 並べ方は小さなチップ。しぼりこみは「しぼりこむ」の中にたたむ（Issue #101、モック v2 ④） */
+.trchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.trchip { min-height: 36px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--text); font-size: 14px; }
+.trchip[aria-pressed=true] { background: var(--pink-d); border-color: var(--pink-d); color: var(--on-pink-d, #fff); font-weight: 700; }
+.trchip.trfbtn { margin-left: auto; }
+.trchip.trfbtn[aria-expanded=true] { border-color: var(--pink-d); }
+.trfilters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
 .trfilters label { display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: var(--muted); min-width: 0; }
 .trfilters select { min-height: 44px; min-width: 0; width: 100%; }
-.trsum { margin: 8px 0; }
-.trlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.trow { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px; min-width: 0; }
-.trtop { display: flex; gap: 10px; min-width: 0; }
-.trph { flex: none; width: 48px; aspect-ratio: 5 / 7; border-radius: 6px; border: 1px solid var(--line); background: var(--pink-d) center / cover; color: var(--on-pink-d, #fff); display: grid; place-items: center; font-size: 11px; font-weight: 700; overflow: hidden; }
-.trinfo { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.trname { font-weight: 700; overflow-wrap: anywhere; }
-.trsub { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
-.trnums { display: flex; flex-wrap: wrap; gap: 4px 14px; }
-.trspare { font-weight: 700; color: var(--pink-d); }
-.trctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; }
+/* 1枚の行は1段 */
+.trlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.trow { background: var(--card); border: 1px solid var(--line); border-radius: 12px; min-width: 0; overflow: hidden; }
+.trow.open { border-color: var(--pink-d); }
+.trmain { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 6px 10px; border: 0; background: none; color: var(--text); text-align: left; min-width: 0; }
+.trph { flex: none; width: 34px; aspect-ratio: 5 / 7; border-radius: 4px; border: 1px solid var(--line); background: var(--pink-d) center / cover; color: var(--on-pink-d, #fff); display: grid; place-items: center; font-size: 9px; font-weight: 700; overflow: hidden; }
+.trinfo { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.trname { font-weight: 700; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trsub { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trtags { display: flex; gap: 4px; }
+.trtag { font-style: normal; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 99px; background: var(--pink-d); color: var(--on-pink-d, #fff); }
+.trnums { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 0; text-align: right; }
+.trhave { font-size: 12px; color: var(--muted); }
+.trspare { font-size: 18px; font-weight: 800; color: var(--pink-d); white-space: nowrap; }
+.trpanel { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 10px 10px; border-top: 1px dashed var(--line); }
 .trkeep { display: inline-flex; align-items: center; gap: 6px; }
 .trkeep button { width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 18px; }
 .trkeep button:disabled, .trgive:disabled { opacity: .4; }
@@ -387,7 +396,11 @@ body:not(.easy) .tabbar button { font-size: 10px; }
 .trmark { min-height: 44px; display: inline-flex; align-items: center; gap: 4px; }
 .trmark input { width: 22px; height: 22px; }
 .trgive { min-height: 44px; }
-.tractions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+/* 画面の下（タブの上）に固定した主ボタン。一覧は、この分だけ下に余白をとる */
+#trade-list { margin-bottom: 96px; }
+.trbar { position: fixed; left: 0; right: 0; bottom: calc(var(--tab-h) + env(safe-area-inset-bottom)); z-index: 9; padding: 6px 12px 8px; background: var(--card); border-top: 1px solid var(--line); display: grid; gap: 2px; }
+.trbar .trsum { margin: 0; text-align: center; font-size: 14px; }
+.trbar .trsend { width: 100%; min-height: 48px; }
 body.easy { font-size: 16px; }
 body.easy .tabbar button { font-size: 16px; font-weight: 700; }
 body.easy .oshi-label, body.easy .notice, body.easy .muted, body.easy .small, body.easy .toast,
@@ -569,23 +582,34 @@ body.easy .ststeps { font-size: 16px; }
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
-/* バインダー表示：9ポケット（3×3）のページ。ポケットはうすい透明シート風のふち */
-.bpages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 8px; border-radius: 14px; border: 1px solid rgba(150,150,170,.5); background: rgba(255,255,255,.14); touch-action: pan-y; }
-.bpocket { min-width: 0; min-height: 172px; padding: 4px; border-radius: 8px; border: 1.5px solid rgba(150,150,170,.6); background: linear-gradient(160deg, rgba(255,255,255,.34), rgba(255,255,255,.08)); box-shadow: inset 0 1px 0 rgba(255,255,255,.6); }
-.bpocket .ecard { width: 100%; }
-.bpages.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.bpages.n4 .bpocket { min-height: 230px; }
+/* バインダー表示：マスのページ。マスの幅 --pw は fitBinderPage()（js/easy.js）が、画面の高さと幅の小さいほうに合わせて決める（63:88） */
+.bpages { --cols: 3; display: grid; grid-template-columns: repeat(var(--cols), var(--pw, minmax(0, 1fr))); justify-content: center; width: fit-content; max-width: 100%; margin: 0 auto; gap: 6px; padding: 6px; border-radius: 14px; border: 1px solid rgba(150,150,170,.5); background: rgba(255,255,255,.14); touch-action: pan-y; }
+.bpocket { position: relative; aspect-ratio: 63 / 88; min-width: 0; padding: 0; overflow: hidden; border-radius: 8px; border: 1.5px solid rgba(150,150,170,.6); background: linear-gradient(160deg, rgba(255,255,255,.34), rgba(255,255,255,.08)); box-shadow: inset 0 1px 0 rgba(255,255,255,.6); }
+.bpocket .ecard { position: absolute; inset: 0; display: block; width: 100%; height: 100%; min-height: 0; }
+.bpocket .ecard .eph { position: absolute; inset: 0; aspect-ratio: auto; border-radius: 0; box-shadow: none; display: grid; place-items: end start; padding: 4px; font-size: 10px; font-weight: 700; }
+/* 写真のないカード：薄い色の無地。番号は左下に小さく（モック v2 ②） */
+.bpocket .ecard.nophoto .eph { background: color-mix(in srgb, var(--pink, #ff8ac0) 16%, var(--card, #fff)); }
+.bpocket .ecard.nophoto .eno { display: none; }
+/* 写真のあるカード：名前は下に、番号は左上に */
+.bpocket .ecard .ecn { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 2px 4px; background: rgba(0,0,0,.6); color: #fff; }
+.bpocket .ecard.nophoto .ecn { top: 3px; left: 3px; right: 3px; bottom: auto; padding: 1px 4px; border-radius: 6px; background: var(--card); color: var(--text); }
+.bpocket .ecard .eno { position: absolute; top: 3px; left: 3px; margin: 0; padding: 0 4px; border-radius: 6px; background: rgba(0,0,0,.6); color: #fff; }
+.bpocket .ecard .eqty { top: 3px; right: 3px; padding: 0 5px; font-size: 11px; }
+.bpocket .ecard .espare { left: 3px; bottom: 32px; padding: 0 5px; font-size: 10px; }
+.bpages.n4 { --cols: 2; }
 .bpocket.miss { display: flex; align-items: center; justify-content: center; opacity: .55; border-style: dashed; }
 .bpocket.miss .mno { font-weight: 700; font-size: 15px; color: inherit; }
-/* 自由に配置：長押しで持ち上げる。持ち上げたカードは、少し大きく・影つきで指についてくる。置けるマスは光る */
+/* 自由に配置：長押しで持ち上げる。持ち上げたカードは、少し大きく・影つきで指についてくる。置く先は、指の下のマスだけ太いふちで光る */
 .bpages.free .bpocket .ecard { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: grab; }
-.bpocket.lifted { opacity: .4; }
-.bpages.dragging .bpocket { border-color: var(--accent, #ff6fae); box-shadow: 0 0 0 2px rgba(255,111,174,.45), 0 0 10px rgba(255,111,174,.5); }
-.bpages.dragging .bpocket.drop { background: rgba(255,111,174,.28); box-shadow: 0 0 0 3px var(--accent, #ff6fae), 0 0 14px rgba(255,111,174,.8); }
-.ecard.dragghost { position: fixed; z-index: 90; pointer-events: none; box-shadow: 0 10px 24px rgba(0,0,0,.4); opacity: .95; transform-origin: center; }
-.bpager { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 12px 0 4px; }
+.bpocket.lifted { background: rgba(0,0,0,.12); box-shadow: inset 0 2px 6px rgba(0,0,0,.25); }
+.bpocket.lifted .ecard { visibility: hidden; }
+.bpages.dragging .bpocket.drop { z-index: 1; box-shadow: 0 0 0 3px var(--pink-d, #d6336c); }
+.dragghost { position: fixed; z-index: 90; pointer-events: none; box-shadow: 0 10px 24px rgba(0,0,0,.4); opacity: .95; transform-origin: center; }
+.bpager { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 4px 0 0; }
 .bpager span { min-width: 64px; text-align: center; font-size: 16px; font-weight: 700; }
 .bpager .btn:disabled { opacity: .4; }
+/* マスの棚の「＋」は、ページめくりの行の右（ページの外）に置く */
+.fab.low { bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 6px); }
 .inprev.lay-binder .ghosts { grid-template-columns: repeat(3, 1fr); gap: 6px; }
 /* デコ画面「棚の中」の 切りかえボタン（ページの見た目・カードのふち） */
 .inseg { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }

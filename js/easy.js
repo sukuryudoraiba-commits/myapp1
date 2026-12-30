@@ -90,7 +90,7 @@ function shelfView(f) {
 function shelfCardHtml(c) {
   const u = photoUrl(c);
   const label = `${c.name || c.no || 'カード'}${c.no && c.name ? `（${c.no}）` : ''}${c.qty > 1 ? `、${c.qty}枚` : ''}${spareOf(c) > 0 ? `、出せる${spareOf(c)}枚` : ''}`;
-  return `<button class="ecard" data-action="easy-card" data-id="${esc(c.id)}" aria-label="${esc(label)}を見る">
+  return `<button class="ecard${u ? '' : ' nophoto'}" data-action="easy-card" data-id="${esc(c.id)}" aria-label="${esc(label)}を見る">
     <span class="eph" style="${esc(u ? `background-image:url(${u})` : '')}">${u ? '' : esc(c.no || '？')}${c.qty > 1 ? `<span class="eqty">×${c.qty}</span>` : ''}${spareOf(c) > 0 ? `<span class="espare" title="交換・売却に出せる枚数">出せる×${spareOf(c)}</span>` : ''}</span>
     <span class="ecn">${esc(c.name || c.no || 'カード')}</span>${c.no && c.name ? `<span class="eno">${esc(c.no)}</span>` : ''}
   </button>`;
@@ -212,6 +212,20 @@ function binderPageHtml(f, p) {
     return `<div class="bpocket blank" data-slot="${g}"></div>`;
   }).join('');
 }
+// マスの大きさ：1ページ全体（縦×横）が、ツールの行から下のタブ・ページめくりの行までに入るように、画面の高さと幅の小さいほうに合わせる（63:88 は保つ）
+const PK_GAP = 6, PK_PAD = 6, PAGER_H = 60; // ページめくりの行（48px＋すきま）
+function fitBinderPage() {
+  const g = document.getElementById('easy-cards');
+  if (!g || !g.classList.contains('bpages')) return;
+  const cols = g.classList.contains('n4') ? 2 : 3;
+  const tab = document.querySelector('.tabbar')?.offsetHeight || 64;
+  const top = g.getBoundingClientRect().top + window.scrollY;
+  const availH = window.innerHeight - tab - PAGER_H - top - 2 * PK_PAD - 2 - (cols - 1) * PK_GAP;
+  const availW = (g.parentElement.clientWidth - 2 * PK_PAD - 2 - (cols - 1) * PK_GAP) / cols;
+  const w = Math.floor(Math.max(48, Math.min(availW, (availH / cols) * 63 / 88)));
+  g.style.setProperty('--pw', w + 'px');
+}
+window.addEventListener('resize', fitBinderPage);
 const pagerText = (p, pages) => `${p + 1} / ${pages} ページ`;
 function shelfBinderHtml(f) {
   const per = pocketsOf(f);
@@ -242,7 +256,7 @@ function shelfListHtml(f) {
 function refreshShelfList() {
   const f = state.binder && folderById(state.binder.id);
   const box = document.getElementById('easy-list');
-  if (f && box) box.innerHTML = shelfListHtml(f);
+  if (f && box) { box.innerHTML = shelfListHtml(f); fitBinderPage(); }
   const bg = document.getElementById('shelf-bg'); // バインダー表示は、シールが1ページ目の上にだけ重なる
   if (f && bg) bg.classList.toggle('nostk', insideOf(f).layout === 'binder' && state.shelfPage > 0);
 }
@@ -290,12 +304,15 @@ function initShelfDrag() {
   const lift = (e) => {
     const card = st.src.querySelector('.ecard');
     const r = card.getBoundingClientRect();
-    const ghost = card.cloneNode(true);
-    ghost.classList.add('dragghost');
-    ghost.removeAttribute('data-action');
-    Object.assign(ghost.style, { width: r.width + 'px', left: '0', top: '0' });
+    const ghost = document.createElement('div'); // マスと同じ見た目の入れもの（.bpocket）に、カードの複製を入れる
+    ghost.className = 'bpocket dragghost';
+    const copy = card.cloneNode(true);
+    copy.removeAttribute('data-action');
+    ghost.appendChild(copy);
+    const pr = st.src.getBoundingClientRect();
+    Object.assign(ghost.style, { width: pr.width + 'px', height: pr.height + 'px', left: '0', top: '0' });
     document.body.appendChild(ghost);
-    st.ghost = ghost; st.dx = r.width / 2; st.dy = r.height / 2;
+    st.ghost = ghost; st.dx = pr.width / 2; st.dy = pr.height / 2;
     st.src.classList.add('lifted');
     st.grid.classList.add('dragging');
     try { st.grid.setPointerCapture(st.pid); } catch { /* なくても動く */ }

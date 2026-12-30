@@ -250,9 +250,9 @@ test('バインダー表示：9ポケットずつ。ボタンとスワイプで�
   await expect(pageNo).toHaveText('1 / 2 ページ');
   await expect(page.locator('#modal')).toBeHidden();
   // 短いドラッグ（50px 未満）ではめくらない
-  await page.mouse.move(b2.x + 250, cy);
+  await page.mouse.move(b2.x + 4, cy); // ページのふち（マスの外）から始める。マスの上だと、カードを開くタップになる
   await page.mouse.down();
-  await page.mouse.move(b2.x + 220, cy, { steps: 3 });
+  await page.mouse.move(b2.x + 34, cy, { steps: 3 });
   await page.mouse.up();
   await expect(pageNo).toHaveText('1 / 2 ページ');
 

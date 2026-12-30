@@ -448,6 +448,8 @@ function renderEasy() {
   fab.setAttribute('aria-label', 'カードを追加');
   view.innerHTML = hintsHtml() + (state.tab === 'trade' ? tradeViewHtml() : state.tab === 'settings' ? easySettingsHtml() : inShelf ? easyShelfHtml() : easyHomeHtml());
   if (inShelf) CardOcr.warm().catch(() => {}); // たなを開いたら、読み取りの部品を うらで先に読み込んでおく（Issue #48）
+  fab.classList.toggle('low', inShelf && !fab.hidden && insideOf(folderById(state.binder.id)).layout === 'binder'); // マスの棚は、ページめくりの行の右に置く
+  fitBinderPage();
   histSync();
 }
 function render() { renderCore(); afterRender(); }
@@ -2028,6 +2030,10 @@ async function onClick(e) {
     case 'undo-toast': if (!(await tradeGiveUndo())) shelfUndoDelete(); break;
     case 'trade-keep': await tradeKeep(id, Number(el.dataset.d)); break;
     case 'trade-give': await tradeGive(id); break;
+    case 'trade-open': tradeUi.open = tradeUi.open === id ? '' : id; render(); break;
+    case 'trade-sort': tradeUi.sort = el.dataset.v; render(); break;
+    case 'trade-filter-toggle': tradeUi.filterOpen = !tradeUi.filterOpen; render(); break;
+    case 'trade-send': tradeSendModal(); break;
     case 'trade-copy': await copyText(tradeText(tradeList()), 'コピーしました'); break;
     case 'trade-share': await tradeShare(); break;
     case 'easy-card': easyCard(id); break;
