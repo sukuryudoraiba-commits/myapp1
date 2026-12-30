@@ -41,7 +41,7 @@ function easyHomeHtml() {
   const tiles = shelves.map((f) => `
     <div class="etilewrap">
       <button class="etile" data-action="easy-open" data-id="${esc(f.id)}" aria-label="棚「${esc(f.name)}」を開く（${shelfCount(f)}枚）">
-        ${coverHtml(f, null)}
+        ${coverHtml(f, null, f.cover.type === 'image' ? 'photo' : '')}
         <span class="enm">${esc(f.name)}</span>
         <span class="ecnt">${shelfCount(f)}枚${f.goal ? ` <span class="epct" data-pct>${goalStats(f).pct}%</span>` : ''}</span>
         ${f.goal ? `<span class="etbar" role="progressbar" aria-label="進み具合" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${goalStats(f).pct}"><i style="width:${goalStats(f).pct}%"></i></span>` : ''}
@@ -50,7 +50,7 @@ function easyHomeHtml() {
     </div>`).join('');
   return `
     ${guideHtml()}
-    <h2 class="etitle">マイ棚</h2>
+    ${lookHeaderHtml('マイ棚')}
     ${shelves.length ? '' : '<p class="eguide" id="easy-first">「＋ 棚を作る」を押して、最初の棚を作りましょう。</p>'}
     <div class="etiles" id="easy-shelves">
       ${tiles}
@@ -440,6 +440,7 @@ function easySettingsHtml() {
       <p>オンにすると、リストの取り込みなど、より細かい機能が使えます。追加したカードはそのままです。</p>
     </div>
     ${themeSettingsHtml()}
+    ${lookSettingsHtml()}
     <h2>バックアップ</h2>
     <div class="notice" id="easy-backup">
       <p id="keep-backup">最後に保存した日：${backupLabel()}</p>
