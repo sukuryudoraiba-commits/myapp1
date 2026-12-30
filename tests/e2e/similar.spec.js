@@ -60,6 +60,25 @@ test.describe('Similar（写真の指紋）', () => {
     expect(Similar.rank(fp(base), items, 2).length).toBe(2);
   });
 
+  test('見た目の指紋（Issue #98）：色相の分布は合計 1・ブロックは 16 個・同じ絵は点数 1・ほぼ一色や文字だけの白いカードは「確か」にしない', () => {
+    const W = 64;
+    const rgba = (fn) => { const a = new Uint8ClampedArray(W * W * 4); for (let i = 0; i < W * W; i++) { const [r, g, b] = fn(i % W, Math.floor(i / W)); a.set([r, g, b, 255], i * 4); } return a; };
+    const art = (seed) => rgba((x, y) => [(x * (3 + seed) + y * seed) % 256, (x * 2 + y * (5 + seed)) % 256, ((x ^ y) * (seed + 1)) % 256]);
+    const a = Similar.describe(art(1), W, W);
+    expect(a.hist.length).toBe(13);
+    expect(a.hist.reduce((s, v) => s + v, 0)).toBeGreaterThan(0.99);
+    expect(a.blocks.length).toBe(16 * 16);
+    expect(a.bstd.length).toBe(16);
+    expect(Similar.score(a, Similar.describe(art(1), W, W))).toBeCloseTo(1, 2); // 色相の割合を小数3桁に丸めるので、ほんの少しずれる
+    expect(Similar.score(a, Similar.describe(art(5), W, W))).toBeLessThan(0.7);
+    // 白地に小さな文字だけ（くらべられるブロックが少ない）：同じ絵でも、見た目だけでは決めない
+    const text = Similar.describe(rgba((x, y) => (x > 20 && x < 40 && y > 28 && y < 36 ? [0, 0, 0] : [255, 255, 255])), W, W);
+    expect(Similar.best(text, [{ id: 'a', fp: text }])?.sure).not.toBe(true);
+    // 登録が1枚だけでも、ちがう絵を「確か」にしない／同じ絵は確か
+    expect(Similar.best(Similar.describe(art(5), W, W), [{ id: 'a', fp: a }])?.sure).toBe(false);
+    expect(Similar.best(a, [{ id: 'a', fp: a }]).sure).toBe(true);
+  });
+
   test('resizeGray は平均で縮める／distance は長さがちがうと無限大', () => {
     const g = new Float32Array(4 * 4).fill(10);
     g[0] = 50;

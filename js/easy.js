@@ -247,7 +247,7 @@ function shelfListHtml(f) {
   const total = shelfCards(f).length;
   const list = shelfView(f);
   const hits = state.shelfQ.trim() ? `<p class="ehits" id="easy-hits" role="status">${list.length}件</p>` : '';
-  if (!total) return `<div class="eguide" id="easy-empty"><p>まだカードがありません。下のボタンから、カードを撮って追加できます。</p>${easyCamLabel('primary', 'カードを追加')}<label class="btn small filebtn" id="empty-shoot">${ic('camera')} 続けて撮る<input type="file" accept="image/*" capture="environment" data-action="shoot-photo" class="vh"></label><label class="btn small filebtn" id="empty-bulk">${ic('image')} 写真をまとめて選ぶ<input type="file" accept="image/*" multiple data-action="bulk-photos" class="vh"></label></div>`;
+  if (!total) return `<div class="eguide" id="easy-empty"><p>まだカードがありません。下のボタンから、カードを撮って追加できます。</p>${easyCamLabel('primary', 'カードを追加')}<label class="btn small filebtn" id="empty-shoot">${ic('camera')} 続けて撮る<input type="file" accept="image/*" capture="environment" data-action="shoot-photo" class="vh"></label><label class="btn small filebtn" id="empty-bulk">${ic('image')} 写真をまとめて選ぶ<input type="file" accept="image/*" multiple data-action="bulk-photos" class="vh"></label><button type="button" class="btn small" id="empty-import" data-action="easy-import">${ic('chart')} カードの一覧を取りこむ</button></div>`;
   if (!list.length) return `${hits}<p class="eguide" id="easy-nohit">見つかりません</p>`;
   if (insideOf(f).layout === 'binder') return `${hits}${shelfBinderHtml(f)}`;
   return `${hits}<div class="ecards ${state.view.size}" id="easy-cards">${shelfItemsHtml(list)}</div>`;
@@ -620,7 +620,7 @@ async function startEasyAdd(file, wantNo = '') {
     photo = { id: 'ph' + uid(), blob: fit.blob, url: URL.createObjectURL(fit.blob) };
   } catch (err) { toast(err.message || '写真を読み込めませんでした。もう一度試してください'); return; }
   dropEasyDraft();
-  easyDraft = { setId: set.id, photo, touched: {}, choice: null, simNo: false, similar: [], found: null, done: false };
+  easyDraft = { setId: set.id, photo, touched: {}, choice: null, simNo: false, similar: [], found: null, look: null, done: false };
   openModal(`<h3>このカードを追加しますか？</h3>
     <form class="form" data-form="easy-add">
       <div class="ebig" id="easy-preview" style="background-image:url(${esc(photo.url)})"></div>
@@ -651,13 +651,20 @@ async function easyRead(photo, image, setId, draft, corner) {
   try { text = await CardOcr.recognize(image, session, () => {}, { shapes: knownShapes(setId), corner }); } catch { ok = false; }
   if (session.cancelled || easyDraft !== draft) return;
   if (scanSession === session) scanSession = null;
-  const found = ok ? interpretScan(text, setId) : { no: '', name: '', rarity: '' };
+  let found = ok ? interpretScan(text, setId) : { no: '', name: '', rarity: '' };
+  const look = await lookMatch(photo.blob, setId); // 見た目でも当てる（端末の中の写真・みほん画像と。Issue #98）
+  if (easyDraft !== draft) return;
+  found = applyLook(found, look);
   draft.found = found;
-  if (found.no || found.name) {
-    easyReadMsg('ok', '読み取れました');
+  draft.look = found.look ? { card: look.card } : null;
+  if (draft.look || found.no || found.name) {
+    easyReadMsg('ok', draft.look ? '見た目で一致しました' : '読み取れました');
+    // 番号だけ読めたとき：見た目の候補に同じ番号のカードがあれば、その名前・レアリティを使う
+    const same = !draft.look && found.no ? (look?.cards || []).find((c) => c.no === found.no && c.name) : null;
     for (const k of ['name', 'no', 'rarity']) { // 自分で書いた欄は上書きしない
       const input = easyField(k);
-      if (input && found[k] && !input.value && !draft.touched[k]) input.value = found[k];
+      const v = found[k] || same?.[k] || '';
+      if (input && v && !input.value && !draft.touched[k]) input.value = v;
     }
   } else {
     easyReadMsg('fail', '読み取れませんでした。そのまま追加できます');
@@ -679,9 +686,11 @@ function easyExtra() {
   const dup = ownedByNo(no, d.setId);
   if (dup && d.choice !== 'new') {
     const u = photoUrl(dup);
-    box.innerHTML = `<div class="notice edup" id="easy-dup" role="alert">
+    const byLook = d.look?.card.id === dup.id; // 見た目で当たったカード：そのまま「追加」を押すだけで、枚数が増える
+    box.innerHTML = `<div class="notice edup" id="easy-dup" role="alert" data-look="${byLook ? '1' : '0'}">
       <div class="edupbody"><span class="eph s" style="${esc(u ? `background-image:url(${u})` : '')}">${u ? '' : esc(dup.no)}</span>
-        <b>すでに持っています。${dup.qty + 1}枚目にしますか？</b></div>
+        <div><b>すでに持っています。${dup.qty + 1}枚目にしますか？</b>
+        ${byLook ? `<br><span id="easy-look">${esc([dup.no, dup.name, dup.rarity].filter(Boolean).join(' '))} ／ 見た目で一致（持っているカード）→ 枚数 ${dup.qty} → ${dup.qty + 1}。このまま「追加」で増やします</span>` : ''}</div></div>
       <div class="estack">
         <button type="button" class="btn" id="easy-dup-inc" data-action="easy-dup-inc">枚数を増やす</button>
         <button type="button" class="btn" id="easy-dup-new" data-action="easy-dup-new">別のカードとして追加</button>
@@ -732,7 +741,9 @@ async function saveEasyAdd(fd) {
   const rawNo = String(fd.get('no') ?? '').trim().slice(0, Store.LIMITS.no);
   const rarity = String(fd.get('rarity') ?? '').trim().slice(0, Store.LIMITS.rarity);
   // 同じ番号のカードを もう持っているなら、枚数を増やすかたずねる（かならず自分で選ぶ）
-  if (ownedByNo(rawNo, d.setId) && d.choice !== 'new') { easyExtra(); $('#easy-dup')?.scrollIntoView({ block: 'nearest' }); return; }
+  const dupCard = ownedByNo(rawNo, d.setId);
+  if (dupCard && d.choice !== 'new' && d.look?.card.id === dupCard.id) { await easyIncrease(dupCard); return; } // 見た目で当たったカードは、そのまま枚数+1
+  if (dupCard && d.choice !== 'new') { easyExtra(); $('#easy-dup')?.scrollIntoView({ block: 'nearest' }); return; }
   // 番号がないとき・もう使っているときは自動。ほかは、書いてある（読めた）番号をそのまま使う
   const no = rawNo && !ownedByNo(rawNo, d.setId) ? rawNo : nextCardNo(d.setId);
   const have = state.cards.find((c) => c.setId === d.setId && c.no === no); // 名前つきで用意された空きがあれば使う

@@ -125,6 +125,7 @@ test('たなにある番号：なまえ・レアリティが自動で入る →�
 });
 
 test('「べつのカードとして いれる」：新しいカードになり、元のカードは そのまま。「いれる」を押しても、えらぶまで保存しない', async ({ page }) => {
+  await page.addInitScript(() => { window.__lookOff = true; }); // 文字の読み取りだけの流れ（見た目で当たる流れは look-match.spec.js）
   await makeShelf(page);
   await shoot(page, await textPhoto(page));
   await readState(page, 'ok');
@@ -148,6 +149,7 @@ test('「べつのカードとして いれる」：新しいカードになり�
 
 test('番号のない写真：同じ写真のカードが「このカード？」に出る → タップでまい数がふえる。「ちがう」で新しく入る', async ({ page }) => {
   const w = watch(page);
+  await page.addInitScript(() => { window.__lookOff = true; }); // 「確か」に当たる流れは look-match.spec.js。ここは、あやしいときの候補（このカードですか？）
   await makeShelf(page);
   await shoot(page, await shapePhoto(page, 1), 'ok');
   await readState(page, 'fail');
