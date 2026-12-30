@@ -264,6 +264,7 @@ async function ensureBinders() {
       id: uid(), name: s.name, order: Math.max(-1, ...state.folders.map((x) => x.order)) + 1, createdAt: Date.now(), pocketsPerPage: 9, catalogIds: [s.id],
       icon: { type: 'none', value: '' },
       cover: { type: 'color', value: Store.FOLDER_COLORS[n % Store.FOLDER_COLORS.length] },
+      inside: { layout: 'binder', order: 'auto', pocket: 9 }, // 新しい棚は、マスのバインダー表示から（Issue #96）。今ある棚は変えない
     });
     state.folders.push(f);
     linked.add(s.id);
@@ -2033,6 +2034,9 @@ async function onClick(e) {
     case 'easy-del': if (confirm('このカードを削除しますか？')) await easyRemove(cardById(detailId)); break;
     case 'easy-move': easyMoveList(); break;
     case 'easy-move-to': await easyMoveTo(id); break;
+    case 'slot-move': slotMoveForm(id); break;
+    case 'slot-step': { const c = cardById(id); const f = c && shelfOf(c); const cur = f ? shelfSlots(f).findIndex((s) => s?.card?.id === id) : -1; if (cur >= 0) await slotMoveTo(id, cur + 1 + Number(el.dataset.d)); break; }
+    case 'deco-in-pocket': decoDraft.inside.pocket = Number(el.dataset.v) === 4 ? 4 : 9; decoRefresh(); break;
     case 'new-set': setForm(); break;
     case 'add-rule': addRule(); break;
     case 'open-import': importDialog(); break;
@@ -2314,6 +2318,7 @@ async function onChange(e) {
     await pickSample(file);
     return;
   }
+  if (t.dataset.action === 'shelf-order') { const f = state.binder && folderById(state.binder.id); if (f) await shelfSetOrder(f, t.value === 'free' ? 'free' : 'auto'); return; }
   if (t.dataset.action === 'shelf-sort-by') { const [sort, dir] = t.value.split(':'); state.shelfPage = 0; await saveView({ sort, dir }); return; }
   if (t.dataset.action === 'deco-in-photo' && t.files[0]) {
     const file = t.files[0];
@@ -2475,6 +2480,7 @@ async function onSubmit(e) {
   }
   if (form.dataset.form === 'easy-add') { await saveEasyAdd(fd); return; }
   if (form.dataset.form === 'goal') { await goalSave(form.dataset.id, { prefix: fd.get('prefix'), digits: fd.get('digits'), last: fd.get('last') }); return; }
+  if (form.dataset.form === 'slot-move') { await slotMoveTo(form.dataset.id, fd.get('slot')); return; }
   if (form.dataset.form === 'shelf-rename') { await shelfRename(form.dataset.id, fd.get('name')); return; }
   if (form.dataset.form === 'refurl') {
     const raw = String(fd.get('url') ?? '').trim();
@@ -2579,6 +2585,7 @@ async function init() {
   initDecoLongPress();
   initStickerDrag();
   initShelfSwipe();
+  initShelfDrag();
   document.addEventListener('click', onClick);
   document.addEventListener('change', onChange);
   document.addEventListener('input', onInput);

@@ -608,6 +608,9 @@ for (const scheme of ['light', 'dark']) {
     await audit('棚を作る');
     await page.fill('#modal input[name=name]', '星空コレクション 長い長い名前の棚 星空コレクション');
     await page.click('#modal button.primary');
+    // 新しい棚はマス表示（小さな文字）から始まる（#96）。ここは「ふつう」の表示の確かめなので、ふつうに変える
+    await expect(page.locator('#modal')).toBeHidden();
+    await page.evaluate(async () => { Object.assign(state.folders[0], await Store.saveFolder({ ...state.folders[0], inside: { ...state.folders[0].inside, layout: 'list' } })); render(); });
     await audit('棚の中（0枚）');
     await page.setInputFiles('#view .easycam input', await makeImg(page));
     await page.click('#fit-ok');

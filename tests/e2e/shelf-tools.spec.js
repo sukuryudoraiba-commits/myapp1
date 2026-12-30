@@ -23,7 +23,10 @@ async function seed(page, cards, shelfName = 'ためし棚') {
     const req = indexedDB.open('card-closet');
     req.onsuccess = () => {
       const d = req.result;
-      const t = d.transaction(['catalogs', 'cards', 'owned'], 'readwrite');
+      const t = d.transaction(['catalogs', 'cards', 'owned', 'folders'], 'readwrite');
+      // 新しい棚はマス表示から始まる（#96）が、このテストは「ふつう」の表示（並べ替え・大小）の確かめ
+      const fs = t.objectStore('folders');
+      fs.getAll().onsuccess = (e) => { for (const f of e.target.result) fs.put({ ...f, inside: { ...f.inside, layout: 'list' } }); };
       const g = t.objectStore('catalogs').getAll();
       g.onsuccess = () => {
         const cat = g.result[0].id;

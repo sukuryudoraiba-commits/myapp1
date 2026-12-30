@@ -98,9 +98,13 @@ function shelfCardHtml(c) {
 const shelfItemsHtml = (list) => list.map(shelfCardHtml).join('');
 
 // ---- 棚の中のページの見た目（Issue #65）：背景・ページの見た目・カードのふち
-const POCKETS = 9; // バインダー表示は 1ページ 9ポケット（3×3）
-const pageCount = (n) => Math.max(1, Math.ceil(n / POCKETS));
-const insideOf = (f) => f.inside || { bg: { type: 'none', value: '' }, layout: 'list', frame: 'none' };
+// Issue #96：1ページのマスの数は folder.inside.pocket（9 か 4）。並び方は folder.inside.order（'auto'＝番号順／'free'＝自由に配置）
+const INSIDE_DEFAULT = { bg: { type: 'none', value: '' }, layout: 'list', frame: 'none', order: 'auto', pocket: 9 };
+const insideOf = (f) => ({ ...INSIDE_DEFAULT, ...(f.inside || {}) });
+const pocketsOf = (f) => (insideOf(f).pocket === 4 ? 4 : 9);
+const isFreeShelf = (f) => !!f && insideOf(f).layout === 'binder' && insideOf(f).order === 'free';
+const pageCount = (n, per = 9) => Math.max(1, Math.ceil(n / per));
+let dragMinPages = 0; // ドラッグ中だけ、いちばん後ろに空のページを1つ出す
 
 // 背景の style。写真は暗くして、カードの文字が読めるようにする
 function insideBgStyle(bg) {
@@ -126,16 +130,100 @@ function shelfBgAttrs(f) {
   return { cls, style: `${hasbg ? insideBgStyle(ins.bg) + ';' : ''}--fc:${pastelOf(f.cover)}` };
 }
 
-// バインダー表示：9ポケットのページ。下の「‹ 1 / 3 ›」とスワイプでめくる
-function shelfBinderHtml(list) {
-  const pages = pageCount(list.length);
+// バインダー表示のマス（Issue #96）。要素は { card } か { missing: 番号 } か null（空きマス）。
+// 番号順（auto）：番号順に詰める。足りない番号（#72）は、空いたマスに番号だけ薄く出す。
+// 自由に配置（free）：カードの pos のマス。pos のないカード（追加したてなど）は、最初の空きマスに入る。足りない番号は出さない
+const noCmp = (a, b) => String(a).localeCompare(String(b), 'ja', { numeric: true });
+function shelfSlots(f) {
+  const cards = shelfCards(f);
+  if (insideOf(f).order === 'free') {
+    const map = new Map();
+    const rest = [];
+    for (const c of cards.slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))) {
+      if (c.pos != null && !map.has(c.pos)) map.set(c.pos, c); else rest.push(c);
+    }
+    let s = 0;
+    for (const c of rest) { while (map.has(s)) s++; map.set(s, c); }
+    const max = Math.max(-1, ...map.keys());
+    return Array.from({ length: max + 1 }, (_, i) => (map.has(i) ? { card: map.get(i) } : null));
+  }
+  const items = cards.map((card) => ({ card, no: card.no }));
+  for (const no of goalStats(f)?.missing || []) items.push({ missing: no, no });
+  return items.sort((a, b) => (!a.no - !b.no) || (a.no && noCmp(a.no, b.no)) || ((a.card?.createdAt || 0) - (b.card?.createdAt || 0)));
+}
+const searching = () => !!state.shelfQ.trim();
+const slotList = (f) => (searching() ? shelfView(f).map((card) => ({ card })) : shelfSlots(f)); // 検索中は、見つかったカードを詰めて出す
+const slotPages = (f, slots) => Math.max(pageCount(slots.length, pocketsOf(f)), dragMinPages);
+
+// 自由に配置の場所を、いまの見た目のとおりに固定して保存する（変わったカードだけ）。change＝{ id, to } なら、その動きも入れる
+async function freezePositions(f, change = null) {
+  const slots = shelfSlots(f);
+  const want = new Map();
+  slots.forEach((it, i) => { if (it?.card) want.set(it.card.id, i); });
+  if (change) {
+    const from = want.get(change.id);
+    const occ = slots[change.to]?.card;
+    want.set(change.id, change.to);
+    if (occ && occ.id !== change.id && from != null) want.set(occ.id, from); // カードのあるマスなら入れかわる
+  }
+  const entries = [];
+  for (const [id, pos] of want) { const c = cardById(id); if (c && c.pos !== pos) { c.pos = pos; entries.push([id, pos]); } }
+  if (entries.length) await Store.savePositions(entries);
+}
+let freezeBusy = false;
+function queueFreeze(f) { // 自由に配置の棚に、場所のないカードがあれば、いまの場所で固定する（あとで空きが変わっても動かないように）
+  if (freezeBusy || !shelfCards(f).some((c) => c.pos == null)) return;
+  freezeBusy = true;
+  Promise.resolve().then(() => freezePositions(f)).catch(() => {}).finally(() => { freezeBusy = false; });
+}
+
+async function shelfSetOrder(f, order) {
+  if (insideOf(f).order === order) return;
+  if (order === 'free') {
+    await freezePositions(f); // いまの並びのまま、場所を固定する（番号順のとき、足りない番号の空きマスもそのまま）
+  } else {
+    if (!confirm('番号順に並べ直します。自由に置いた場所はなくなります。よろしいですか？')) { render(); return; }
+    const entries = shelfCards(f).filter((c) => c.pos != null).map((c) => { c.pos = null; return [c.id, null]; });
+    if (entries.length) await Store.savePositions(entries);
+  }
+  Object.assign(f, await Store.saveFolder({ ...f, inside: { ...insideOf(f), order } }));
+  state.shelfPage = 0;
+  render();
+}
+
+// マスを動かす（空きマスなら移動・カードのあるマスなら入れかえ）。toSlot は 0 から数えた通し番号
+async function moveCardToSlot(f, id, toSlot) {
+  dragMinPages = 0;
+  if (!isFreeShelf(f) || !(toSlot >= 0)) { render(); return; }
+  await freezePositions(f, { id, to: toSlot });
+  state.shelfPage = Math.floor(toSlot / pocketsOf(f));
+  render();
+}
+
+// バインダー表示：マスのページ。下の「‹ 1 / 3 ページ ›」とスワイプでめくる
+function binderPageHtml(f, p) {
+  const per = pocketsOf(f);
+  const slots = slotList(f);
+  return Array.from({ length: per }, (_, i) => {
+    const g = p * per + i;
+    const it = slots[g];
+    if (it?.card) return `<div class="bpocket" data-slot="${g}">${shelfCardHtml(it.card)}</div>`;
+    if (it?.missing) return `<div class="bpocket blank miss" data-slot="${g}" aria-label="足りない番号 ${esc(it.missing)}"><span class="mno">${esc(it.missing)}</span></div>`;
+    return `<div class="bpocket blank" data-slot="${g}"></div>`;
+  }).join('');
+}
+const pagerText = (p, pages) => `${p + 1} / ${pages} ページ`;
+function shelfBinderHtml(f) {
+  const per = pocketsOf(f);
+  const pages = slotPages(f, slotList(f));
   state.shelfPage = Math.min(Math.max(0, state.shelfPage), pages - 1);
   const p = state.shelfPage;
-  const pockets = Array.from({ length: POCKETS }, (_, i) => { const c = list[p * POCKETS + i]; return `<div class="bpocket${c ? '' : ' blank'}">${c ? shelfCardHtml(c) : ''}</div>`; }).join('');
-  return `<div class="bpages" id="easy-cards" data-page="${p}">${pockets}</div>
+  const free = isFreeShelf(f) && !searching();
+  if (free) queueFreeze(f);
+  return `<div class="bpages n${per}${free ? ' free' : ''}" id="easy-cards" data-page="${p}">${binderPageHtml(f, p)}</div>
     <div class="bpager" id="shelf-pager">
       <button class="btn etool" data-action="shelf-page-prev" aria-label="前のページ" ${p <= 0 ? 'disabled' : ''}>‹</button>
-      <span id="shelf-pageno" role="status" aria-live="polite">${p + 1} / ${pages}</span>
+      <span id="shelf-pageno" role="status" aria-live="polite">${pagerText(p, pages)}</span>
       <button class="btn etool" data-action="shelf-page-next" aria-label="次のページ" ${p >= pages - 1 ? 'disabled' : ''}>›</button>
     </div>`;
 }
@@ -147,7 +235,7 @@ function shelfListHtml(f) {
   const hits = state.shelfQ.trim() ? `<p class="ehits" id="easy-hits" role="status">${list.length}件</p>` : '';
   if (!total) return `<div class="eguide" id="easy-empty"><p>まだカードがありません。下のボタンから、カードを撮って追加できます。</p>${easyCamLabel('primary', 'カードを追加')}<label class="btn small filebtn" id="empty-shoot">${ic('camera')} 続けて撮る<input type="file" accept="image/*" capture="environment" data-action="shoot-photo" class="vh"></label><label class="btn small filebtn" id="empty-bulk">${ic('image')} 写真をまとめて選ぶ<input type="file" accept="image/*" multiple data-action="bulk-photos" class="vh"></label></div>`;
   if (!list.length) return `${hits}<p class="eguide" id="easy-nohit">見つかりません</p>`;
-  if (insideOf(f).layout === 'binder') return `${hits}${shelfBinderHtml(list)}`;
+  if (insideOf(f).layout === 'binder') return `${hits}${shelfBinderHtml(f)}`;
   return `${hits}<div class="ecards ${state.view.size}" id="easy-cards">${shelfItemsHtml(list)}</div>`;
 }
 
@@ -162,9 +250,103 @@ function refreshShelfList() {
 function shelfPage(d) {
   const f = state.binder && folderById(state.binder.id);
   if (!f) return;
-  const pages = pageCount(shelfView(f).length);
+  const pages = insideOf(f).layout === 'binder' ? slotPages(f, slotList(f)) : 1;
   state.shelfPage = Math.min(Math.max(0, state.shelfPage + d), pages - 1);
   refreshShelfList();
+}
+
+// ---- 自由に配置：カードを長押し（約300ms。マウスは少し動かすだけ）で持ち上げて、ほかのマスへ運ぶ（Issue #96）。指もマウスも Pointer Events
+let dragLifted = false;
+const LIFT_MS = 300;
+const EDGE_PX = 36, EDGE_MS = 700;
+function initShelfDrag() {
+  let st = null; // { id, pid, sx, sy, timer, ghost, src, grid, edgeDir, edgeTimer, target }
+  const clearEdge = () => { if (st) { clearTimeout(st.edgeTimer); st.edgeTimer = null; st.edgeDir = 0; } };
+  const cleanup = () => {
+    if (!st) return;
+    clearTimeout(st.timer); clearEdge();
+    st.ghost?.remove();
+    document.querySelectorAll('.bpocket.lifted, .bpocket.drop').forEach((n) => n.classList.remove('lifted', 'drop'));
+    st.grid?.classList.remove('dragging');
+    try { st.grid?.releasePointerCapture(st.pid); } catch { /* 取りこぼしても問題ない */ }
+    st = null;
+  };
+  const flip = (d) => { // となりのページへ。いちばん後ろでは、空のページを1つ足す
+    const f = state.binder && folderById(state.binder.id);
+    if (!f || !st) return;
+    const pages = slotPages(f, slotList(f));
+    let p = state.shelfPage + d;
+    if (p < 0 || p > pages) return;
+    if (p >= pages) dragMinPages = pages + 1;
+    state.shelfPage = p;
+    const grid = document.getElementById('easy-cards');
+    if (grid) grid.innerHTML = binderPageHtml(f, p);
+    st.target = null;
+    document.getElementById('shelf-pageno').textContent = pagerText(p, slotPages(f, slotList(f)));
+    document.querySelector('[data-action=shelf-page-prev]').disabled = p <= 0;
+    document.querySelector('[data-action=shelf-page-next]').disabled = p >= slotPages(f, slotList(f)) - 1;
+    document.querySelector(`#easy-cards .bpocket[data-slot="${st.fromSlot}"]`)?.classList.add('lifted');
+  };
+  const lift = (e) => {
+    const card = st.src.querySelector('.ecard');
+    const r = card.getBoundingClientRect();
+    const ghost = card.cloneNode(true);
+    ghost.classList.add('dragghost');
+    ghost.removeAttribute('data-action');
+    Object.assign(ghost.style, { width: r.width + 'px', left: '0', top: '0' });
+    document.body.appendChild(ghost);
+    st.ghost = ghost; st.dx = r.width / 2; st.dy = r.height / 2;
+    st.src.classList.add('lifted');
+    st.grid.classList.add('dragging');
+    try { st.grid.setPointerCapture(st.pid); } catch { /* なくても動く */ }
+    dragLifted = true;
+    move(e);
+  };
+  const move = (e) => {
+    st.ghost.style.transform = `translate(${e.clientX - st.dx}px, ${e.clientY - st.dy}px) scale(1.08)`;
+    const t = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#easy-cards .bpocket[data-slot]');
+    if (st.target !== t) { st.target?.classList.remove('drop'); st.target = t; t?.classList.add('drop'); }
+    const gr = st.grid.getBoundingClientRect();
+    const dir = e.clientX < gr.left + EDGE_PX ? -1 : e.clientX > gr.right - EDGE_PX ? 1 : 0;
+    if (dir !== st.edgeDir) {
+      clearEdge();
+      if (dir) { st.edgeDir = dir; st.edgeTimer = setTimeout(function again() { flip(dir); if (st) st.edgeTimer = setTimeout(again, EDGE_MS); }, EDGE_MS); }
+    }
+  };
+  document.addEventListener('pointerdown', (e) => {
+    if (st || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const src = e.target.closest?.('#easy-cards.free .bpocket');
+    if (!src || !src.querySelector('.ecard')) return;
+    const grid = src.parentElement;
+    st = { id: src.querySelector('.ecard').dataset.id, pid: e.pointerId, sx: e.clientX, sy: e.clientY, src, grid, fromSlot: Number(src.dataset.slot), mouse: e.pointerType === 'mouse', edgeDir: 0 };
+    st.timer = setTimeout(() => { if (st && !st.ghost) lift(e); }, LIFT_MS);
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!st || e.pointerId !== st.pid) return;
+    if (st.ghost) { move(e); return; }
+    const far = Math.hypot(e.clientX - st.sx, e.clientY - st.sy);
+    if (st.mouse && far > 6) { clearTimeout(st.timer); lift(e); } // マウスは、すぐドラッグできる
+    else if (!st.mouse && far > 10) cleanup(); // 指が動いたら、ふつうのスクロール・スワイプ
+  });
+  const end = async (e) => {
+    if (!st || e.pointerId !== st.pid) return;
+    const s = st;
+    const lifted = !!s.ghost;
+    const slot = s.target ? Number(s.target.dataset.slot) : -1;
+    const ok = e.type === 'pointerup' && lifted && slot >= 0 && slot !== s.fromSlot;
+    cleanup();
+    if (!lifted) return;
+    setTimeout(() => { dragLifted = false; }, 60); // 持ち上げたあとの click と スワイプは、受けつけない
+    const f = state.binder && folderById(state.binder.id);
+    if (f && ok) await moveCardToSlot(f, s.id, slot); else { dragMinPages = 0; render(); }
+  };
+  document.addEventListener('pointerup', end);
+  document.addEventListener('pointercancel', end);
+  // 持ち上げたあとは、指でページが動かないように。長押しのメニュー（contextmenu）も出さない
+  document.addEventListener('touchmove', (e) => { if (dragLifted && e.cancelable) e.preventDefault(); }, { passive: false });
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest?.('#easy-cards.free')) e.preventDefault(); });
+  document.addEventListener('click', (e) => { if (dragLifted) { e.stopPropagation(); e.preventDefault(); } }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st?.ghost) { cleanup(); dragLifted = false; dragMinPages = 0; render(); } });
 }
 
 // バインダー表示のページを、左右のスワイプ（50px以上）でめくる。スワイプのあとは、カードを開かない
@@ -178,6 +360,7 @@ function initShelfSwipe() {
     if (!on) return;
     on = false;
     const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (dragLifted) return; // カードを持ち上げているときは、ページをめくらない
     if (e.type === 'pointerup' && Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { swiped = true; shelfPage(dx < 0 ? 1 : -1); }
   };
   document.addEventListener('pointerup', end);
@@ -195,13 +378,17 @@ const SORT_OPTS = [
 ];
 
 // 1行にまとめる：検索（アイコン）／並べ替え（1つの選択）／表示の大きさ（アイコン1つで 大⇔小）
-function shelfToolbarHtml() {
+function shelfToolbarHtml(f) {
+  const ins = insideOf(f);
+  const inBinder = ins.layout === 'binder'; // マスの棚は、並び方（番号順／自由に配置）。ふつうの棚は、並べ替え
   const v = state.view;
   const large = v.size === 'large';
   const cur = `${v.sort}:${v.dir}`;
   return `<div class="etools" id="shelf-tools" role="toolbar" aria-label="棚の表示">
     <button class="btn etool" data-action="shelf-search-toggle" aria-label="検索" aria-expanded="${state.shelfSearch}">${ic('search')}</button>
-    <select class="etool esortby" data-action="shelf-sort-by" aria-label="並べ替え">${SORT_OPTS.map(([k, l]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    ${inBinder ? `<select class="etool esortby" data-action="shelf-order" aria-label="並び方">
+      <option value="auto" ${ins.order === 'auto' ? 'selected' : ''}>番号順（自動）</option>
+      <option value="free" ${ins.order === 'free' ? 'selected' : ''}>自由に配置</option></select>` : `<select class="etool esortby" data-action="shelf-sort-by" aria-label="並べ替え">${SORT_OPTS.map(([k, l]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
     <button class="btn etool" data-action="shelf-size-toggle" data-size="${v.size}" aria-label="表示の大きさ：${large ? '大' : '小'}（押すと${large ? '小' : '大'}にします）">${ic(large ? 'gridL' : 'gridS')}</button>
   </div>
   ${state.shelfSearch ? `<input class="esearch" id="shelf-q" type="search" inputmode="search" autocomplete="off" aria-label="名前・番号・レアリティで検索" placeholder="名前・番号・レアリティで検索" value="${esc(state.shelfQ)}">` : ''}`;
@@ -224,7 +411,7 @@ function easyShelfHtml() {
     <h2 class="etitle" id="easy-shelf-name">${esc(f.name)} <small id="easy-shelf-count">${shelfCount(f)}枚</small></h2>
     ${goalBarHtml(f)}
     ${f.goal && state.shelfMissing ? `<div id="easy-list">${goalMissingHtml(f)}</div><span class="vh easycam">${easyCamInput}</span>`
-      : has ? `${shelfToolbarHtml()}<div id="easy-list">${shelfListHtml(f)}</div><span class="vh easycam">${easyCamInput}</span>` : shelfListHtml(f)}
+      : has ? `${shelfToolbarHtml(f)}<div id="easy-list">${shelfListHtml(f)}</div><span class="vh easycam">${easyCamInput}</span>` : shelfListHtml(f)}
     </div>`;
 }
 
@@ -565,6 +752,7 @@ function easyCard(id) {
     <div class="field"><span>棚</span>
       <button class="btn" id="easy-shelf-btn" data-action="easy-move">${esc(shelfOf(c)?.name || '')}　別の棚へ移動</button>
     </div>
+    ${isFreeShelf(shelfOf(c)) ? `<div class="field"><span>マス</span><button class="btn" id="slot-open" data-action="slot-move" data-id="${esc(c.id)}">マスを移動</button></div>` : ''}
     ${sampleBox(c, true)}
     <div class="estack">
       <button class="btn danger" data-action="easy-del">${ic('trash')} 削除</button>
@@ -605,13 +793,48 @@ function easyMoveList() {
     <div class="estack"><button class="btn" data-action="easy-card" data-id="${esc(detailId)}">戻る</button></div>`);
 }
 
+// 指を使わずにマスを動かす（Issue #96）。「前へ」「後ろへ」と、移動先のマス番号（1から）
+function slotMoveForm(id) {
+  const c = cardById(id);
+  const f = c && shelfOf(c);
+  if (!f || !isFreeShelf(f)) return;
+  const slots = shelfSlots(f);
+  const cur = slots.findIndex((s) => s?.card?.id === id);
+  const per = pocketsOf(f);
+  const max = (slotPages(f, slots) + 1) * per;
+  openModal(`<h3 id="slot-title">マスを移動</h3>
+    <p id="slot-now" role="status">「${esc(c.name || c.no || 'カード')}」は、いま ${cur + 1} 番のマス（${Math.floor(cur / per) + 1}ページ目）です。</p>
+    <form class="form" data-form="slot-move" data-id="${esc(id)}">
+      <div class="estack">
+        <button type="button" class="btn" id="slot-prev" data-action="slot-step" data-d="-1" data-id="${esc(id)}" ${cur <= 0 ? 'disabled' : ''}>前へ</button>
+        <button type="button" class="btn" id="slot-next" data-action="slot-step" data-d="1" data-id="${esc(id)}" ${cur + 1 >= max ? 'disabled' : ''}>後ろへ</button>
+      </div>
+      <label>移動先のマス番号（1〜${max}）<input name="slot" type="number" inputmode="numeric" min="1" max="${max}" required value="${cur + 1}"></label>
+      <p class="muted small">カードのあるマスを選ぶと、入れかわります。</p>
+      <div class="actions"><div class="right">
+        <button type="button" class="btn" data-action="close">閉じる</button>
+        <button class="btn primary" id="slot-go">移動する</button>
+      </div></div>
+    </form>`);
+}
+async function slotMoveTo(id, n) {
+  const c = cardById(id);
+  const f = c && shelfOf(c);
+  if (!f) return;
+  const max = (slotPages(f, shelfSlots(f)) + 1) * pocketsOf(f);
+  const to = Math.min(max, Math.max(1, Math.round(Number(n)) || 1)) - 1;
+  await moveCardToSlot(f, id, to);
+  slotMoveForm(id);
+  toast(`${to + 1} 番のマスに移動しました`);
+}
+
 async function easyMoveTo(folderId) {
   const c = cardById(detailId);
   const f = folderById(folderId);
   if (!c || !f) return;
   const set = await shelfSet(f);
   const clash = state.cards.some((x) => x.setId === set.id && x.no === c.no);
-  await saveCard({ ...c, setId: set.id, no: clash ? nextCardNo(set.id) : c.no });
+  await saveCard({ ...c, setId: set.id, no: clash ? nextCardNo(set.id) : c.no, pos: null }); // 別の棚では、マスの場所はなくなる
   closeModal();
   toast(`「${f.name}」に移動しました`);
   render();
