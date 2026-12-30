@@ -137,7 +137,10 @@ function normStickers(list) {
 }
 
 // 棚の中のページの見た目（Issue #65）：folder.inside = { bg, layout, frame }。古いデータ（inside なし）は今の見た目（背景なし・ふつう・ふちなし）
+// Issue #96：order＝'auto'（番号順）か 'free'（自由に配置）、pocket＝1ページのマスの数（9 か 4）。古いデータは auto・9
 const INSIDE_LAYOUTS = ['list', 'binder'];
+const INSIDE_ORDERS = ['auto', 'free'];
+const INSIDE_POCKETS = [9, 4];
 const INSIDE_FRAMES = ['none', 'white', 'sparkle', 'pastel'];
 function normInside(x, assetIds = null) {
   const src = x && typeof x === 'object' ? x : {};
@@ -152,6 +155,8 @@ function normInside(x, assetIds = null) {
     bg: out,
     layout: INSIDE_LAYOUTS.includes(src.layout) ? src.layout : 'list',
     frame: INSIDE_FRAMES.includes(src.frame) ? src.frame : 'none',
+    order: INSIDE_ORDERS.includes(src.order) ? src.order : 'auto',
+    pocket: INSIDE_POCKETS.includes(Number(src.pocket)) ? Number(src.pocket) : 9,
   };
 }
 
@@ -392,6 +397,7 @@ function parseShare(data, newId) {
 
 // 写真は assets の id（文字列）で持つ。古い形（dataURL）は keepLegacy のときだけ通す（Blob への変換の前段階）
 const photoId = (p) => (typeof p === 'string' && p.length > 0 && p.length <= 40 && !p.includes(':') ? p : null);
+const normPos = (p) => (Number.isInteger(p) && p >= 0 && p < 100000 ? p : null); // 棚の中で「自由に配置」した場所（通し番号。Issue #96）。古いデータは null
 function normOwned(o, keepLegacy = false) {
   return {
     cardId: String(o.cardId),
@@ -401,6 +407,7 @@ function normOwned(o, keepLegacy = false) {
     photo: photoId(o.photo) || (keepLegacy && isPhoto(o.photo) ? o.photo : null),
     sample: photoId(o.sample), // みほん画像（assets の id）。写真（photo）とは別の項目。古いデータにはないので null
     memo: clip(o.memo, LIMITS.memo),
+    pos: normPos(o.pos),
     updatedAt: Number(o.updatedAt) || 0,
   };
 }
@@ -439,6 +446,7 @@ function toView(def, o) {
     memo: o.memo || '',
     photo: o.photo || null,
     sample: o.sample || null,
+    pos: normPos(o.pos),
     refPageUrl: def.refPageUrl || '',
     createdAt: def.createdAt,
     updatedAt: o.updatedAt || 0,
@@ -452,7 +460,7 @@ function fromView(v) {
       tags: { [TAG_NAMES[0]]: v.brand, [TAG_NAMES[1]]: v.category }, createdAt: v.createdAt, refPageUrl: v.refPageUrl,
     }),
     owned: normOwned({
-      cardId: v.id, qty: v.qty, wish: v.wish, trade: v.trade, photo: v.photo, sample: v.sample, memo: v.memo, updatedAt: v.updatedAt,
+      cardId: v.id, qty: v.qty, wish: v.wish, trade: v.trade, photo: v.photo, sample: v.sample, memo: v.memo, pos: v.pos, updatedAt: v.updatedAt,
     }),
   };
 }
@@ -749,6 +757,16 @@ const Store = {
       pruneAssets(s);
     });
     return toView(def, owned);
+  },
+
+  // 「自由に配置」の場所をまとめて保存する（[[cardId, pos|null], …]）。持っていないカードの記録は作らない
+  async savePositions(entries) {
+    await tx(['owned'], 'readwrite', (s) => {
+      for (const [id, pos] of entries) {
+        const r = s.owned.get(id);
+        r.onsuccess = () => { if (r.result) s.owned.put({ ...r.result, pos: normPos(pos) }); };
+      }
+    });
   },
 
   async deleteCard(id) {

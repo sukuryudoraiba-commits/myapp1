@@ -91,6 +91,12 @@ function decoForm(fid) {
               <button type="button" class="btn" data-action="deco-in-layout" data-v="binder" aria-pressed="false">バインダー</button>
             </div>
           </div>
+          <div class="field"><span>1ページのマスの数</span>
+            <div class="inseg" id="deco-in-pocket" role="group" aria-label="1ページのマスの数">
+              <button type="button" class="btn" data-action="deco-in-pocket" data-v="9" aria-pressed="false">9マス（3×3）</button>
+              <button type="button" class="btn" data-action="deco-in-pocket" data-v="4" aria-pressed="false">4マス（2×2）</button>
+            </div>
+          </div>
           <div class="field"><span>カードのふち</span>
             <div class="inseg" id="deco-in-frame" role="group" aria-label="カードのふち">${INSIDE_FRAME_NAMES.map(([k, l]) => `<button type="button" class="btn" data-action="deco-in-frame" data-v="${k}" aria-pressed="false">${l}</button>`).join('')}</div>
           </div>
@@ -176,6 +182,7 @@ function decoRefresh() {
   mark('#deco-in-patterns .sw', (b) => bg.type === 'pattern' && b.dataset.v === bg.pattern);
   mark('#deco-in-pbase .sw', (b) => bg.type === 'pattern' && b.dataset.v === bg.value);
   mark('#deco-in-layout .btn', (b) => b.dataset.v === d.inside.layout);
+  mark('#deco-in-pocket .btn', (b) => Number(b.dataset.v) === d.inside.pocket);
   mark('#deco-in-frame .btn', (b) => b.dataset.v === d.inside.frame);
   $('#deco-inside-pane').hidden = d.where !== 'inside';
   $('#deco-cover-pane').hidden = d.where === 'inside';

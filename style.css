@@ -545,6 +545,16 @@ body.easy .ststeps { font-size: 16px; }
 .bpages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 8px; border-radius: 14px; border: 1px solid rgba(150,150,170,.5); background: rgba(255,255,255,.14); touch-action: pan-y; }
 .bpocket { min-width: 0; min-height: 172px; padding: 4px; border-radius: 8px; border: 1.5px solid rgba(150,150,170,.6); background: linear-gradient(160deg, rgba(255,255,255,.34), rgba(255,255,255,.08)); box-shadow: inset 0 1px 0 rgba(255,255,255,.6); }
 .bpocket .ecard { width: 100%; }
+.bpages.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.bpages.n4 .bpocket { min-height: 230px; }
+.bpocket.miss { display: flex; align-items: center; justify-content: center; opacity: .55; border-style: dashed; }
+.bpocket.miss .mno { font-weight: 700; font-size: 15px; color: inherit; }
+/* 自由に配置：長押しで持ち上げる。持ち上げたカードは、少し大きく・影つきで指についてくる。置けるマスは光る */
+.bpages.free .bpocket .ecard { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: grab; }
+.bpocket.lifted { opacity: .4; }
+.bpages.dragging .bpocket { border-color: var(--accent, #ff6fae); box-shadow: 0 0 0 2px rgba(255,111,174,.45), 0 0 10px rgba(255,111,174,.5); }
+.bpages.dragging .bpocket.drop { background: rgba(255,111,174,.28); box-shadow: 0 0 0 3px var(--accent, #ff6fae), 0 0 14px rgba(255,111,174,.8); }
+.ecard.dragghost { position: fixed; z-index: 90; pointer-events: none; box-shadow: 0 10px 24px rgba(0,0,0,.4); opacity: .95; transform-origin: center; }
 .bpager { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 12px 0 4px; }
 .bpager span { min-width: 64px; text-align: center; font-size: 16px; font-weight: 700; }
 .bpager .btn:disabled { opacity: .4; }

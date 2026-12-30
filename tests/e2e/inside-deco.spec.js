@@ -17,7 +17,10 @@ async function seed(page, cards = CARDS) {
     const req = indexedDB.open('card-closet');
     req.onsuccess = () => {
       const d = req.result;
-      const t = d.transaction(['catalogs', 'cards', 'owned'], 'readwrite');
+      const t = d.transaction(['catalogs', 'cards', 'owned', 'folders'], 'readwrite');
+      // 新しい棚はマス表示から始まる（#96）が、このテストは「ふつう」の棚（今ある棚）から確かめる
+      const fs = t.objectStore('folders');
+      fs.getAll().onsuccess = (e) => { for (const f of e.target.result) fs.put({ ...f, inside: { bg: { type: 'none', value: '' }, layout: 'list', frame: 'none' } }); };
       const g = t.objectStore('catalogs').getAll();
       g.onsuccess = () => {
         const cat = g.result[0].id;
@@ -89,7 +92,7 @@ test('背景4種（色・グラデーション・模様・なし）が反映さ�
   const w = watch(page);
   await seed(page);
   // はじめは今の見た目：背景なし・ふつう・ふちなし
-  expect(await savedInside(page)).toEqual({ bg: { type: 'none', value: '' }, layout: 'list', frame: 'none' });
+  expect(await savedInside(page)).toEqual({ bg: { type: 'none', value: '' }, layout: 'list', frame: 'none', order: 'auto', pocket: 9 });
   await expect(page.locator('#shelf-bg')).not.toHaveClass(/hasbg/);
 
   await openInside(page);
@@ -208,9 +211,9 @@ test('バインダー表示：9ポケットずつ。ボタンとスワイプで�
   await expect(page.locator('#easy-cards.bpages')).toBeVisible();
   await expect(page.locator('.bpocket')).toHaveCount(9);
   await expect(page.locator('.bpocket .ecard')).toHaveCount(9);
-  await expect(pageNo).toHaveText('1 / 2');
-  // 追加順（古い順）：createdAt が小さい順 ＝ ためしカード12 から
-  expect((await names(page))[0]).toBe('ためしカード12');
+  await expect(pageNo).toHaveText('1 / 2 ページ');
+  // 番号順（自動）：追加順に関係なく、番号の小さい順 ＝ ためしカード1 から
+  expect((await names(page))[0]).toBe('ためしカード1');
   // ポケットはうすい透明シート風のふち
   const border = await page.locator('.bpocket').first().evaluate((e) => getComputedStyle(e).borderTopWidth + ' ' + getComputedStyle(e).backgroundImage);
   expect(border).toMatch(/^1(\.5)?px linear-gradient/); // 1.5px は端末によって 1px に丸められる
@@ -222,13 +225,13 @@ test('バインダー表示：9ポケットずつ。ボタンとスワイプで�
   await expect(prev).toBeDisabled();
 
   await next.click();
-  await expect(pageNo).toHaveText('2 / 2');
+  await expect(pageNo).toHaveText('2 / 2 ページ');
   await expect(page.locator('.bpocket')).toHaveCount(9); // 最後のページも 9ポケット（あきは空）
   await expect(page.locator('.bpocket .ecard')).toHaveCount(3);
   await expect(page.locator('.bpocket.blank')).toHaveCount(6);
   await expect(next).toBeDisabled();
   await prev.click();
-  await expect(pageNo).toHaveText('1 / 2');
+  await expect(pageNo).toHaveText('1 / 2 ページ');
 
   // スワイプ：左へ → 次、右へ → 前。スワイプではカードが開かない
   await page.evaluate(() => document.querySelector('#easy-cards').scrollIntoView({ block: 'center' }));
@@ -238,32 +241,29 @@ test('バインダー表示：9ポケットずつ。ボタンとスワイプで�
   await page.mouse.down();
   await page.mouse.move(b2.x + 150, cy, { steps: 5 });
   await page.mouse.up();
-  await expect(pageNo).toHaveText('2 / 2');
+  await expect(pageNo).toHaveText('2 / 2 ページ');
   await expect(page.locator('#modal')).toBeHidden();
   await page.mouse.move(b2.x + 100, cy);
   await page.mouse.down();
   await page.mouse.move(b2.x + 250, cy, { steps: 5 });
   await page.mouse.up();
-  await expect(pageNo).toHaveText('1 / 2');
+  await expect(pageNo).toHaveText('1 / 2 ページ');
   await expect(page.locator('#modal')).toBeHidden();
   // 短いドラッグ（50px 未満）ではめくらない
   await page.mouse.move(b2.x + 250, cy);
   await page.mouse.down();
   await page.mouse.move(b2.x + 220, cy, { steps: 3 });
   await page.mouse.up();
-  await expect(pageNo).toHaveText('1 / 2');
+  await expect(pageNo).toHaveText('1 / 2 ページ');
 
-  // 並べ替え（#64）に従う：番号順 ↓ にすると 012 から。1ページ目にもどる
-  await next.click();
-  await page.selectOption('[data-action=shelf-sort-by]', 'no:desc');
-  await expect(pageNo).toHaveText('1 / 2');
-  expect((await names(page))[0]).toBe('ためしカード12');
-  await page.selectOption('[data-action=shelf-sort-by]', 'no:asc');
+  // マスの棚は、並べ替えのかわりに「並び方」（#96）。番号順（自動）なので、追加順に関係なく 001 から
+  await expect(page.locator('[data-action=shelf-sort-by]')).toHaveCount(0);
+  await expect(page.locator('[data-action=shelf-order]')).toHaveValue('auto');
   expect(await names(page)).toEqual(Array.from({ length: 9 }, (_, i) => `ためしカード${i + 1}`));
   // 検索で絞ると、ページ数も変わる
   await page.click('[data-action=shelf-search-toggle]');
   await page.fill('#shelf-q', 'カード1');
-  await expect(pageNo).toHaveText('1 / 1'); // 1, 10, 11, 12
+  await expect(pageNo).toHaveText('1 / 1 ページ'); // 1, 10, 11, 12
   await expect(page.locator('.bpocket .ecard')).toHaveCount(4);
 
   // カードは今までどおり開ける
@@ -362,7 +362,7 @@ test('古いデータ（inside なし）は今の見た目で動く。壊れた�
   }));
   await page.reload();
   await openShelf(page);
-  expect(await savedInside(page)).toEqual({ bg: { type: 'none', value: '' }, layout: 'list', frame: 'none' });
+  expect(await savedInside(page)).toEqual({ bg: { type: 'none', value: '' }, layout: 'list', frame: 'none', order: 'auto', pocket: 9 });
   await expect(page.locator('#easy-cards.ecards')).toBeVisible();
   await expect(page.locator('#shelf-bg')).not.toHaveClass(/hasbg/);
   await expect(page.locator('#shelf-bg')).toHaveClass(/fr-none/);
@@ -375,14 +375,14 @@ test('古いデータ（inside なし）は今の見た目で動く。壊れた�
     'こわれている',
     null,
   ].map((x) => Store.parseBackup({ app: 'card-closet', version: 3, catalogs: [], cards: [], owned: [], assets: [], folders: [{ id: 'f', name: 'あ', inside: x }] }).folders[0].inside));
-  expect(fixed[0]).toEqual({ bg: { type: 'none', value: '' }, layout: 'list', frame: 'none' });
-  expect(fixed[1]).toEqual({ bg: { type: 'gradient', value: '5' }, layout: 'binder', frame: 'sparkle' });
+  expect(fixed[0]).toEqual({ bg: { type: 'none', value: '' }, layout: 'list', frame: 'none', order: 'auto', pocket: 9 });
+  expect(fixed[1]).toEqual({ bg: { type: 'gradient', value: '5' }, layout: 'binder', frame: 'sparkle', order: 'auto', pocket: 9 });
   expect(fixed[2].bg.type).toBe('pattern');
   expect(fixed[2].bg.pattern).toBe('dots');
   expect(fixed[2].bg.value).toMatch(/^#[0-9a-f]{6}$/i);
   expect(fixed[3].bg).toEqual({ type: 'none', value: '' });
-  expect(fixed[4]).toEqual({ bg: { type: 'none', value: '' }, layout: 'list', frame: 'none' });
-  expect(fixed[5]).toEqual({ bg: { type: 'none', value: '' }, layout: 'list', frame: 'none' });
+  expect(fixed[4]).toEqual({ bg: { type: 'none', value: '' }, layout: 'list', frame: 'none', order: 'auto', pocket: 9 });
+  expect(fixed[5]).toEqual({ bg: { type: 'none', value: '' }, layout: 'list', frame: 'none', order: 'auto', pocket: 9 });
 });
 
 test('バックアップに入り、復元で元にもどる。共有ファイルには入らない', async ({ page }) => {
@@ -415,7 +415,7 @@ test('バックアップに入り、復元で元にもどる。共有ファイ�
     b.assets = [];
     return Store.parseBackup(b).folders[0].inside;
   });
-  expect(noImg).toEqual({ bg: { type: 'none', value: '' }, layout: 'binder', frame: 'sparkle' });
+  expect(noImg).toEqual({ bg: { type: 'none', value: '' }, layout: 'binder', frame: 'sparkle', order: 'auto', pocket: 9 });
   // 画像の中身が SVG などのバックアップは読み込まない（kind 'cover' の検査と同じ）
   const bad = await page.evaluate(async () => {
     const b = await Store.exportData();
