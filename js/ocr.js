@@ -363,6 +363,7 @@ const CardOcr = (() => {
     const texts = [];
     try {
       // 左下の候補の枠を、4倍に拡大して「まばらな文字」モード（11）で読む。1周目：どの枠も bright と color。2周目：のこりの前処理。全部で MAX_READS 回まで
+      if (session.cancelled) throw new Error('cancelled');
       await worker.setParameters({ tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789- ', tessedit_pageseg_mode: '11' });
       const all = regions(src.width, src.height);
       const rects = ['bl', 'bl2', 'bl4', 'blc'].map((k) => all.find((r) => r.key === k)); // きっちり→広め。切り抜きが少しずれても番号が入るように
@@ -381,7 +382,8 @@ const CardOcr = (() => {
         if (p && (p.score >= 10 || (!shapes.length && p.rarity && p.score >= 6))) { preferBright = mode === 'bright'; break; } // 形に合う番号、または形を学んでいないときは「ふつうの形の番号＋レアリティ」が読めた（読んだ順の小さな減点で 7 を下回っても止める）
       }
     } finally {
-      await worker.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '3' }).catch(() => {});
+      // 閉じたあとのワーカーには送らない（中の postMessage が null になってエラーになる）
+      if (!session.cancelled) await worker.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '3' }).catch(() => {});
       if (src.close) src.close();
     }
     const best = pickNo(texts, shapes);
@@ -408,6 +410,7 @@ const CardOcr = (() => {
     if (session.cancelled) { await worker.terminate(); throw new Error('cancelled'); }
     try {
       onStatus('読み取り中…', 0);
+      if (session.cancelled) throw new Error('cancelled');
       const { data } = await worker.recognize(image);
       if (session.cancelled) throw new Error('cancelled');
       let corner = null;

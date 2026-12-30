@@ -160,9 +160,10 @@ const Similar = (() => {
   // 差が 0.071 以下・色相が 0.65 以下のどれかになり、すべての条件を満たすものは 0 件）
   const MATCH_MIN = 0.7; // これ以上の点数
   const HIST_MIN = 0.68; // 色相の分布の近さが、これ以上（色合いが合っていること）
-  const GRID_MIN = 0.78; // 色の配置の近さが、これ以上（どこにどんな色があるかが合っていること）
+  const GRID_MIN = 0.7; // 色の配置の近さが、これ以上（どこにどんな色があるかが合っていること）
   const MATCH_GAP = 0.066; // 2 番目（べつのカード）との差がこれ以上
   const ROTATIONS = [-8, -4, 4, 8]; // 撮った写真は、この角度だけ回したものともくらべる（度）
+  const COLOR_MIN = 0.3; // 色のある部分（白・黒・灰でない画素）がこの割合より少ないカードは、見た目では「確か」にしない（文字だけの白いカードは、どれも似てしまう）
   const UNRELATED = 0.66; // 2 番目がいないときは、「関係ないカード」でもこのくらい出るものとして差を数える
   function best(fp, items) {
     if (!informative(fp) || !fp.blocks) return null;
@@ -175,6 +176,8 @@ const Similar = (() => {
         const s = p ? weigh(p) : 0;
         if (s > sc) { sc = s; firm = p.nb >= BLOCK_MIN_N; agree = p.hist >= HIST_MIN && p.grid >= GRID_MIN; }
       }
+      // 撮った写真は反射で色がうすくなることがあるので、登録してある側（変わらない）の色で決める
+      firm = firm && 1 - it.fp.hist[HUES] >= COLOR_MIN;
       if (!byId.has(it.id) || sc > byId.get(it.id).score) byId.set(it.id, { score: sc, firm: firm && agree });
     }
     const list = [...byId].map(([id, v]) => ({ id, ...v })).sort((x, y) => y.score - x.score);
