@@ -104,7 +104,7 @@ const shelfItemsHtml = (list) => list.map(shelfCardHtml).join('');
 
 // ---- 棚の中のページの見た目（Issue #65）：背景・ページの見た目・カードのふち
 // Issue #96：1ページのマスの数は folder.inside.pocket（9 か 4）。並び方は folder.inside.order（'auto'＝番号順／'free'＝自由に配置）
-const INSIDE_DEFAULT = { bg: { type: 'none', value: '' }, layout: 'list', frame: 'none', order: 'auto', pocket: 9 };
+const INSIDE_DEFAULT = { bg: { type: 'none', value: '' }, layout: 'list', frame: 'none', order: 'auto', pocket: 9, bgDim: 50 };
 const insideOf = (f) => ({ ...INSIDE_DEFAULT, ...(f.inside || {}) });
 const pocketsOf = (f) => (insideOf(f).pocket === 4 ? 4 : 9);
 const isFreeShelf = (f) => !!f && insideOf(f).layout === 'binder' && insideOf(f).order === 'free';
@@ -112,11 +112,15 @@ const pageCount = (n, per = 9) => Math.max(1, Math.ceil(n / per));
 let dragMinPages = 0; // ドラッグ中だけ、いちばん後ろに空のページを1つ出す
 
 // 背景の style。写真は暗くして、カードの文字が読めるようにする
-function insideBgStyle(bg) {
+// dim＝重ねる黒の濃さ（%）。0・15・30・50 のどれか。項目のない古いデータは 50（#110）
+const DIM_CHOICES = [[0, 'なし'], [15, 'うすく'], [30, 'ふつう'], [50, 'こく']];
+const dimOf = (n) => (typeof n === 'number' && DIM_CHOICES.some(([v]) => v === n) ? n : 50);
+function insideBgStyle(bg, dim = 50) {
   if (!bg || bg.type === 'none') return '';
   if (bg.type === 'image') {
     const u = assetUrl(bg.value);
-    return u ? `background:linear-gradient(rgba(0,0,0,.5),rgba(0,0,0,.5)),center/cover no-repeat url(${u})` : '';
+    const a = dimOf(dim) / 100;
+    return u ? `background:${a ? `linear-gradient(rgba(0,0,0,${a}),rgba(0,0,0,${a})),` : ''}center/cover no-repeat url(${u})` : '';
   }
   return coverStyle(bg);
 }
@@ -130,9 +134,10 @@ function pastelOf(cover) {
 }
 function shelfBgAttrs(f) {
   const ins = insideOf(f);
-  const hasbg = ins.bg.type !== 'none' && !!insideBgStyle(ins.bg);
-  const cls = `shelfbg fr-${ins.frame} lay-${ins.layout}${hasbg ? ' hasbg' : ''}${ins.layout === 'binder' && state.shelfPage > 0 ? ' nostk' : ''}`;
-  return { cls, style: `${hasbg ? insideBgStyle(ins.bg) + ';' : ''}--fc:${pastelOf(f.cover)}` };
+  const bgs = ins.bg.type !== 'none' ? insideBgStyle(ins.bg, ins.bgDim) : '';
+  const hasbg = !!bgs;
+  const cls = `shelfbg fr-${ins.frame} lay-${ins.layout}${hasbg ? ' hasbg' : ''}${hasbg && ins.bg.type === 'image' ? ' imgbg' : ''}${ins.layout === 'binder' && state.shelfPage > 0 ? ' nostk' : ''}`;
+  return { cls, style: `${hasbg ? bgs + ';' : ''}--fc:${pastelOf(f.cover)}` };
 }
 
 // バインダー表示のマス（Issue #96）。要素は { card } か { missing: 番号 } か null（空きマス）。

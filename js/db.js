@@ -142,6 +142,7 @@ const INSIDE_LAYOUTS = ['list', 'binder'];
 const INSIDE_ORDERS = ['auto', 'free', 'qty']; // qty＝枚数が多い順（#108。自由に配置の場所は使わず、詰めて並べる）
 const INSIDE_POCKETS = [9, 4];
 const INSIDE_FRAMES = ['none', 'white', 'sparkle', 'pastel'];
+const INSIDE_DIMS = [0, 15, 30, 50]; // 画像の暗さ（%）。項目のない古いデータは 50（今までの見え方。#110）
 function normInside(x, assetIds = null) {
   const src = x && typeof x === 'object' ? x : {};
   const bg = src.bg && typeof src.bg === 'object' ? src.bg : {};
@@ -157,6 +158,7 @@ function normInside(x, assetIds = null) {
     frame: INSIDE_FRAMES.includes(src.frame) ? src.frame : 'none',
     order: INSIDE_ORDERS.includes(src.order) ? src.order : 'auto',
     pocket: INSIDE_POCKETS.includes(Number(src.pocket)) ? Number(src.pocket) : 9,
+    bgDim: typeof src.bgDim === 'number' && INSIDE_DIMS.includes(src.bgDim) ? src.bgDim : 50,
   };
 }
 
