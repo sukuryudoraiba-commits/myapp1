@@ -75,6 +75,7 @@ function shelfView(f) {
   const { sort, dir } = state.view;
   const words = normKey(state.shelfQ).split(' ').filter(Boolean);
   let list = shelfCards(f);
+  if (state.shelfDupes) list = list.filter((c) => c.qty >= 2); // 「2枚以上」のしぼりこみ（Issue #108）
   if (words.length) list = list.filter((c) => { const h = normKey(`${c.name} ${c.no} ${c.rarity}`); return words.every((w) => h.includes(w)); });
   const idx = new Map(list.map((c, i) => [c.id, i]));
   const rank = (r) => { const i = RARITIES.indexOf(r); return i < 0 ? RARITIES.length : i; };
@@ -93,9 +94,9 @@ function shelfView(f) {
 
 function shelfCardHtml(c) {
   const u = photoUrl(c);
-  const label = `${c.name || c.no || 'カード'}${c.no && c.name ? `（${c.no}）` : ''}${c.qty > 1 ? `、${c.qty}枚` : ''}${spareOf(c) > 0 ? `、出せる${spareOf(c)}枚` : ''}`;
+  const label = `${c.name || c.no || 'カード'}${c.no && c.name ? `（${c.no}）` : ''}${c.qty > 1 ? `、${c.qty}枚` : ''}`;
   return `<button class="ecard${u ? '' : ' nophoto'}" data-action="easy-card" data-id="${esc(c.id)}" aria-label="${esc(label)}を見る">
-    <span class="eph" style="${esc(u ? `background-image:url(${u})` : '')}">${u ? '' : esc(c.no || '？')}${c.qty > 1 ? `<span class="eqty">×${c.qty}</span>` : ''}${spareOf(c) > 0 ? `<span class="espare" title="交換・売却に出せる枚数">出せる×${spareOf(c)}</span>` : ''}</span>
+    <span class="eph" style="${esc(u ? `background-image:url(${u})` : '')}">${u ? '' : esc(c.no || '？')}${c.qty > 1 ? `<span class="eqty">×${c.qty}</span>` : ''}</span>
     <span class="ecn">${esc(c.name || c.no || 'カード')}</span>${c.no && c.name ? `<span class="eno">${esc(c.no)}</span>` : ''}
   </button>`;
 }
@@ -151,12 +152,15 @@ function shelfSlots(f) {
     const max = Math.max(-1, ...map.keys());
     return Array.from({ length: max + 1 }, (_, i) => (map.has(i) ? { card: map.get(i) } : null));
   }
+  if (insideOf(f).order === 'qty') { // 枚数が多い順：自由に配置の場所は使わず、詰めて並べる（同じ枚数は番号順。足りない番号は出さない）
+    return cards.slice().sort((a, b) => b.qty - a.qty || (!a.no - !b.no) || noCmp(a.no, b.no) || (a.createdAt || 0) - (b.createdAt || 0)).map((card) => ({ card }));
+  }
   const items = cards.map((card) => ({ card, no: card.no }));
   for (const no of goalStats(f)?.missing || []) items.push({ missing: no, no });
   return items.sort((a, b) => (!a.no - !b.no) || (a.no && noCmp(a.no, b.no)) || ((a.card?.createdAt || 0) - (b.card?.createdAt || 0)));
 }
-const searching = () => !!state.shelfQ.trim();
-const slotList = (f) => (searching() ? shelfView(f).map((card) => ({ card })) : shelfSlots(f)); // 検索中は、見つかったカードを詰めて出す
+const searching = () => !!state.shelfQ.trim() || state.shelfDupes;
+const slotList = (f) => (searching() ? shelfView(f).sort((a, b) => (insideOf(f).order === 'qty' ? b.qty - a.qty : 0)).map((card) => ({ card })) : shelfSlots(f)); // 検索・しぼりこみ中は、見つかったカードを詰めて出す
 const slotPages = (f, slots) => Math.max(pageCount(slots.length, pocketsOf(f)), dragMinPages);
 
 // 自由に配置の場所を、いまの見た目のとおりに固定して保存する（変わったカードだけ）。change＝{ id, to } なら、その動きも入れる
@@ -183,8 +187,11 @@ function queueFreeze(f) { // 自由に配置の棚に、場所のないカード
 
 async function shelfSetOrder(f, order) {
   if (insideOf(f).order === order) return;
-  if (order === 'free') {
-    await freezePositions(f); // いまの並びのまま、場所を固定する（番号順のとき、足りない番号の空きマスもそのまま）
+  if (order === 'qty') {
+    // 枚数が多い順：場所（pos）は消さずに残す（自由に配置にもどすと、前の場所がそのまま使われる）
+  } else if (order === 'free') {
+    // 前が枚数順で場所が残っているなら、それを使う。そうでなければ、いまの並びのまま場所を固定する（番号順のとき、足りない番号の空きマスもそのまま）
+    if (!(insideOf(f).order === 'qty' && shelfCards(f).some((c) => c.pos != null))) await freezePositions(f);
   } else {
     if (!confirm('番号順に並べ直します。自由に置いた場所はなくなります。よろしいですか？')) { render(); return; }
     const entries = shelfCards(f).filter((c) => c.pos != null).map((c) => { c.pos = null; return [c.id, null]; });
@@ -250,7 +257,7 @@ function shelfBinderHtml(f) {
 function shelfListHtml(f) {
   const total = shelfCards(f).length;
   const list = shelfView(f);
-  const hits = state.shelfQ.trim() ? `<p class="ehits" id="easy-hits" role="status">${list.length}件</p>` : '';
+  const hits = state.shelfQ.trim() || state.shelfDupes ?`<p class="ehits" id="easy-hits" role="status">${list.length}件</p>` : '';
   if (!total) return `<div class="eguide" id="easy-empty"><p>まだカードがありません。下のボタンから、カードを撮って追加できます。</p>${easyCamLabel('primary', 'カードを追加')}<label class="btn small filebtn" id="empty-shoot">${ic('camera')} 続けて撮る<input type="file" accept="image/*" capture="environment" data-action="shoot-photo" class="vh"></label><label class="btn small filebtn" id="empty-bulk">${ic('image')} 写真をまとめて選ぶ<input type="file" accept="image/*" multiple data-action="bulk-photos" class="vh"></label><button type="button" class="btn small" id="empty-import" data-action="easy-import">${ic('chart')} カードの一覧を取りこむ</button></div>`;
   if (!list.length) return `${hits}<p class="eguide" id="easy-nohit">見つかりません</p>`;
   if (insideOf(f).layout === 'binder') return `${hits}${shelfBinderHtml(f)}`;
@@ -395,7 +402,7 @@ const SORT_OPTS = [
   ['no:asc', '番号順 ↑'], ['no:desc', '番号順 ↓'],
   ['name:asc', '名前順 ↑'], ['name:desc', '名前順 ↓'],
   ['rarity:asc', 'レアリティ順 ↑'], ['rarity:desc', 'レアリティ順 ↓'],
-  ['qty:asc', '枚数順 ↑'], ['qty:desc', '枚数順 ↓'],
+  ['qty:asc', '枚数が少ない順'], ['qty:desc', '枚数が多い順'],
 ];
 
 // 1行にまとめる：検索（アイコン）／並べ替え（1つの選択）／表示の大きさ（アイコン1つで 大⇔小）
@@ -409,7 +416,9 @@ function shelfToolbarHtml(f) {
     <button class="btn etool" data-action="shelf-search-toggle" aria-label="検索" aria-expanded="${state.shelfSearch}">${ic('search')}</button>
     ${inBinder ? `<select class="etool esortby" data-action="shelf-order" aria-label="並び方">
       <option value="auto" ${ins.order === 'auto' ? 'selected' : ''}>番号順（自動）</option>
-      <option value="free" ${ins.order === 'free' ? 'selected' : ''}>自由に配置</option></select>` : `<select class="etool esortby" data-action="shelf-sort-by" aria-label="並べ替え">${SORT_OPTS.map(([k, l]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
+      <option value="free" ${ins.order === 'free' ? 'selected' : ''}>自由に配置</option>
+      <option value="qty" ${ins.order === 'qty' ? 'selected' : ''}>枚数が多い順</option></select>` : `<select class="etool esortby" data-action="shelf-sort-by" aria-label="並べ替え">${SORT_OPTS.map(([k, l]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
+    <button class="btn etool edupes" data-action="shelf-dupes" aria-pressed="${state.shelfDupes}" aria-label="2枚以上のカードだけを表示">2枚以上</button>
     <button class="btn etool" data-action="shelf-size-toggle" data-size="${v.size}" aria-label="表示の大きさ：${large ? '大' : '小'}（押すと${large ? '小' : '大'}にします）">${ic(large ? 'gridL' : 'gridS')}</button>
   </div>
   ${state.shelfSearch ? `<input class="esearch" id="shelf-q" type="search" inputmode="search" autocomplete="off" aria-label="名前・番号・レアリティで検索" placeholder="名前・番号・レアリティで検索" value="${esc(state.shelfQ)}">` : ''}`;
@@ -727,7 +736,7 @@ async function easyIncrease(card) {
   const d = easyDraft;
   if (!d || !card) return;
   const qty = Math.min(999, card.qty + 1);
-  try { await saveCard({ ...card, qty }, card.photo ? null : { id: d.photo.id, blob: d.photo.blob }); } catch (err) { toast(err.message); return; }
+  try { await saveCard({ ...card, qty }, card.photo ? null : { id: d.photo.id, blob: d.photo.blob }, null, { reason: '撮って追加' }); } catch (err) { toast(err.message); return; }
   const saved = cardById(card.id);
   closeModal();
   render();
@@ -758,7 +767,7 @@ async function saveEasyAdd(fd) {
   const card = have ? { ...have, name: name || have.name, rarity: rarity || have.rarity, qty: Math.max(1, have.qty) }
     : { id: uid(), setId: d.setId, no, name, rarity, brand: '', category: '', qty: 1, wish: false, trade: false, memo: '', photo: null, createdAt: Date.now() };
   const first = state.cards.length === 0;
-  try { await saveCard(card, { id: d.photo.id, blob: d.photo.blob }); } catch (err) { toast(err.message); return; }
+  try { await saveCard(card, { id: d.photo.id, blob: d.photo.blob }, null, { reason: '撮って追加' }); } catch (err) { toast(err.message); return; }
   if (first) offerA2hs();
   const saved = cardById(card.id);
   closeModal(); // 下書きの写真は、ここで手放す
@@ -790,6 +799,7 @@ function easyCard(id) {
     </div>
     ${isFreeShelf(shelfOf(c)) ? `<div class="field"><span>マス</span><button class="btn" id="slot-open" data-action="slot-move" data-id="${esc(c.id)}">マスを移動</button></div>` : ''}
     ${sampleBox(c, true)}
+    ${cardHistoryHtml(c)}
     <div class="estack">
       <button class="btn danger" data-action="easy-del">${ic('trash')} 削除</button>
       <button class="btn" data-action="close">閉じる</button>
@@ -797,7 +807,7 @@ function easyCard(id) {
 }
 
 async function easyRemove(c) {
-  await Store.deleteCard(c.id);
+  historyAfterDelete(await Store.deleteCard(c.id)); // そのカードの履歴は残る（「削除したカード」）
   state.cards = state.cards.filter((x) => x.id !== c.id);
   if (c.photo) syncAssets(await Store.loadAssets());
   closeModal();
@@ -808,15 +818,12 @@ async function easyRemove(c) {
 async function easyQty(d) {
   const c = cardById(detailId);
   if (!c) return;
+  if (d < 0) { reduceOpen(c.id); return; } // 減らすときは、かならず理由を書くシートを通す（Issue #108）
   const qty = Math.min(999, c.qty + d);
-  if (qty <= 0) {
-    if (confirm('このカードを削除しますか？')) await easyRemove(c);
-    return;
-  }
   if (qty === c.qty) return;
   await saveCard({ ...c, qty });
-  $('#easy-qty').textContent = `${qty}枚`;
   render();
+  easyCard(detailId); // 「このカードの履歴」も作りなおす
 }
 
 function easyMoveList() {

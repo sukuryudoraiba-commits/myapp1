@@ -363,44 +363,25 @@ a.btn { color: var(--text); text-decoration: none; }
 .tabbar[data-mode=detail] { grid-template-columns: repeat(5, 1fr); }
 body:not(.easy) .tabbar button { font-size: 10px; }
 
-/* 交換・売却（Issue #97） */
-.ecard .espare { position: absolute; left: 4px; bottom: 4px; padding: 1px 7px; border-radius: 999px; background: var(--pink-d); color: var(--on-pink-d, #fff); font-size: 13px; font-weight: 700; }
-/* 並べ方は小さなチップ。しぼりこみは「しぼりこむ」の中にたたむ（Issue #101、モック v2 ④） */
-.trchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
-.trchip { min-height: 36px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--text); font-size: 14px; }
-.trchip[aria-pressed=true] { background: var(--pink-d); border-color: var(--pink-d); color: var(--on-pink-d, #fff); font-weight: 700; }
-.trchip.trfbtn { margin-left: auto; }
-.trchip.trfbtn[aria-expanded=true] { border-color: var(--pink-d); }
-.trfilters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
-.trfilters label { display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: var(--muted); min-width: 0; }
-.trfilters select { min-height: 44px; min-width: 0; width: 100%; }
-/* 1枚の行は1段 */
-.trlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.trow { background: var(--card); border: 1px solid var(--line); border-radius: 12px; min-width: 0; overflow: hidden; }
-.trow.open { border-color: var(--pink-d); }
-.trmain { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 6px 10px; border: 0; background: none; color: var(--text); text-align: left; min-width: 0; }
-.trph { flex: none; width: 34px; aspect-ratio: 5 / 7; border-radius: 4px; border: 1px solid var(--line); background: var(--pink-d) center / cover; color: var(--on-pink-d, #fff); display: grid; place-items: center; font-size: 9px; font-weight: 700; overflow: hidden; }
-.trinfo { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
-.trname { font-weight: 700; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.trsub { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.trtags { display: flex; gap: 4px; }
-.trtag { font-style: normal; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 99px; background: var(--pink-d); color: var(--on-pink-d, #fff); }
-.trnums { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 0; text-align: right; }
-.trhave { font-size: 12px; color: var(--muted); }
-.trspare { font-size: 18px; font-weight: 800; color: var(--pink-d); white-space: nowrap; }
-.trpanel { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 10px 10px; border-top: 1px dashed var(--line); }
-.trkeep { display: inline-flex; align-items: center; gap: 6px; }
-.trkeep button { width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 18px; }
-.trkeep button:disabled, .trgive:disabled { opacity: .4; }
-.trkeep b { min-width: 1.5em; text-align: center; }
-.trmark { min-height: 44px; display: inline-flex; align-items: center; gap: 4px; }
-.trmark input { width: 22px; height: 22px; }
-.trgive { min-height: 44px; }
-/* 画面の下（タブの上）に固定した主ボタン。一覧は、この分だけ下に余白をとる */
-#trade-list { margin-bottom: 96px; }
-.trbar { position: fixed; left: 0; right: 0; bottom: calc(var(--tab-h) + env(safe-area-inset-bottom)); z-index: 9; padding: 6px 12px 8px; background: var(--card); border-top: 1px solid var(--line); display: grid; gap: 2px; }
-.trbar .trsum { margin: 0; text-align: center; font-size: 14px; }
-.trbar .trsend { width: 100%; min-height: 48px; }
+/* 枚数の履歴・「減らす」シート（Issue #108、モック v2.1 ④） */
+.hchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.hchip { min-height: 48px; padding: 4px 14px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--text); font-size: 16px; }
+.hchip[aria-pressed=true] { background: var(--pink-d); border-color: var(--pink-d); color: var(--on-pink-d, #fff); font-weight: 700; }
+#reduce-count { white-space: nowrap; color: var(--text); }
+.stepper button:disabled { opacity: .4; }
+.hfilters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+.hfilters label { display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: var(--text); min-width: 0; }
+.hfilters select { min-height: 44px; min-width: 0; width: 100%; }
+.hmonth { margin: 14px 0 6px; font-size: 14px; color: var(--text); }
+.hrow { display: flex; align-items: stretch; margin-bottom: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; min-width: 0; overflow: hidden; }
+.hmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; min-height: 56px; padding: 6px 10px; border: 0; background: none; color: var(--text); text-align: left; }
+.hname { font-weight: 700; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hline { font-size: 14px; overflow-wrap: anywhere; }
+.hshelf { color: var(--text); opacity: 1; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hdel { flex: none; width: 48px; border: 0; border-left: 1px solid var(--line); background: none; color: var(--muted); font-size: 18px; }
+.chist .hlist { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
+.chist .hlist.small, .chist p.small { font-size: 16px; }
+.hitem { color: var(--text); font-size: 16px; overflow-wrap: anywhere; }
 body.easy { font-size: 16px; }
 body.easy .tabbar button { font-size: 16px; font-weight: 700; }
 body.easy .oshi-label, body.easy .notice, body.easy .muted, body.easy .small, body.easy .toast,

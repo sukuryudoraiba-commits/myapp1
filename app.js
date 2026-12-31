@@ -58,6 +58,7 @@ const state = {
   folders: [],
   sets: [],
   cards: [],
+  history: [], // 枚数の履歴（新しい順。Issue #108）
   tab: 'home',
   binder: null, // 開いているバインダー { id, page, show: 'all' | 'missing' | 'dupes' }
   filter: { setId: '', group: '', rarity: '', category: '', own: 'all', q: '' },
@@ -67,7 +68,7 @@ const state = {
   oshi: { list: [], selected: '' }, // 推し（最大3人）と、いま表示する推しの id
   term: { kind: 'season', custom: '' }, // カードのまとまりの呼び方（Issue #36）
   view: { sort: 'added', dir: 'asc', size: 'large' }, // 棚の中の並べ替えと大きさ（Issue #64）
-  shelfQ: '', shelfSearch: false, shelfMissing: false, shelfPage: 0, // バインダー表示のページ。 棚の中の検索（保存しない）
+  shelfQ: '', shelfDupes: false, shelfSearch: false, shelfMissing: false, shelfPage: 0, // バインダー表示のページ。 棚の中の検索（保存しない）
   mode: 'easy', // 'easy'（かんたん・はじめ）| 'detail'（くわしい）。js/easy.js（Issue #44）
 };
 
@@ -337,7 +338,7 @@ function initHistory() {
     histN = Math.max(0, histN - 1); // 利用者が「戻る」を押した
     if (Camera.isOpen()) Camera.close();
     else if (!$('#modal').hidden) closeModal();
-    else if (state.binder) { state.shelfQ = ''; state.shelfSearch = false; state.binder = null; render(); }
+    else if (state.binder) { state.shelfQ = ''; state.shelfDupes = false; state.shelfSearch = false; state.binder = null; render(); }
     histSync();
   });
 }
@@ -439,8 +440,8 @@ async function initKeep() {
 
 /* ---------- views ---------- */
 const NAV = {
-  detail: [['home', 'home', 'ホーム'], ['cards', 'cards', 'カード'], ['collection', 'chart', 'コレクション'], ['trade', 'swap', '交換・売却'], ['settings', 'gear', '設定']],
-  easy: [['home', 'home', 'マイ棚'], ['trade', 'swap', '交換・売却'], ['settings', 'gear', '設定']],
+  detail: [['home', 'home', 'ホーム'], ['cards', 'cards', 'カード'], ['collection', 'chart', 'コレクション'], ['history', 'swap', '履歴'], ['settings', 'gear', '設定']],
+  easy: [['home', 'home', 'マイ棚'], ['history', 'swap', '履歴'], ['settings', 'gear', '設定']],
 };
 function renderEasy() {
   const view = $('#view');
@@ -450,7 +451,7 @@ function renderEasy() {
   fab.hidden = !(inShelf && shelfCards(folderById(state.binder.id)).length);
   fab.dataset.action = 'easy-add';
   fab.setAttribute('aria-label', 'カードを追加');
-  view.innerHTML = hintsHtml() + (state.tab === 'trade' ? tradeViewHtml() : state.tab === 'settings' ? easySettingsHtml() : inShelf ? easyShelfHtml() : easyHomeHtml());
+  view.innerHTML = hintsHtml() + (state.tab === 'history' ? historyViewHtml() : state.tab === 'settings' ? easySettingsHtml() : inShelf ? easyShelfHtml() : easyHomeHtml());
   if (inShelf) CardOcr.warm().catch(() => {}); // たなを開いたら、読み取りの部品を うらで先に読み込んでおく（Issue #48）
   fab.classList.toggle('low', inShelf && !fab.hidden && insideOf(folderById(state.binder.id)).layout === 'binder'); // マスの棚は、ページめくりの行の右に置く
   fitBinderPage();
@@ -465,7 +466,7 @@ function renderCore() {
     nav.innerHTML = NAV[state.mode].map(([tab, icon, label]) => `<button data-tab="${tab}"><span>${ic(icon)}</span>${label}</button>`).join('');
   }
   document.body.classList.toggle('easy', isEasy());
-  if (isEasy() && state.tab !== 'settings' && state.tab !== 'trade') state.tab = 'home'; // かんたんモードの画面は「たな」と「せってい」だけ
+  if (isEasy() && state.tab !== 'settings' && state.tab !== 'history') state.tab = 'home'; // かんたんモードの画面は「たな」「履歴」「せってい」だけ
   document.querySelectorAll('.tabbar button').forEach((b) =>
     b.classList.toggle('active', b.dataset.tab === state.tab));
   if (isEasy()) {
@@ -475,12 +476,12 @@ function renderCore() {
   // 設定画面と、バインダー表示中（ページ送りに重なるため）は「＋」を隠す
   // バインダーを開いているときの「＋」は、そのバインダーにカードを足す動きにする
   const inBinder = state.tab === 'home' && !!state.binder && !!folderById(state.binder.id);
-  $('#fab').hidden = state.tab === 'settings' || state.tab === 'trade';
+  $('#fab').hidden = state.tab === 'settings' || state.tab === 'history';
   $('#fab').dataset.action = inBinder ? 'add-in-binder' : 'new-card';
   $('#fab').setAttribute('aria-label', inBinder ? 'このバインダーにカードを追加' : 'カードを追加');
   const view = $('#view');
   const fn = state.tab === 'home' && state.binder ? viewBinder
-    : { home: viewHome, cards: viewCards, collection: viewCollection, trade: tradeViewHtml, settings: viewSettings }[state.tab];
+    : { home: viewHome, cards: viewCards, collection: viewCollection, history: historyViewHtml, settings: viewSettings }[state.tab];
   view.innerHTML = hintsHtml() + fn();
   histSync();
 }
@@ -746,10 +747,9 @@ function cardDetail(id) {
             <button type="button" data-action="detail-inc" aria-label="1枚増やす">＋</button>
           </div>
         </div>
-        <label class="check"><input type="checkbox" data-detail="trade" ${c.trade ? 'checked' : ''}> 🔁 交換に出す</label>
-        <label class="check"><input type="checkbox" data-detail="sell" ${c.sell ? 'checked' : ''}> 売る</label>
-        <label>メモ<textarea data-detail="memo" rows="2" maxlength="200" placeholder="交換の約束、入手した場所など">${esc(c.memo)}</textarea></label>
+        <label>メモ<textarea data-detail="memo" rows="2" maxlength="200" placeholder="入手した場所など">${esc(c.memo)}</textarea></label>
         ${oshiMarkHtml(c)}
+        ${cardHistoryHtml(c)}
         ${ref}
       </div>${foot}`);
   } else {
@@ -1714,12 +1714,22 @@ function refreshDupHint() {
 
 /* ---------- actions ---------- */
 // newPhoto＝新しく選んだ写真 {id, blob}。null（写真を外す）は card.photo = null で渡す
-async function saveCard(card, newPhoto = null, newSample = null) {
+// hist（Issue #108）：枚数が変わるときの履歴。{ reason, memo, id }。省略すると、増えたときは自動の理由（写真つきなら「撮って追加」、ほかは「＋で追加」）で残す。
+// false なら残さない（「元に戻す」）。減らすときは、減らすシートで選んだ理由（hist.reason）がなければ減らさない（理由なしに減らす道を作らない）
+async function saveCard(card, newPhoto = null, newSample = null, hist = undefined) {
   const before = cardById(card.id)?.photo ?? null;
   const beforeSample = cardById(card.id)?.sample ?? null;
   const prevQty = cardById(card.id)?.qty || 0;
   const doneBefore = doneShelves();
-  const saved = await Store.saveCard({ ...card, updatedAt: Date.now() }, newPhoto, newSample);
+  let entry = null;
+  if (card.qty < prevQty && hist !== false) {
+    if (Store.REASONS_DOWN.includes(hist?.reason)) entry = { id: hist.id || uid(), cardId: card.id, setId: card.setId, at: Date.now(), from: prevQty, to: card.qty, reason: hist.reason, memo: String(hist.memo || '').trim().slice(0, Store.LIMITS.historyMemo) };
+    else card = { ...card, qty: prevQty };
+  } else if (card.qty > prevQty && hist !== false) {
+    entry = { id: hist?.id || uid(), cardId: card.id, setId: card.setId, at: Date.now(), from: prevQty, to: card.qty, reason: hist?.reason || (newPhoto ? '撮って追加' : '＋で追加'), memo: '' };
+  }
+  const saved = await Store.saveCard({ ...card, updatedAt: Date.now() }, newPhoto, newSample, entry);
+  if (entry) state.history.unshift(entry);
   if (saved.photo !== before || saved.sample !== beforeSample) syncAssets(await Store.loadAssets()); // 写真・みほん画像が変わったときだけ、表示用 URL を作り直す
   const i = state.cards.findIndex((c) => c.id === saved.id);
   if (i >= 0) state.cards[i] = saved; else state.cards.push(saved);
@@ -1956,7 +1966,7 @@ async function saveScan(fd) {
   const more = !!target && ctx.kind !== 'detail' && target.qty > 0 && target.id !== ctx.cardId; // もう持っている番号は、まい数をふやす
   const c = { ...base, no, name: name || base.name || '', rarity: rarity || base.rarity || '', qty: more ? Math.min(999, base.qty + 1) : Math.max(1, base.qty || 0), wish: false };
   const first = !target && state.cards.length === 0;
-  try { await saveCard(c, { id: photo.id, blob: photo.blob }); } catch (err) { toast(err.message); return; }
+  try { await saveCard(c, { id: photo.id, blob: photo.blob }, null, { reason: '撮って追加' }); } catch (err) { toast(err.message); return; }
   if (first) offerA2hs();
   URL.revokeObjectURL(photo.url);
   scanDraft = null;
@@ -1975,6 +1985,7 @@ function cancelScan() {
 async function changeQty(id, d) {
   const c = cardById(id);
   if (!c) return;
+  if (d < 0) { reduceOpen(id); return; } // 減らすときは、理由を書くシートを通す（Issue #108）
   const qty = Math.max(0, c.qty + d);
   if (qty === c.qty) return;
   await saveCard({ ...c, qty });
@@ -2042,8 +2053,8 @@ async function onClick(e) {
     case 'stk-front': stkFront(); break;
     case 'stk-del': stkDelete(); break;
     case 'stk-undo': stkUndo(); break;
-    case 'easy-open': state.shelfMissing = false; state.shelfQ = ''; state.shelfSearch = false; state.shelfPage = 0; state.binder = { id, page: 0, show: 'all' }; render(); window.scrollTo(0, 0); break;
-    case 'easy-back': state.shelfQ = ''; state.shelfSearch = false; state.binder = null; render(); break;
+    case 'easy-open': state.shelfMissing = false; state.shelfQ = ''; state.shelfDupes = false; state.shelfSearch = false; state.shelfPage = 0; state.binder = { id, page: 0, show: 'all' }; render(); window.scrollTo(0, 0); break;
+    case 'easy-back': state.shelfQ = ''; state.shelfDupes = false; state.shelfSearch = false; state.binder = null; render(); break;
     case 'shelf-search-toggle': state.shelfSearch = !state.shelfSearch; if (!state.shelfSearch) state.shelfQ = ''; render(); if (state.shelfSearch) $('#shelf-q')?.focus(); break;
     case 'shelf-page-prev': shelfPage(-1); break;
     case 'shelf-page-next': shelfPage(1); break;
@@ -2071,15 +2082,14 @@ async function onClick(e) {
     case 'shelf-down': await shelfMove(id, 1); break;
     case 'shelf-delete': shelfDeleteAsk(id); break;
     case 'shelf-delete-go': await shelfDelete(id); break;
-    case 'undo-toast': if (!(await tradeGiveUndo())) shelfUndoDelete(); break;
-    case 'trade-keep': await tradeKeep(id, Number(el.dataset.d)); break;
-    case 'trade-give': await tradeGive(id); break;
-    case 'trade-open': tradeUi.open = tradeUi.open === id ? '' : id; render(); break;
-    case 'trade-sort': tradeUi.sort = el.dataset.v; render(); break;
-    case 'trade-filter-toggle': tradeUi.filterOpen = !tradeUi.filterOpen; render(); break;
-    case 'trade-send': tradeSendModal(); break;
-    case 'trade-copy': await copyText(tradeText(tradeList()), 'コピーしました'); break;
-    case 'trade-share': await tradeShare(); break;
+    case 'undo-toast': if (!(await historyUndo())) shelfUndoDelete(); break;
+    case 'reduce-step': reduceStep(Number(el.dataset.d)); break;
+    case 'reduce-reason': reduceReason(el.dataset.v); break;
+    case 'reduce-cancel': reduceCancel(); break;
+    case 'reduce-go': await reduceGo(); break;
+    case 'history-open': historyOpen(id); break;
+    case 'history-del': await historyDelete(el.dataset.hid); break;
+    case 'shelf-dupes': state.shelfDupes = !state.shelfDupes; state.shelfPage = 0; render(); break;
     case 'easy-card': easyCard(id); break;
     case 'sample-pick': samplePick(); break;
     case 'sample-ok': sampleOk(); break;
@@ -2182,7 +2192,7 @@ async function onClick(e) {
     case 'open-card': cardDetail(id); break;
     case 'edit-card': cardForm(cardById(id)); break;
     case 'detail-inc': await detailUpdate({ qty: Math.min(999, cardById(detailId).qty + 1) }); break;
-    case 'detail-dec': await detailUpdate({ qty: Math.max(0, cardById(detailId).qty - 1) }); break;
+    case 'detail-dec': reduceOpen(detailId); break; // 減らすときは、理由を書くシートを通す（Issue #108）
     case 'detail-wish': await detailUpdate({ wish: !cardById(detailId).wish }); break;
     case 'detail-got': { const c = cardById(detailId); await detailUpdate({ qty: Math.max(1, c.qty), wish: false }, `🎉 ${c.name} をゲット！`); break; }
     case 'clear-ref': await detailUpdate({ refPageUrl: '' }, '参考ページを消しました'); break;
@@ -2209,7 +2219,7 @@ async function onClick(e) {
       const form = $('#modal form');
       const c = cardById(form.dataset.id);
       if (!confirm(`「${c.name}」を削除しますか？`)) return;
-      await Store.deleteCard(c.id);
+      historyAfterDelete(await Store.deleteCard(c.id));
       state.cards = state.cards.filter((x) => x.id !== c.id);
       if (c.photo) syncAssets(await Store.loadAssets());
       closeModal(); toast('削除しました'); render();
@@ -2292,8 +2302,7 @@ async function onClick(e) {
 
 async function onChange(e) {
   const t = e.target;
-  if (t.dataset.tradeF) { tradeUi[t.dataset.tradeF] = t.value; render(); return; }
-  if (t.dataset.tradeMark) { await tradeSave(t.dataset.id, { [t.dataset.tradeMark]: t.checked }); return; }
+  if (t.dataset.histF) { historyUi[t.dataset.histF] = t.value; render(); return; }
   if (t.dataset.collFilter && t.tagName === 'SELECT') {
     state.coll[t.dataset.collFilter] = t.value;
     if (t.dataset.collFilter === 'setId') { state.coll.group = ''; state.coll.rarity = ''; }
@@ -2376,7 +2385,7 @@ async function onChange(e) {
     await pickSample(file);
     return;
   }
-  if (t.dataset.action === 'shelf-order') { const f = state.binder && folderById(state.binder.id); if (f) await shelfSetOrder(f, t.value === 'free' ? 'free' : 'auto'); return; }
+  if (t.dataset.action === 'shelf-order') { const f = state.binder && folderById(state.binder.id); if (f) await shelfSetOrder(f, t.value === 'free' || t.value === 'qty' ? t.value : 'auto'); return; }
   if (t.dataset.action === 'shelf-sort-by') { const [sort, dir] = t.value.split(':'); state.shelfPage = 0; await saveView({ sort, dir }); return; }
   if (t.dataset.action === 'deco-in-photo' && t.files[0]) {
     const file = t.files[0];
@@ -2460,10 +2469,10 @@ async function onChange(e) {
     } catch (err) { toast(err.message || '写真を保存できませんでした。もう一度ためしてください'); }
     return;
   }
-  if (t.dataset.detail === 'memo' || t.dataset.detail === 'trade' || t.dataset.detail === 'sell') {
+  if (t.dataset.detail === 'memo') {
     const c = cardById(detailId);
     if (!c) return;
-    await saveCard(t.dataset.detail === 'memo' ? { ...c, memo: t.value.trim() } : { ...c, [t.dataset.detail]: t.checked });
+    await saveCard({ ...c, memo: t.value.trim() });
     render();
     toast('保存しました');
     return;
@@ -2503,6 +2512,7 @@ async function onChange(e) {
 function onInput(e) {
   const t = e.target;
   if (t.closest?.('#bulk-list')) { bulkEdit(t); return; }
+  if (t.dataset.reduce === 'memo') { reduceMemo(t.value); return; }
   if (t.id === 'shelf-q') { state.shelfQ = t.value; state.shelfPage = 0; refreshShelfList(); return; }
   if (t.name === 'name' && t.closest('[data-form=folder]')) refreshFolderPreview();
   if (easyDraft && t.closest('[data-form=easy-add]')) { // 自分で書いた欄は、読み取りで上書きしない
@@ -2618,10 +2628,13 @@ async function onSubmit(e) {
     const np = pendingPhoto?.blob ? { id: pendingPhoto.id, blob: pendingPhoto.blob } : null;
     if (pendingPhoto === null) c.photo = null;
     const first = !old && state.cards.length === 0;
+    const wantQty = c.qty;
+    if (old && wantQty < old.qty) c.qty = old.qty; // 減らすときは、ほかの変更だけ先に保存して、かならず「減らす」シートを通す（Issue #108）
     try { await saveCard(c, np); } catch (err) { toast(err.message); return; }
     if (first) offerA2hs();
     setPendingPhoto(undefined);
     closeModal(); toast(old && !form.dataset.adding ? '保存しました' : `「${c.name || c.no || 'カード'}」を登録しました`); render();
+    if (old && wantQty < old.qty) reduceOpen(old.id, wantQty);
   }
 }
 

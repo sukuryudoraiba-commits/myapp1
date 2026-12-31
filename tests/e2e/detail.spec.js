@@ -77,10 +77,9 @@ test('所持：枚数の＋／−・メモ・交換に出す・写真の変更�
   await page.locator('textarea[data-detail=memo]').fill('ともだちと交換');
   await page.locator('textarea[data-detail=memo]').blur();
   await expect(page.locator('#toast')).toContainText('保存しました');
-  await page.locator('input[data-detail=trade]').check();
-  await expect(page.locator('input[data-detail=trade]')).toBeChecked();
+  await expect(page.locator('input[data-detail=trade]')).toHaveCount(0); // 交換・売却の印は外した（Issue #108）
   // 保存が終わるのを待ってから、つぎの操作へ
-  await expect.poll(() => page.evaluate(async () => (await Store.exportData()).owned.some((o) => o.trade && o.memo === 'ともだちと交換'))).toBe(true);
+  await expect.poll(() => page.evaluate(async () => (await Store.exportData()).owned.some((o) => o.memo === 'ともだちと交換'))).toBe(true);
 
   // 写真（テスト用の小さな画像をその場で作って選ぶ）
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
@@ -94,12 +93,17 @@ test('所持：枚数の＋／−・メモ・交換に出す・写真の変更�
   await page.locator('.pocket.own').click();
   await expect(page.locator('#dqty')).toHaveText('×2');
   await expect(page.locator('textarea[data-detail=memo]')).toHaveValue('ともだちと交換');
-  await expect(page.locator('input[data-detail=trade]')).toBeChecked();
   await expect(page.locator('#dphoto')).toHaveAttribute('style', /background-image/);
 
-  // −で0枚にすると、持っていない表示になる
+  // −で0枚にすると、持っていない表示になる（減らすときは理由を書くシートを通る）
   await page.getByRole('button', { name: '1枚減らす' }).click();
+  await page.click('#reduce-reasons [data-v="あげた"]');
+  await page.click('#reduce-go');
   await page.getByRole('button', { name: '1枚減らす' }).click();
+  await expect(page.locator('#reduce-count')).toHaveText('1枚 → 0枚');
+  await page.click('#reduce-reasons [data-v="なくした"]');
+  await page.click('#reduce-go');
+  await page.locator('.pocket.empty').first().click();
   await expect(page.locator('#search-link')).toBeVisible();
   expect(w.errors).toEqual([]);
 });

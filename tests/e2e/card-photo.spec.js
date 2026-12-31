@@ -202,7 +202,7 @@ test('v2 の写真（dataURL）は起動時に Blob へ変わり、変換でき�
   await page.click('[data-tab=cards]');
   await expect(page.locator('.tile')).toHaveCount(5);
   const d = await dump(page);
-  expect(d.version).toBe(5);
+  expect(d.version).toBe(6); // v6：枚数の履歴 history を足した（Issue #108）
   expect(d.assets).toHaveLength(1);
   expect(d.assets[0]).toMatchObject({ kind: 'photo' });
   expect(d.assets[0]).toMatchObject({ isBlob: true, type: 'image/png' });

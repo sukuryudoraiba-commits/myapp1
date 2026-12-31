@@ -11,6 +11,13 @@ test.beforeEach(async ({ page }) => {
   page.on('dialog', (d) => d.accept());
 });
 
+// 「−」を押して、「減らす」シートで理由を選んで減らす（Issue #108）
+async function reduceBy(page, reason = 'その他') {
+  await page.click('[data-action=easy-dec]');
+  await page.click(`#reduce-reasons [data-v="${reason}"]`);
+  await page.click('#reduce-go');
+}
+
 // テスト内で小さな画像を作る
 async function makeImg(page, color = '#d33') {
   const b64 = await page.evaluate((color) => {
@@ -81,12 +88,12 @@ async function expectGrownUpWords(page, label, strip = []) {
   expect(kids, `${label}：ひらがなだけの文`).toEqual([]);
 }
 
-test('はじめは かんたんモード：下のタブは「マイ棚」「交換・売却」「設定」。ホームは「マイ棚」', async ({ page }) => {
+test('はじめは かんたんモード：下のタブは「マイ棚」「履歴」「設定」。ホームは「マイ棚」', async ({ page }) => {
   const w = watch(page);
   await page.goto('/');
   await expect(page.locator('body')).toHaveClass(/easy/);
   const tabs = page.locator('.tabbar button');
-  await expect(tabs).toHaveText(['マイ棚', '交換・売却', '設定']);
+  await expect(tabs).toHaveText(['マイ棚', '履歴', '設定']);
   await expect(page.locator('#view h2').first()).toHaveText('マイ棚');
   await expect(page.locator('[data-action=easy-new-shelf]')).toContainText('＋ 棚を作る');
   await expect(page.locator('#easy-first')).toContainText('最初の棚を作りましょう');
@@ -211,19 +218,21 @@ test('カードを見る：ふつうのフォーム（枚数・名前・番号�
   await page.click('[data-action=easy-inc]');
   await page.click('[data-action=easy-inc]');
   await expect(page.locator('#easy-qty')).toHaveText('3枚');
-  await page.click('[data-action=easy-dec]');
+  await reduceBy(page); // 減らすときは「減らす」シート（Issue #108）。理由を選んで減らす
   await expect(page.locator('#easy-qty')).toHaveText('2枚');
-  await page.click('[data-action=easy-dec]');
+  await reduceBy(page);
   await expect(page.locator('#easy-qty')).toHaveText('1枚');
   await expectGrownUpWords(page, 'カード', ['ひかるうさぎ', 'ねむりねこ']);
 
-  // 1枚 → 0 にしようとすると確認が出る。断ると、そのまま
+  // 1枚 → 0 にしようとしてもシートが出る。やめると、そのまま（削除の確認は出ない）
   page.removeAllListeners('dialog');
   const asked = [];
   page.on('dialog', (d) => { asked.push(d.message()); d.dismiss(); });
   await page.click('[data-action=easy-dec]');
+  await expect(page.locator('#reduce-count')).toHaveText('1枚 → 0枚');
+  await page.click('[data-action=reduce-cancel]');
   await expect(page.locator('#easy-qty')).toHaveText('1枚');
-  expect(asked).toEqual(['このカードを削除しますか？']);
+  expect(asked).toEqual([]);
 
   // 名前・番号・レアリティを直す
   await page.fill('#modal input[data-easy=name]', 'きらきらうさぎ');
@@ -254,11 +263,11 @@ test('カードを見る：ふつうのフォーム（枚数・名前・番号�
   await page.locator('.etile:not(.eadd)').nth(1).click();
   await expect(page.locator('#easy-cards')).toContainText('きらきらうさぎ');
 
-  // 0 にして確認 → はい で消える
+  // 0 にする：理由を書いて減らすと、棚から見えなくなる（カードの情報は残る）
   page.removeAllListeners('dialog');
   page.on('dialog', (d) => { asked.push(d.message()); d.accept(); });
   await page.locator('.ecard').click();
-  await page.click('[data-action=easy-dec]');
+  await reduceBy(page);
   await expect(page.locator('#modal')).toBeHidden();
   await expect(page.locator('#easy-empty')).toBeVisible();
 
@@ -269,7 +278,7 @@ test('カードを見る：ふつうのフォーム（枚数・名前・番号�
   await page.click('[data-action=easy-del]');
   await expect(page.locator('#easy-empty')).toBeVisible();
   await expect(page.locator('#toast')).toHaveText('削除しました');
-  expect(asked).toEqual(['このカードを削除しますか？', 'このカードを削除しますか？', 'このカードを削除しますか？']);
+  expect(asked).toEqual(['このカードを削除しますか？']); // 「削除」ボタンの1回だけ（0枚にするのは、削除ではなく減らすシート）
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });
@@ -481,7 +490,7 @@ test('詳細モードに切りかえても、データはそのまま。もど�
 
   await page.check('#mode-box input[data-action=mode-toggle]');
   await expect(page.locator('body')).not.toHaveClass(/easy/);
-  await expect(page.locator('.tabbar button')).toHaveText(['ホーム', 'カード', 'コレクション', '交換・売却', '設定']);
+  await expect(page.locator('.tabbar button')).toHaveText(['ホーム', 'カード', 'コレクション', '履歴', '設定']);
   await expect(page.locator('#mode-box input')).toBeChecked();
   // 今の画面：バインダーの棚に、同じ名前のバインダーがある。カードも見える
   await page.click('[data-tab=home]');
