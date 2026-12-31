@@ -1548,17 +1548,22 @@ function folderForm(folder) {
     <form class="form" data-form="folder" data-id="${f.id}">
       <div class="preview" id="folder-preview"></div>
       <label>バインダーの名前<input name="name" required maxlength="40" value="${esc(f.name)}" placeholder="例：おきにいり"></label>
-      <div class="field"><span>アイコン</span>
+      <div class="field" id="folder-images">
+        <label class="btn primary block filebtn">${ic('image')} 表紙の画像を選ぶ<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-action="cover-image" class="vh"></label>
+        <label class="btn primary block filebtn">${ic('image')} アイコンの画像を選ぶ<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-action="icon-image" class="vh"></label>
+        <p class="muted">この端末の中だけで使われ、共有されません。</p>
+      </div>
+      <div class="field"><span>1ページのポケット数</span>
+        <div class="pockets">${Store.FOLDER_POCKETS.map((n) => `<label class="chip"><input type="radio" name="pockets" value="${n}" ${n === f.pocketsPerPage ? 'checked' : ''}> ${n}</label>`).join('')}</div>
+      </div>
+      <details class="field more" id="folder-look-more"><summary>さらに細かく</summary>
+      <div class="field"><span>アイコンのマーク</span>
         <div class="swatches" id="icon-pane">${swatchHtml('none', '', 'マークなし', '', 'なし')}${Store.FOLDER_EMOJIS.map((e) => swatchHtml('emoji', e, e, '', e)).join('')}</div>
       </div>
       <div class="field"><span>スタンプを作る（形・色・文字）</span>
         <div class="swatches" id="shape-pane">${Store.STAMP_SHAPES.map((sh) => swatchHtml('shape', sh, 'スタンプの形：' + SHAPE_NAMES[sh], '', stampHtml({ shape: sh, color: '#8a7b86', text: '' }))).join('')}</div>
         <div class="swatches" id="stampcolor-pane">${Store.STAMP_COLORS.map((c, i) => swatchHtml('stampcolor', c, 'スタンプの色：' + STAMP_COLOR_NAMES[i], `background:${c}`)).join('')}</div>
         <input name="stamptext" maxlength="2" autocomplete="off" placeholder="中の文字（1〜2字）" value="${esc(folderDraft.stamp.text)}" aria-label="スタンプの中の文字">
-      </div>
-      <div class="field"><span>アイコンに自分の画像を使う（正方形に切り抜きます）</span>
-        <label class="btn filebtn">画像を選ぶ<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-action="icon-image" class="vh"></label>
-        <p class="muted">この端末の中だけで使われ、共有されません。</p>
       </div>
       <div class="field"><span>表紙の色</span>
         <div class="swatches" id="color-pane">${Store.FOLDER_COLORS.map((c, i) => swatchHtml('color', c, '単色：' + COLOR_NAMES[i], `background:${c}`)).join('')}</div>
@@ -1571,13 +1576,7 @@ function folderForm(folder) {
         <span>柄のベースの色</span>
         <div class="swatches" id="pbase-pane">${Store.FOLDER_COLORS.map((c, i) => swatchHtml('pbase', c, '柄のベースの色：' + COLOR_NAMES[i], `background:${c}`)).join('')}</div>
       </div>
-      <div class="field"><span>表紙に自分の画像を使う（小さくして保存します）</span>
-        <label class="btn filebtn">画像を選ぶ<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-action="cover-image" class="vh"></label>
-        <p class="muted">この端末の中だけで使われ、共有されません。</p>
-      </div>
-      <div class="field"><span>1ページのポケット数</span>
-        <div class="pockets">${Store.FOLDER_POCKETS.map((n) => `<label class="chip"><input type="radio" name="pockets" value="${n}" ${n === f.pocketsPerPage ? 'checked' : ''}> ${n}</label>`).join('')}</div>
-      </div>
+      </details>
       <details class="field more" id="folder-more"><summary>くわしい設定（1つのバインダーに、いくつもの${termH()}を入れる）</summary>
         <span>入れる${termH()}（いくつでも）</span>
         ${state.sets.length ? `<div class="checks">${state.sets.map((s) => `<label class="check"><input type="checkbox" name="catalogIds" value="${esc(s.id)}" ${f.catalogIds.includes(s.id) ? 'checked' : ''}> ${esc(s.name)}</label>`).join('')}</div>`
@@ -1593,7 +1592,7 @@ function folderForm(folder) {
     </form>
   `);
   refreshFolderPreview();
-  $('#modal input[name=name]').focus();
+  if (!folder) $('#modal input[name=name]').focus(); // 編集のときは、キーボードで画像のボタンが隠れないように、名前へ移さない
 }
 
 // 選んだ内容を、上のプレビューと選択マークにすぐ反映する

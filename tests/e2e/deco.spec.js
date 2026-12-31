@@ -56,6 +56,7 @@ test('かざる：いろ・もよう・マークが プレビューと たなの
   const text = await page.locator('#modal').innerText();
   for (const bad of ['バインダー', '弾', 'カタログ', 'フォルダ']) expect(text).not.toContain(bad);
 
+  await page.click('#deco-cover-more summary'); // 「さらに細かく」は、いつも閉じている
   await page.click('[aria-label="いろ：きいろ"]');
   expect(await bg(previewCover(page))).toContain('255, 216, 138');
   await page.click('[aria-label="グラデーション2"]');
@@ -97,6 +98,7 @@ test('かざる：やめると元のまま', async ({ page }) => {
   const mark = await tileCover(page).locator('.ic').innerText();
   await page.click('[data-action=easy-open]');
   await page.click('[data-action=deco-open]');
+  await page.click('#deco-cover-more summary'); // 「さらに細かく」は、いつも閉じている
   await page.click('[aria-label="いろ：くろ"]');
   await page.click('[aria-label="マーク：🍓"]');
   await page.click('#modal [data-action=close]');

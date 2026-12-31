@@ -88,7 +88,7 @@ function decoForm(fid) {
           <div class="field" id="deco-in-dimbox" hidden><span>画像の暗さ</span>
             <div class="inseg" id="deco-in-dim" role="group" aria-label="画像の暗さ">${DIM_CHOICES.map(([v, l]) => `<button type="button" class="btn" data-action="deco-in-dim" data-v="${v}" aria-pressed="false">${l}</button>`).join('')}</div>
           </div>
-          <details class="field more" id="deco-in-more"${decoDraft.inside.bg.type !== 'image' && decoDraft.inside.bg.type !== 'none' ? ' open' : ''}><summary>さらに細かく</summary>
+          <details class="field more" id="deco-in-more"><summary>さらに細かく</summary>
           <div class="field"><span>背景</span>
             <div class="swatches" id="deco-in-bg">${insBtn('deco-in-bg', 'none', '', 'なし', '', ic('none'))}${Store.FOLDER_COLORS.map((c, i) => insBtn('deco-in-bg', 'color', c, '背景のいろ：' + COLOR_NAMES[i], `background:${c}`)).join('')}${
               GRADS.map(([a, b], i) => insBtn('deco-in-bg', 'gradient', String(i), '背景のグラデーション' + (i + 1), `background:linear-gradient(135deg,${a},${b})`)).join('')}</div>
@@ -117,7 +117,7 @@ function decoForm(fid) {
               : '<p class="muted" id="deco-nocards">写真のあるカードがまだありません</p>'}
             <button type="button" class="btn decofile" data-action="deco-unimage" id="deco-unimage" hidden>画像を外す</button>
           </div>
-          <details class="field more" id="deco-cover-more"${f.cover.type !== 'image' ? ' open' : ''}><summary>さらに細かく</summary>
+          <details class="field more" id="deco-cover-more"><summary>さらに細かく</summary>
           <div class="field"><span>色</span>
             <div class="swatches" id="deco-colors">${Store.FOLDER_COLORS.map((c, i) => decoBtn('color', c, 'いろ：' + COLOR_NAMES[i], `background:${c}`)).join('')}${
               GRADS.map(([a, b], i) => decoBtn('grad', String(i), 'グラデーション' + (i + 1), `background:linear-gradient(135deg,${a},${b})`)).join('')}</div>

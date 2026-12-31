@@ -348,6 +348,7 @@ test('カードのふち：なし・白ふち・きらきら・パステル（�
   const want = pastel(cover.value);
   expect((await look()).shadow).toContain(`rgb(${want.join(', ')}) 0px 0px 0px 3px`);
   await page.click('[data-action=deco-open]');
+  await page.click('#deco-cover-more summary'); // 「さらに細かく」は、いつも閉じている
   await page.click('#deco-cover-pane [aria-label="いろ：みずいろ"]'); // 表紙の色（表紙のタブ）
   await saveDeco(page);
   const cover2 = await page.evaluate(() => state.folders[0].cover);

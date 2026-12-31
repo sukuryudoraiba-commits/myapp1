@@ -26,7 +26,7 @@ async function openDeco(page) {
 }
 const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
-test('表紙：いちばん上が大きな「画像を選ぶ」。色の棚は「さらに細かく」が最初から開いている', async ({ page }) => {
+test('表紙：いちばん上が大きな「画像を選ぶ」。色の棚でも「さらに細かく」は閉じている', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   const w = watch(page);
   await openDeco(page);
@@ -35,7 +35,8 @@ test('表紙：いちばん上が大きな「画像を選ぶ」。色の棚は�
   const first = await page.locator('#deco-cover-pane').evaluate((p) => p.querySelector('label, button, summary').textContent.trim());
   expect(first).toContain('画像を選ぶ');
   expect((await main.boundingBox()).width).toBeGreaterThan(250);
-  await expect(page.locator('#deco-cover-more')).toHaveJSProperty('open', true);
+  await expect(page.locator('#deco-cover-more')).toHaveJSProperty('open', false);
+  await expect(page.locator('[aria-label="いろ：きいろ"]')).toBeHidden();
   await expect(page.locator('#deco-cover-more summary')).toHaveText('さらに細かく');
   await expect(page.locator('#deco-unimage')).toBeHidden();
   expect(await noHScroll(page)).toBe(true);
@@ -44,6 +45,7 @@ test('表紙：いちばん上が大きな「画像を選ぶ」。色の棚は�
 
 test('表紙：画像にすると「さらに細かく」は閉じ、色は見えない。開くと今までどおり選べて保存される。「画像を外す」で前の色に戻る', async ({ page }) => {
   await openDeco(page);
+  await page.click('#deco-cover-more summary'); // 「さらに細かく」は、いつも閉じている
   await page.click('[aria-label="いろ：きいろ"]');
   await page.setInputFiles('#deco-cover-pane input[data-action=deco-photo]', await makeImg(page));
   await expect(page.locator('#deco-unimage')).toBeVisible();
@@ -113,7 +115,7 @@ test('棚の中：「背景の画像を選ぶ」とバインダー／ふつう�
   expect(ins.bg.type).toBe('color');
 });
 
-test('棚の中：背景が色の棚は「さらに細かく」が最初から開いている。ダークモードでも読める', async ({ page }) => {
+test('棚の中：背景が色の棚でも「さらに細かく」は閉じている。ダークモードでも読める', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await openDeco(page);
   await page.click('[data-action=deco-where][data-v=inside]');
@@ -123,7 +125,7 @@ test('棚の中：背景が色の棚は「さらに細かく」が最初から�
   await expect(page.locator('#modal')).toBeHidden();
   await page.click('[data-action=deco-open]');
   await page.click('[data-action=deco-where][data-v=inside]');
-  await expect(page.locator('#deco-in-more')).toHaveJSProperty('open', true);
+  await expect(page.locator('#deco-in-more')).toHaveJSProperty('open', false);
   const col = await page.locator('#deco-in-more summary').evaluate((e) => { const c = getComputedStyle(e).color.match(/\d+/g).map(Number); return (c[0] + c[1] + c[2]) / 3; });
   expect(col).toBeGreaterThan(128); // 暗い背景の上で、文字が明るい
 });

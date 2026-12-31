@@ -99,6 +99,7 @@ test('新しい棚にはマークが出ない（色だけ）。デコで「な�
   // マークを選ぶ → 「なし」にもどす
   await page.click('[data-action=easy-open]');
   await page.click('[data-action=deco-open]');
+  await page.click('#deco-cover-more summary'); // 「さらに細かく」は、いつも閉じている
   await page.click('[aria-label="マーク：🌸"]');
   await expect(page.locator('#deco-preview .cover .ic')).toHaveText('🌸');
   await page.click('[data-action=deco-none]');
@@ -110,6 +111,7 @@ test('新しい棚にはマークが出ない（色だけ）。デコで「な�
   await expect(ic).toHaveText('🌸');
   await page.click('[data-action=easy-open]');
   await page.click('[data-action=deco-open]');
+  await page.click('#deco-cover-more summary'); // 「さらに細かく」は、いつも閉じている
   await page.click('[data-action=deco-none]');
   await page.click('[data-action=deco-save]');
   await page.click('[data-action=easy-back]');

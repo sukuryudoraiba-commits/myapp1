@@ -79,6 +79,8 @@ test('見た目はバインダーの編集で。1つのバインダーに複数�
   await page.locator('.shelf .binder:not(.add) .open').click();
   await page.click('[data-action=edit-folder]');
   await expect(page.locator('#modal h3')).toHaveText('バインダーを編集');
+  await expect(page.locator('#icon-pane')).toBeHidden();
+  await page.click('#folder-look-more summary'); // 色・マークなどは「さらに細かく」の中
   await expect(page.locator('#icon-pane')).toBeVisible();
   await expect(page.locator('#color-pane')).toBeVisible();
   await expect(page.locator('input[name=pockets]')).toHaveCount(4);
@@ -98,6 +100,7 @@ test('古いデータ：どのバインダーにも入っていない弾にだ�
   await page.locator('.shelf .binder:not(.add) .open').first().click();
   await page.click('[data-action=edit-folder]');
   await page.fill('input[name=name]', 'おきにいり');
+  await page.click('#folder-look-more summary'); // 色・マークなどは「さらに細かく」の中
   await page.click('#icon-pane .sw >> nth=3');
   await page.locator('#modal button.primary').click();
   await page.click('[data-action=close-folder]');

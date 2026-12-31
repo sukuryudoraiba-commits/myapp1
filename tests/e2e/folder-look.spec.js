@@ -50,6 +50,7 @@ test('スタンプ：形4・色6・文字1〜2字。文字はエスケープさ�
   await expect(page.locator('#shape-pane .sw')).toHaveCount(4);
   await expect(page.locator('#stampcolor-pane .sw')).toHaveCount(6);
 
+  await page.click('#folder-look-more summary'); // 色・マークなどは「さらに細かく」の中
   await page.click('#shape-pane .sw >> nth=2');
   await page.click('#stampcolor-pane .sw >> nth=3');
   await page.fill('input[name=stamptext]', '<b>x');
@@ -81,6 +82,7 @@ test('表紙の柄：4種とベースの色。バインダーの背景にも使�
   await expect(page.locator('#pattern-pane .sw')).toHaveCount(4);
   await expect(page.locator('#pbase-pane .sw')).toHaveCount(6);
 
+  await page.click('#folder-look-more summary'); // 色・マークなどは「さらに細かく」の中
   for (let i = 0; i < 4; i++) {
     await page.click(`#pattern-pane .sw >> nth=${i}`);
     await expect(page.locator('#folder-preview .cover')).toHaveCSS('background-image', /gradient/);
@@ -155,6 +157,7 @@ test('自分の画像：アイコンは正方形に切り抜き、表紙は縮�
 
   // 絵文字に変えて保存すると、使われなくなった画像は消える（URL も revoke される）
   await page.click('[data-action=edit-folder]');
+  await page.click('#folder-look-more summary'); // 色・マークなどは「さらに細かく」の中
   await page.click('#icon-pane .sw >> nth=0');
   await page.click('#color-pane .sw >> nth=0');
   await save(page);
@@ -253,6 +256,7 @@ test('360px 幅で横スクロールが出ない（編集画面・ダークモ�
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/');
   await startFolder(page, 'せま');
+  await page.click('#folder-look-more summary'); // 色・マークなどは「さらに細かく」の中
   await page.click('#shape-pane .sw >> nth=3');
   await page.fill('input[name=stamptext]', 'あい');
   const over = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth || document.querySelector('#modal .sheet').scrollWidth > document.querySelector('#modal .sheet').clientWidth);
@@ -260,4 +264,28 @@ test('360px 幅で横スクロールが出ない（編集画面・ダークモ�
   await save(page);
   const over2 = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   expect(over2).toBe(false);
+});
+
+test('編集画面：「表紙の画像」「アイコンの画像」が主役で、最初から見える。色・マーク・スタンプは「さらに細かく」を開いたときだけ', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const w = watch(page);
+  await page.goto('/');
+  await startFolder(page, 'がぞう');
+  await save(page);
+  await page.click('.shelf .binder:not(.add) .open');
+  await page.click('[data-action=edit-folder]');
+  await expect(page.locator('#modal h3')).toHaveText('バインダーを編集');
+  for (const t of ['表紙の画像を選ぶ', 'アイコンの画像を選ぶ']) {
+    const b = page.locator('#folder-images label.btn.primary', { hasText: t });
+    await expect(b).toBeInViewport({ ratio: 1 });
+    expect((await b.boundingBox()).width).toBeGreaterThan(250);
+  }
+  // キーボードが出て画像のボタンが隠れないように、名前の欄には移らない
+  await expect(page.locator('#modal input[name=name]')).not.toBeFocused();
+  await expect(page.locator('#folder-look-more')).toHaveJSProperty('open', false);
+  for (const id of ['#icon-pane', '#shape-pane', '#color-pane', '#grad-pane', '#pattern-pane']) await expect(page.locator(id)).toBeHidden();
+  await page.click('#folder-look-more summary');
+  for (const id of ['#icon-pane', '#shape-pane', '#color-pane', '#grad-pane', '#pattern-pane']) await expect(page.locator(id)).toBeVisible();
+  expect(w.errors).toEqual([]);
+  expect(w.external).toEqual([]);
 });

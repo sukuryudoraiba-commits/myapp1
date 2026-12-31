@@ -37,6 +37,7 @@ test('バインダーの見た目を編集すると棚に並び、プレビュ�
 
   // プレビューに即反映
   await expect(page.locator('#folder-preview .nm')).toHaveText('おきにいり');
+  await page.click('#folder-look-more summary'); // 色・マークなどは「さらに細かく」の中
   await page.click('#icon-pane .sw >> nth=4');
   await expect(page.locator('#folder-preview .ic')).toHaveText('👑');
   await page.click('#color-pane .sw >> nth=2');
@@ -113,6 +114,7 @@ test('バインダーを編集でき、削除しても弾とカードは消え�
   await page.click('.binder .open');
   await page.click('[data-action=edit-folder]');
   await page.fill('input[name=name]', 'あたらしい名前');
+  await page.click('#folder-look-more summary'); // 色・マークなどは「さらに細かく」の中
   await page.click('#color-pane .sw >> nth=0');
   await page.locator('#modal button.primary').click();
   await expect(page.locator('.btitle')).toContainText('あたらしい名前');

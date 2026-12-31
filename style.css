@@ -126,6 +126,7 @@ h2 { font-size: 16px; margin: 20px 0 10px; display: flex; align-items: center; j
 details.more > summary { cursor: pointer; font-weight: 600; font-size: 16px; min-height: 48px; display: flex; align-items: center; margin-bottom: 8px; }
 .h2-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: -2px 0 10px; }
 .btn.block { width: 100%; }
+.form #folder-images label.btn.primary { color: var(--on-pink, #fff); } /* フォームの見出しの文字色で上書きされないように */
 /* file input は display:none にせず、見えないだけで押せる形にする（iPhone の Safari などで開けるように） */
 .filebtn { position: relative; overflow: hidden; cursor: pointer; text-align: center; color: var(--text); display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
 .filebtn:focus-within { outline: 2px solid var(--pink); outline-offset: 2px; }
