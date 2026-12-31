@@ -164,6 +164,7 @@ test('表紙と同じ画像を使う：1タップで背景になり、表紙を�
 
   // 表紙を色にしても、背景の画像は残る
   await page.click('[data-action=deco-open]');
+  await page.click('#deco-cover-more summary'); // 画像の表紙は「さらに細かく」が閉じている（#112）
   await page.click('[data-action=deco-color]');
   await saveDeco(page);
   const g = await page.evaluate(() => state.folders[0]);
@@ -188,6 +189,7 @@ test('表紙と同じ画像の背景を外しても、表紙は残る', async ({
   await saveDeco(page);
   await page.click('[data-action=deco-open]');
   await page.click('[data-action=deco-where][data-v=inside]');
+  await page.click('#deco-in-more summary'); // 背景が画像のときは閉じている（#112）
   await page.click('#deco-inside-pane [aria-label="なし"]');
   await saveDeco(page);
   const f = await page.evaluate(() => state.folders[0]);

@@ -74,6 +74,21 @@ function decoForm(fid) {
       <div class="decoscroll" id="deco-scroll">
         <p class="muted" id="deco-inside-note" hidden>棚の中の背景に貼れます。カードは、いつも通り押せます。</p>
         <div id="deco-inside-pane" hidden>
+          <div class="field">
+            <label class="btn primary filebtn decofile">${ic('image')} 背景の画像を選ぶ<input type="file" accept="image/*" data-action="deco-in-photo" class="vh" id="deco-in-photo"></label>
+            <button type="button" class="btn decofile" data-action="deco-in-samecover" id="deco-in-samecover" hidden>表紙と同じ画像を使う</button>
+            <p class="muted">この端末の中だけで使われます。</p>
+          </div>
+          <div class="field"><span>ページの見た目</span>
+            <div class="inseg" id="deco-in-layout" role="group" aria-label="ページの見た目">
+              <button type="button" class="btn" data-action="deco-in-layout" data-v="binder" aria-pressed="false">バインダー</button>
+              <button type="button" class="btn" data-action="deco-in-layout" data-v="list" aria-pressed="false">ふつう</button>
+            </div>
+          </div>
+          <div class="field" id="deco-in-dimbox" hidden><span>画像の暗さ</span>
+            <div class="inseg" id="deco-in-dim" role="group" aria-label="画像の暗さ">${DIM_CHOICES.map(([v, l]) => `<button type="button" class="btn" data-action="deco-in-dim" data-v="${v}" aria-pressed="false">${l}</button>`).join('')}</div>
+          </div>
+          <details class="field more" id="deco-in-more"${decoDraft.inside.bg.type !== 'image' && decoDraft.inside.bg.type !== 'none' ? ' open' : ''}><summary>さらに細かく</summary>
           <div class="field"><span>背景</span>
             <div class="swatches" id="deco-in-bg">${insBtn('deco-in-bg', 'none', '', 'なし', '', ic('none'))}${Store.FOLDER_COLORS.map((c, i) => insBtn('deco-in-bg', 'color', c, '背景のいろ：' + COLOR_NAMES[i], `background:${c}`)).join('')}${
               GRADS.map(([a, b], i) => insBtn('deco-in-bg', 'gradient', String(i), '背景のグラデーション' + (i + 1), `background:linear-gradient(135deg,${a},${b})`)).join('')}</div>
@@ -81,19 +96,6 @@ function decoForm(fid) {
             <div class="swatches" id="deco-in-patterns">${Store.COVER_PATTERNS.map((pt) => insBtn('deco-in-bg', 'pattern', pt, '背景のもよう：' + PATTERN_NAMES[pt], coverStyle({ type: 'pattern', value: '#ffb3d1', pattern: pt }))).join('')}</div>
             <span>模様の色</span>
             <div class="swatches" id="deco-in-pbase">${Store.FOLDER_COLORS.map((c, i) => `<button type="button" class="sw dsw" data-action="deco-in-pbase" data-v="${esc(c)}" style="background:${c}" aria-label="${esc('背景のもようの いろ：' + COLOR_NAMES[i])}" aria-pressed="false"></button>`).join('')}</div>
-            <span>自分の写真</span>
-            <label class="btn filebtn decofile">${ic('image')} 写真から選ぶ<input type="file" accept="image/*" data-action="deco-in-photo" class="vh" id="deco-in-photo"></label>
-            <button type="button" class="btn" data-action="deco-in-samecover" id="deco-in-samecover" hidden>表紙と同じ画像を使う</button>
-            <p class="muted">この端末の中だけで使われます。</p>
-          </div>
-          <div class="field" id="deco-in-dimbox" hidden><span>画像の暗さ</span>
-            <div class="inseg" id="deco-in-dim" role="group" aria-label="画像の暗さ">${DIM_CHOICES.map(([v, l]) => `<button type="button" class="btn" data-action="deco-in-dim" data-v="${v}" aria-pressed="false">${l}</button>`).join('')}</div>
-          </div>
-          <div class="field"><span>ページの見た目</span>
-            <div class="inseg" id="deco-in-layout" role="group" aria-label="ページの見た目">
-              <button type="button" class="btn" data-action="deco-in-layout" data-v="list" aria-pressed="false">ふつう</button>
-              <button type="button" class="btn" data-action="deco-in-layout" data-v="binder" aria-pressed="false">バインダー</button>
-            </div>
           </div>
           <div class="field"><span>1ページのマスの数</span>
             <div class="inseg" id="deco-in-pocket" role="group" aria-label="1ページのマスの数">
@@ -104,8 +106,18 @@ function decoForm(fid) {
           <div class="field"><span>カードのふち</span>
             <div class="inseg" id="deco-in-frame" role="group" aria-label="カードのふち">${INSIDE_FRAME_NAMES.map(([k, l]) => `<button type="button" class="btn" data-action="deco-in-frame" data-v="${k}" aria-pressed="false">${l}</button>`).join('')}</div>
           </div>
+          </details>
         </div>
         <div id="deco-cover-pane">
+          <div class="field">
+            <label class="btn primary filebtn decofile">${ic('image')} 画像を選ぶ<input type="file" accept="image/*" data-action="deco-photo" class="vh"></label>
+            <p class="muted">この端末の中だけで使われます。ほかの人には見えません。</p>
+            <span>この棚のカードから</span>
+            ${withPhoto.length ? `<div class="swatches" id="deco-cards">${withPhoto.map((c) => decoBtn('cardphoto', c.id, `${c.name || c.no || 'カード'}の写真を使う`, `background:center/cover url(${assetUrl(c.photo)})`)).join('')}</div>`
+              : '<p class="muted" id="deco-nocards">写真のあるカードがまだありません</p>'}
+            <button type="button" class="btn decofile" data-action="deco-unimage" id="deco-unimage" hidden>画像を外す</button>
+          </div>
+          <details class="field more" id="deco-cover-more"${f.cover.type !== 'image' ? ' open' : ''}><summary>さらに細かく</summary>
           <div class="field"><span>色</span>
             <div class="swatches" id="deco-colors">${Store.FOLDER_COLORS.map((c, i) => decoBtn('color', c, 'いろ：' + COLOR_NAMES[i], `background:${c}`)).join('')}${
               GRADS.map(([a, b], i) => decoBtn('grad', String(i), 'グラデーション' + (i + 1), `background:linear-gradient(135deg,${a},${b})`)).join('')}</div>
@@ -115,16 +127,10 @@ function decoForm(fid) {
             <span>模様の色</span>
             <div class="swatches" id="deco-pbase">${Store.FOLDER_COLORS.map((c, i) => decoBtn('pbase', c, 'もようの いろ：' + COLOR_NAMES[i], `background:${c}`)).join('')}</div>
           </div>
-          <div class="field"><span>写真</span>
-            <label class="btn filebtn decofile">${ic('image')} 自分の写真から選ぶ<input type="file" accept="image/*" data-action="deco-photo" class="vh"></label>
-            <p class="muted">この端末の中だけで使われます。ほかの人には見えません。</p>
-            <span>この棚のカードから</span>
-            ${withPhoto.length ? `<div class="swatches" id="deco-cards">${withPhoto.map((c) => decoBtn('cardphoto', c.id, `${c.name || c.no || 'カード'}の写真を使う`, `background:center/cover url(${assetUrl(c.photo)})`)).join('')}</div>`
-              : '<p class="muted" id="deco-nocards">写真のあるカードがまだありません</p>'}
-          </div>
           <div class="field"><span>マーク</span>
             <div class="swatches" id="deco-marks">${decoBtn('none', '', 'マークなし', '', 'なし')}${Store.FOLDER_EMOJIS.map((e) => decoBtn('emoji', e, 'マーク：' + e, '', e)).join('')}</div>
           </div>
+          </details>
         </div>
       </div>
       <div class="stkbook" id="stk-book" role="group" aria-label="シール帳" hidden>
@@ -189,6 +195,7 @@ function decoRefresh() {
   mark('#deco-in-pocket .btn', (b) => Number(b.dataset.v) === d.inside.pocket);
   mark('#deco-in-dim .btn', (b) => Number(b.dataset.v) === dimOf(d.inside.bgDim));
   $('#deco-in-dimbox').hidden = bg.type !== 'image';
+  $('#deco-unimage').hidden = d.cover.type !== 'image';
   $('#deco-in-samecover').hidden = d.cover.type !== 'image' || (bg.type === 'image' && bg.value === d.cover.value);
   mark('#deco-in-frame .btn', (b) => b.dataset.v === d.inside.frame);
   $('#deco-inside-pane').hidden = d.where !== 'inside';
@@ -365,7 +372,7 @@ async function decoUseBlob(blob, target = 'cover') {
     const id = 'img' + uid();
     pendingImages[id] = { id, kind: 'cover', blob: out, url: URL.createObjectURL(out) };
     if (target === 'inside') { decoDraft.inside.bg = { type: 'image', value: id }; decoDraft.inside.bgDim = 15; }
-    else decoDraft.cover = { type: 'image', value: id };
+    else { if (cur.type !== 'image') decoDraft.prevCover = { ...cur }; decoDraft.cover = { type: 'image', value: id }; }
     decoRefresh();
   } catch (err) { toast(err.message); }
 }
@@ -376,6 +383,19 @@ function decoInSameCover() {
   if (d.cover.type !== 'image') return;
   d.inside.bg = { type: 'image', value: d.cover.value };
   d.inside.bgDim = 15;
+  decoRefresh();
+}
+
+// 表紙の画像を外す（前の色。なければ最初の色）
+function decoUnimage() {
+  const d = decoDraft;
+  if (d.cover.type !== 'image') return;
+  const shared = d.inside.bg.type === 'image' && d.inside.bg.value === d.cover.value;
+  const prev = !shared && pendingImages[d.cover.value];
+  if (prev) { URL.revokeObjectURL(prev.url); delete pendingImages[d.cover.value]; }
+  d.cover = d.prevCover || { type: 'color', value: Store.FOLDER_COLORS[0] };
+  const more = $('#deco-cover-more');
+  if (more) more.open = true;
   decoRefresh();
 }
 

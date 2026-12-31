@@ -47,16 +47,20 @@ function lookSettingsHtml() {
       <div class="field"><span>アプリのアイコン</span>
         <div class="lookrow"><img id="look-icon-prev" class="lookprev" src="${esc(prev)}" alt="いまのアイコン" width="56" height="56">
           <div class="stack">
-            <label class="btn filebtn">${ic('image')} 画像を選ぶ<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-action="look-icon" class="vh" aria-label="アプリのアイコンの画像を選ぶ"></label>
-            <button type="button" class="btn small" data-action="look-icon-reset" ${own ? '' : 'disabled'}>最初のアイコンに戻す</button>
+            <label class="btn primary filebtn">${ic('image')} 画像を選ぶ<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-action="look-icon" class="vh" aria-label="アプリのアイコンの画像を選ぶ"></label>
+            <details class="more" id="look-icon-more"><summary>さらに細かく</summary>
+              <button type="button" class="btn small" data-action="look-icon-reset" ${own ? '' : 'disabled'}>最初のアイコンに戻す</button>
+            </details>
           </div></div>
         <p class="muted small" id="look-icon-note">iPhone：ホーム画面のアイコンを消して、もう一度追加すると変わります。Android：アプリの中のアイコンだけ変わります。</p>
       </div>
       <div class="field"><span>マイ棚のヘッダー画像</span>
         ${hd && hprev ? `<div class="lookhead small" id="look-header-prev" style="background-image:url(${esc(hprev)})"></div>` : ''}
         <div class="stack">
-          <label class="btn filebtn">${ic('image')} 画像を選ぶ<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-action="look-header" class="vh" aria-label="ヘッダーの画像を選ぶ"></label>
-          <button type="button" class="btn small" data-action="look-header-clear" ${hd ? '' : 'disabled'}>画像をはずす</button>
+          <label class="btn primary filebtn">${ic('image')} 画像を選ぶ<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-action="look-header" class="vh" aria-label="ヘッダーの画像を選ぶ"></label>
+          <details class="more" id="look-header-more"><summary>さらに細かく</summary>
+            <button type="button" class="btn small" data-action="look-header-clear" ${hd ? '' : 'disabled'}>画像をはずす</button>
+          </details>
         </div>
       </div>
       <p class="muted small">選んだ画像は、この端末の中だけで使われ、共有されません。</p>

@@ -39,6 +39,7 @@ test('アイコン：選ぶ・切り抜く・上のバーとタブとホーム�
   const note = await page.locator('#look-icon-note').innerText();
   expect(note).toContain('iPhone：ホーム画面のアイコンを消して、もう一度追加すると変わります');
   expect(note).toContain('Android：アプリの中のアイコンだけ変わります');
+  await page.click('#look-icon-more summary'); // 「さらに細かく」（#112）
   await expect(page.locator('[data-action=look-icon-reset]')).toBeDisabled();
 
   // 切り抜き：ドラッグと拡大ができる
@@ -78,6 +79,7 @@ test('アイコン：選ぶ・切り抜く・上のバーとタブとホーム�
   await expect.poll(async () => (await links(page)).apple).toMatch(/^data:image\/png/);
 
   await openSettings(page);
+  await page.click('#look-icon-more summary');
   await page.click('[data-action=look-icon-reset]');
   await expect(page.locator('[data-action=look-icon-reset]')).toBeDisabled();
   const o = await links(page);
@@ -116,6 +118,7 @@ test('ヘッダー画像：マイ棚の上に出て、はずせる。再読み�
   await expect(page.locator('#look-header')).toBeVisible();
 
   await openSettings(page);
+  await page.click('#look-header-more summary');
   await page.click('[data-action=look-header-clear]');
   await page.click('[data-tab=home]');
   await expect(page.locator('#look-header')).toHaveCount(0);
