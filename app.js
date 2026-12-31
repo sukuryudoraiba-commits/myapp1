@@ -31,6 +31,7 @@ const ICON_PATHS = {
   copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"/>',
   heart: '<path d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.6 4.2 4.2 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
   swap: '<path d="M5 9h13l-3-3M19 15H6l3 3"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   party: '<path d="M12 3.5l1.7 4.3 4.3 1.7-4.3 1.7L12 15.5l-1.7-4.3L6 9.5l4.3-1.7z"/><path d="M18.5 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
   warn: '<path d="M12 4 3.5 19h17z"/><path d="M12 10v4M12 16.8v.2"/>',
   camera: '<path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.3-2h5.4L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.3"/>',
@@ -440,8 +441,8 @@ async function initKeep() {
 
 /* ---------- views ---------- */
 const NAV = {
-  detail: [['home', 'home', 'ホーム'], ['cards', 'cards', 'カード'], ['collection', 'chart', 'コレクション'], ['history', 'swap', '履歴'], ['settings', 'gear', '設定']],
-  easy: [['home', 'home', 'マイ棚'], ['history', 'swap', '履歴'], ['settings', 'gear', '設定']],
+  detail: [['home', 'home', 'ホーム'], ['cards', 'cards', 'カード'], ['collection', 'chart', 'コレクション'], ['history', 'clock', '履歴'], ['settings', 'gear', '設定']],
+  easy: [['home', 'home', 'マイ棚'], ['history', 'clock', '履歴'], ['settings', 'gear', '設定']],
 };
 function renderEasy() {
   const view = $('#view');

@@ -529,7 +529,8 @@ body.easy .field > span, body.easy .field small { font-size: 16px; }
 .esort .esn { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .esort .btn { width: 48px; padding: 0; display: grid; place-items: center; }
 .eguide .btn { margin-top: 12px; }
-.toast { display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 24px); }
+.toast { display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 24px); }
+.toast > span { min-width: 0; } /* 「元に戻す」つきのとき、文が1文字ずつ縦に折れないように（幅は文の長さに合わせる） */
 .toast .btn { background: #fff; color: #3a2a35; border: 0; flex: none; }
 .toast[hidden] { display: none; }
 

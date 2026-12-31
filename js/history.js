@@ -161,7 +161,7 @@ function historyViewHtml() {
       <label>理由<select data-hist-f="reason" aria-label="理由でしぼりこむ">${opt('', 'すべて', historyUi.reason)}${[...Store.REASONS_DOWN, ...Store.REASONS_UP].map((r) => opt(r, r, historyUi.reason)).join('')}</select></label>
     </div>
     ${list.length ? `<div id="history-list">${rows}</div>`
-      : `<div class="empty"><span class="big">${ic('swap')}</span>${all.length ? '条件に合う履歴はありません。' : 'まだ履歴はありません。<br>枚数を減らしたり、カードを追加したりすると、ここに残ります。'}</div>`}`;
+      : `<div class="empty"><span class="big">${ic('clock')}</span>${all.length ? '条件に合う履歴はありません。' : 'まだ履歴はありません。<br>枚数を減らしたり、カードを追加したりすると、ここに残ります。'}</div>`}`;
 }
 
 function historyOpen(cardId) {

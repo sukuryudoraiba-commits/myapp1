@@ -320,6 +320,9 @@ test('減らした直後の「元に戻す」（5秒）：枚数ももどり、�
   await openCard(page, 'ほしぐま');
   await reduce(page, 'あげた', 'ともだちに');
   await expect(page.locator('#toast')).toContainText('5枚 → 4枚');
+  // お知らせの文が1文字ずつ縦に折れず、ふつうに読める幅で出る（レビューで見つけた崩れ）
+  const tb = await page.locator('#toast > span').boundingBox();
+  expect(tb.width).toBeGreaterThan(tb.height * 2);
   expect(await readStore(page, 'history')).toHaveLength(1);
   await page.click('#toast [data-action=undo-toast]');
   await expect(page.locator('#toast')).toContainText('元に戻しました');
