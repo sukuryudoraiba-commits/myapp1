@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>カードクローゼット モック v2（目指す姿）</title>
+<title>カードクローゼット モック v2.1（目指す姿）</title>
 <style>
 /* このモックの絵はすべて自作の CSS の図形。キャラクター・作品の画像は使わない（P1・P5）。
    「自分の画像」の場所は、利用者が端末の中で選ぶ画像の代わりに、しま模様の見本を置いている */
@@ -85,7 +85,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: system
 .cam .btns { display: flex; justify-content: space-around; align-items: center; padding: 14px 0 22px; color: #fff; font-size: 12px; }
 .cam .shoot { width: 68px; height: 68px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 5px #111, 0 0 0 8px #fff; }
 
-/* 4 交換・売却 */
+/* 4 枚数の管理（2枚以上を並べる・減らした理由の履歴） */
 .row { display: flex; gap: 10px; align-items: center; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); margin-bottom: 8px; font-size: 12.5px; }
 .row .th { width: 34px; height: 47px; border-radius: 4px; flex: none; }
 .row .t { flex: 1; min-width: 0; }
@@ -94,6 +94,14 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: system
 .row .n strong { display: block; font-size: 18px; color: var(--pink-d); }
 .tag { display: inline-block; font-size: 10.5px; border-radius: 99px; padding: 1px 7px; margin-right: 4px; border: 1px solid var(--line); }
 .tag.on { background: #fff1d6; border-color: #f2c66b; color: #7a5200; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--card); border-radius: 18px 18px 0 0; box-shadow: 0 -8px 24px rgba(60, 20, 50, .18); padding: 14px; font-size: 13px; }
+.sheet h4 { margin: 0 0 8px; font-size: 15px; }
+.stepper { display: flex; align-items: center; gap: 10px; margin: 6px 0 10px; }
+.stepper span { border: 1px solid var(--line); border-radius: 10px; padding: 4px 12px; font-weight: 700; }
+.field { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+.hist { font-size: 12px; border-left: 3px solid var(--line); padding: 2px 0 2px 10px; margin: 6px 0; }
+.hist b { color: var(--text); }
+.dim { position: absolute; inset: 0; background: rgba(30, 10, 25, .35); }
 .out { font-family: ui-monospace, monospace; font-size: 11.5px; background: var(--card); border: 1px dashed var(--line); border-radius: 10px; padding: 8px 10px; line-height: 1.6; white-space: pre-wrap; }
 .btn { display: block; text-align: center; background: var(--pink-d); color: #fff; border-radius: 12px; padding: 10px; font-weight: 700; font-size: 14px; margin-top: 8px; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
@@ -103,8 +111,8 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: system
 </head>
 <body>
 <div class="intro">
-  <h1>カードクローゼット モック v2：目指す姿</h1>
-  <p>利用者のイメージ（2026年12月）をもとにした目標の画面です。<b>好きな画像で飾れる</b>・<b>撮るだけで入る</b>・<b>カードフォルダのマス</b>・<b>ダブりを交換・売却に使える</b>の4つを主役にしています。設計は <a href="../docs/design.md">docs/design.md</a> の「1.1 目指す姿」。</p>
+  <h1>カードクローゼット モック v2.1：目指す姿</h1>
+  <p>利用者のイメージ（2026年12月）をもとにした目標の画面です。<b>好きな画像で飾れる</b>・<b>撮るだけで入る</b>・<b>カードフォルダのマス</b>・<b>枚数をきちんと管理できる</b>（2枚以上を並べる・減らした理由の履歴）の4つを主役にしています。設計は <a href="../docs/design.md">docs/design.md</a> の「1.1 目指す姿」。</p>
   <p>しま模様の場所は「利用者が自分の端末で選ぶ画像」の見本です。アプリには他者の画像・カード一覧を入れません（P1）。写真は端末の外に出しません（P2）。前のモックは <a href="v1.html">v1.html</a>。</p>
 </div>
 <div class="gallery">
@@ -122,7 +130,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: system
           <div class="tile add">＋ 棚を作る</div>
         </div>
       </div>
-      <div class="tabs"><span class="on">マイ棚</span><span>交換・売却</span><span>設定</span></div>
+      <div class="tabs"><span class="on">マイ棚</span><span>履歴</span><span>設定</span></div>
     </div>
     <p class="note">上のバーのアイコン・マイ棚の上の画像・棚の表紙は、<b>自分の画像</b>を選んで切り抜く。棚のタイルは表紙の画像をいっぱいに出す。iPhone はホーム画面に追加しなおすとアイコンも変わる（Android はアプリの中だけ）。</p>
   </section>
@@ -148,7 +156,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: system
         <p class="hint">長押しで持ち上げて、好きなマスへ。カードのあるマスに置くと入れかわる。端へ運ぶと次のページ。</p>
         <div class="fab">＋</div>
       </div>
-      <div class="tabs"><span class="on">マイ棚</span><span>交換・売却</span><span>設定</span></div>
+      <div class="tabs"><span class="on">マイ棚</span><span>履歴</span><span>設定</span></div>
     </div>
     <p class="note">新しい棚は<b>マス表示（9 または 4 マス）</b>が最初。並び方は<b>番号順（自動・初期）</b>と<b>自由に配置</b>を切りかえ。番号順のときは足りない番号が空きマスに薄く出る。「×3」は同じカードの枚数。</p>
   </section>
@@ -168,24 +176,28 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: system
   </section>
 
   <section class="frame">
-    <p class="label"><i>4</i>交換・売却：ダブりがすぐ分かる（#97）</p>
+    <p class="label"><i>4</i>枚数の管理：2枚以上を並べる・減らした理由を残す</p>
     <div class="phone">
       <div class="top"><span class="myicon mine nolabel"></span>カードクローゼット</div>
       <div class="body">
-        <div class="head"><h3>交換・売却</h3><span style="font-size:12px;color:var(--muted)">出せる 7枚</span></div>
-        <div class="chips"><span class="on">出せる枚数順</span><span>番号順</span><span>棚ごと</span></div>
-        <div class="row"><span class="th mine b nolabel"></span><span class="t"><b>QX-002 きらめきリボン</b><span class="tag on">交換に出す</span><span class="tag">残す 1</span></span><span class="n">持っている 3<strong>×2</strong></span></div>
-        <div class="row"><span class="th mine nolabel"></span><span class="t"><b>QX-005 ほしぞらブーツ</b><span class="tag on">売る</span><span class="tag">残す 1</span></span><span class="n">持っている 2<strong>×1</strong></span></div>
-        <div class="row"><span class="th mine c nolabel"></span><span class="t"><b>PR-03 まどろみケープ</b><span class="tag">残す 0</span></span><span class="n">持っている 4<strong>×4</strong></span></div>
-        <div class="out">【交換に出せます】
-QX-002 きらめきリボン R ×2
-QX-005 ほしぞらブーツ N ×1
-PR-03 まどろみケープ PR ×4</div>
-        <span class="btn">文をコピー・共有</span>
+        <div class="head"><h3>ほしぞらシーズン1</h3><span class="seg"><span class="on">枚数が多い順</span><span>2枚以上</span></span></div>
+        <div class="row"><span class="th mine c nolabel"></span><span class="t"><b>PR-03 まどろみケープ</b>PR</span><span class="n">持っている<strong>4枚</strong></span></div>
+        <div class="row"><span class="th mine b nolabel"></span><span class="t"><b>QX-002 きらめきリボン</b>R</span><span class="n">持っている<strong>3枚</strong></span></div>
+        <div class="dim"></div>
+        <div class="sheet">
+          <h4>QX-002 きらめきリボン を減らす</h4>
+          <div class="stepper"><span>−</span><b>3枚 → 2枚</b><span>＋</span></div>
+          <div class="chips"><span class="on">交換した</span><span>売った</span><span>あげた</span><span>なくした</span><span>その他</span></div>
+          <div class="field">メモ（任意・40字まで）例：イベントで交換</div>
+          <span class="btn">理由をつけて減らす</span>
+          <p style="margin:12px 0 4px;font-weight:700">このカードの履歴</p>
+          <div class="hist"><b>2026/12/20</b> 4枚 → 3枚　売った</div>
+          <div class="hist"><b>2026/12/02</b> 2枚 → 4枚　撮って追加</div>
+        </div>
       </div>
-      <div class="tabs"><span>マイ棚</span><span class="on">交換・売却</span><span>設定</span></div>
+      <div class="tabs"><span class="on">マイ棚</span><span>履歴</span><span>設定</span></div>
     </div>
-    <p class="note">2枚以上あるカードだけを集め、<b>出せる枚数＝持っている−残す</b>。「交換に出す」「売る」の印。書き出す文は番号・名前・レアリティ・枚数だけ（写真・長い説明・作品名は入れない）。「1枚出した」で枚数を減らし、5秒は元に戻せる。</p>
+    <p class="note">棚の中の並べ方に<b>「枚数が多い順」</b>、しぼりこみに<b>「2枚以上」</b>。枚数を減らすときは<b>理由（交換した・売った・あげた・なくした・その他）とメモ</b>を書いてから減らす。<b>いつ・何枚から何枚に・なぜ</b>が履歴に残り、カードごとと「履歴」タブ（全部の棚）で見られる。交換・売却の専用画面や書き出しは作らない。</p>
   </section>
 
 </div>
