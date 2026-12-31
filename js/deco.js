@@ -83,7 +83,11 @@ function decoForm(fid) {
             <div class="swatches" id="deco-in-pbase">${Store.FOLDER_COLORS.map((c, i) => `<button type="button" class="sw dsw" data-action="deco-in-pbase" data-v="${esc(c)}" style="background:${c}" aria-label="${esc('背景のもようの いろ：' + COLOR_NAMES[i])}" aria-pressed="false"></button>`).join('')}</div>
             <span>自分の写真</span>
             <label class="btn filebtn decofile">${ic('image')} 写真から選ぶ<input type="file" accept="image/*" data-action="deco-in-photo" class="vh" id="deco-in-photo"></label>
-            <p class="muted">この端末の中だけで使われます。カードが読めるよう、少し暗くして表示します。</p>
+            <button type="button" class="btn" data-action="deco-in-samecover" id="deco-in-samecover" hidden>表紙と同じ画像を使う</button>
+            <p class="muted">この端末の中だけで使われます。</p>
+          </div>
+          <div class="field" id="deco-in-dimbox" hidden><span>画像の暗さ</span>
+            <div class="inseg" id="deco-in-dim" role="group" aria-label="画像の暗さ">${DIM_CHOICES.map(([v, l]) => `<button type="button" class="btn" data-action="deco-in-dim" data-v="${v}" aria-pressed="false">${l}</button>`).join('')}</div>
           </div>
           <div class="field"><span>ページの見た目</span>
             <div class="inseg" id="deco-in-layout" role="group" aria-label="ページの見た目">
@@ -141,7 +145,7 @@ const STK_HANDLES = '<span class="stkh stkh-rot" data-h="rot" role="button" aria
 
 function decoInsideHtml() {
   const ins = decoDraft.inside;
-  const bgs = insideBgStyle(ins.bg);
+  const bgs = insideBgStyle(ins.bg, ins.bgDim);
   const n = ins.layout === 'binder' ? 9 : 6;
   return `<div class="inprev fr-${ins.frame} lay-${ins.layout}${bgs ? ' hasbg' : ''}" id="deco-inside" style="${esc(`${bgs ? bgs + ';' : ''}--fc:${pastelOf(decoDraft.cover)}`)}"><div class="ghosts">${'<i></i>'.repeat(n)}</div>${stickersHtml(decoDraft.stickers, 'inside')}</div>`;
 }
@@ -183,6 +187,9 @@ function decoRefresh() {
   mark('#deco-in-pbase .sw', (b) => bg.type === 'pattern' && b.dataset.v === bg.value);
   mark('#deco-in-layout .btn', (b) => b.dataset.v === d.inside.layout);
   mark('#deco-in-pocket .btn', (b) => Number(b.dataset.v) === d.inside.pocket);
+  mark('#deco-in-dim .btn', (b) => Number(b.dataset.v) === dimOf(d.inside.bgDim));
+  $('#deco-in-dimbox').hidden = bg.type !== 'image';
+  $('#deco-in-samecover').hidden = d.cover.type !== 'image' || (bg.type === 'image' && bg.value === d.cover.value);
   mark('#deco-in-frame .btn', (b) => b.dataset.v === d.inside.frame);
   $('#deco-inside-pane').hidden = d.where !== 'inside';
   $('#deco-cover-pane').hidden = d.where === 'inside';
@@ -351,14 +358,25 @@ async function decoUseBlob(blob, target = 'cover') {
   try {
     const out = await cropToCoverBlob(blob);
     const cur = target === 'inside' ? decoDraft.inside.bg : decoDraft.cover;
-    const prev = cur.type === 'image' && pendingImages[cur.value]; // 同じ場所で前に選んだ写真は使わない（もう一方の場所の写真は残す）
+    const other = target === 'inside' ? decoDraft.cover : decoDraft.inside.bg;
+    const shared = other.type === 'image' && other.value === cur.value; // 表紙と同じ画像を使っているときは消さない
+    const prev = cur.type === 'image' && !shared && pendingImages[cur.value]; // 同じ場所で前に選んだ写真は使わない（もう一方の場所の写真は残す）
     if (prev) { URL.revokeObjectURL(prev.url); delete pendingImages[cur.value]; }
     const id = 'img' + uid();
     pendingImages[id] = { id, kind: 'cover', blob: out, url: URL.createObjectURL(out) };
-    if (target === 'inside') decoDraft.inside.bg = { type: 'image', value: id };
+    if (target === 'inside') { decoDraft.inside.bg = { type: 'image', value: id }; decoDraft.inside.bgDim = 15; }
     else decoDraft.cover = { type: 'image', value: id };
     decoRefresh();
   } catch (err) { toast(err.message); }
+}
+
+// 表紙と同じ画像を、棚の中の背景にする（画像は複製せず、同じ asset を参照する）
+function decoInSameCover() {
+  const d = decoDraft;
+  if (d.cover.type !== 'image') return;
+  d.inside.bg = { type: 'image', value: d.cover.value };
+  d.inside.bgDim = 15;
+  decoRefresh();
 }
 
 async function decoCardPhoto(cardId) {

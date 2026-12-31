@@ -92,7 +92,7 @@ test('背景4種（色・グラデーション・模様・なし）が反映さ�
   const w = watch(page);
   await seed(page);
   // はじめは今の見た目：背景なし・ふつう・ふちなし
-  expect(await savedInside(page)).toEqual({ bg: { type: 'none', value: '' }, layout: 'list', frame: 'none', order: 'auto', pocket: 9 });
+  expect(await savedInside(page)).toEqual({ bg: { type: 'none', value: '' }, layout: 'list', frame: 'none', order: 'auto', pocket: 9, bgDim: 50 });
   await expect(page.locator('#shelf-bg')).not.toHaveClass(/hasbg/);
 
   await openInside(page);
@@ -154,7 +154,7 @@ for (const scheme of ['light', 'dark']) {
     await expect(page.locator('#deco-inside')).toHaveClass(/hasbg/);
     await saveDeco(page);
     const css = await bgStyle(page);
-    expect(css).toContain('rgba(0, 0, 0, 0.5)'); // 暗くする重ね
+    expect(css).toContain('rgba(0, 0, 0, 0.15)'); // 暗くする重ね（新しく選んだ画像の初期値は 15%。#110）
     expect(css).toContain('url("blob:');
     const saved = await savedInside(page);
     expect(saved.bg.type).toBe('image');
@@ -362,7 +362,7 @@ test('古いデータ（inside なし）は今の見た目で動く。壊れた�
   }));
   await page.reload();
   await openShelf(page);
-  expect(await savedInside(page)).toEqual({ bg: { type: 'none', value: '' }, layout: 'list', frame: 'none', order: 'auto', pocket: 9 });
+  expect(await savedInside(page)).toEqual({ bg: { type: 'none', value: '' }, layout: 'list', frame: 'none', order: 'auto', pocket: 9, bgDim: 50 });
   await expect(page.locator('#easy-cards.ecards')).toBeVisible();
   await expect(page.locator('#shelf-bg')).not.toHaveClass(/hasbg/);
   await expect(page.locator('#shelf-bg')).toHaveClass(/fr-none/);
@@ -375,14 +375,14 @@ test('古いデータ（inside なし）は今の見た目で動く。壊れた�
     'こわれている',
     null,
   ].map((x) => Store.parseBackup({ app: 'card-closet', version: 3, catalogs: [], cards: [], owned: [], assets: [], folders: [{ id: 'f', name: 'あ', inside: x }] }).folders[0].inside));
-  expect(fixed[0]).toEqual({ bg: { type: 'none', value: '' }, layout: 'list', frame: 'none', order: 'auto', pocket: 9 });
-  expect(fixed[1]).toEqual({ bg: { type: 'gradient', value: '5' }, layout: 'binder', frame: 'sparkle', order: 'auto', pocket: 9 });
+  expect(fixed[0]).toEqual({ bg: { type: 'none', value: '' }, layout: 'list', frame: 'none', order: 'auto', pocket: 9, bgDim: 50 });
+  expect(fixed[1]).toEqual({ bg: { type: 'gradient', value: '5' }, layout: 'binder', frame: 'sparkle', order: 'auto', pocket: 9, bgDim: 50 });
   expect(fixed[2].bg.type).toBe('pattern');
   expect(fixed[2].bg.pattern).toBe('dots');
   expect(fixed[2].bg.value).toMatch(/^#[0-9a-f]{6}$/i);
   expect(fixed[3].bg).toEqual({ type: 'none', value: '' });
-  expect(fixed[4]).toEqual({ bg: { type: 'none', value: '' }, layout: 'list', frame: 'none', order: 'auto', pocket: 9 });
-  expect(fixed[5]).toEqual({ bg: { type: 'none', value: '' }, layout: 'list', frame: 'none', order: 'auto', pocket: 9 });
+  expect(fixed[4]).toEqual({ bg: { type: 'none', value: '' }, layout: 'list', frame: 'none', order: 'auto', pocket: 9, bgDim: 50 });
+  expect(fixed[5]).toEqual({ bg: { type: 'none', value: '' }, layout: 'list', frame: 'none', order: 'auto', pocket: 9, bgDim: 50 });
 });
 
 test('バックアップに入り、復元で元にもどる。共有ファイルには入らない', async ({ page }) => {
@@ -415,7 +415,7 @@ test('バックアップに入り、復元で元にもどる。共有ファイ�
     b.assets = [];
     return Store.parseBackup(b).folders[0].inside;
   });
-  expect(noImg).toEqual({ bg: { type: 'none', value: '' }, layout: 'binder', frame: 'sparkle', order: 'auto', pocket: 9 });
+  expect(noImg).toEqual({ bg: { type: 'none', value: '' }, layout: 'binder', frame: 'sparkle', order: 'auto', pocket: 9, bgDim: 15 }); // 画像を新しく選んだので暗さは 15%（#110）
   // 画像の中身が SVG などのバックアップは読み込まない（kind 'cover' の検査と同じ）
   const bad = await page.evaluate(async () => {
     const b = await Store.exportData();

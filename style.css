@@ -727,3 +727,11 @@ body.easy .themefx input { width: 48px; height: 48px; flex: none; margin: 0; }
 .cover .cinit { font-size: 56px; font-weight: 700; line-height: 1; color: #fff; text-shadow: 0 2px 4px rgba(0,0,0,.35); }
 .etile .cover.photo .ic { font-size: 24px; padding: 8px; }
 .etile .cover.photo .icimg { width: 36px; height: 36px; }
+
+/* ===== 棚の中の自分の画像をはっきり見せる（Issue #110）：台紙はほぼ透明・空きマスは薄い白と白いふちだけ。カードのあるマスは今のまま ===== */
+.shelfbg.imgbg .bpages { background: transparent; border-color: rgba(255,255,255,.55); }
+.shelfbg.imgbg .bpocket.blank { background: rgba(255,255,255,.18); border: 1.5px solid rgba(255,255,255,.75); box-shadow: none; }
+.shelfbg.imgbg .bpocket.blank.miss { opacity: 1; }
+.shelfbg.imgbg .bpocket.miss .mno { background: var(--card); color: var(--text); padding: 0 6px; border-radius: 6px; }
+#deco-in-dimbox[hidden], #deco-in-samecover[hidden] { display: none; }
+.inprev.hasbg .ghosts i { background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.75); opacity: 1; }

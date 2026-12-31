@@ -280,7 +280,7 @@ test('古いデータ（inside に order・pocket がない／カードに pos �
   }));
   await page.reload();
   await openShelf(page);
-  expect(await page.evaluate(() => state.folders[0].inside)).toEqual({ bg: { type: 'none', value: '' }, layout: 'binder', frame: 'none', order: 'auto', pocket: 9 });
+  expect(await page.evaluate(() => state.folders[0].inside)).toEqual({ bg: { type: 'none', value: '' }, layout: 'binder', frame: 'none', order: 'auto', pocket: 9, bgDim: 50 }); // 項目のない古いデータは 50%（#110）
   expect(await page.evaluate(() => state.cards.map((c) => c.pos))).toEqual([null, null]);
   await expect(page.locator('#easy-cards .bpocket')).toHaveCount(9);
   // 今ある「ふつう」の棚は、見た目を変えない

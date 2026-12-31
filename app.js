@@ -2062,6 +2062,8 @@ async function onClick(e) {
     case 'shelf-size-toggle': await saveView({ size: state.view.size === 'large' ? 'small' : 'large' }); break;
     case 'deco-in-bg': decoInBg(el.dataset.t, el.dataset.v); break;
     case 'deco-in-pbase': decoInBg('pattern', null, el.dataset.v); break;
+    case 'deco-in-samecover': decoInSameCover(); break;
+    case 'deco-in-dim': decoDraft.inside.bgDim = dimOf(Number(el.dataset.v)); decoRefresh(); break;
     case 'deco-in-layout': decoDraft.inside.layout = el.dataset.v; decoRefresh(); break;
     case 'deco-in-frame': decoDraft.inside.frame = el.dataset.v; decoRefresh(); break;
     case 'easy-add': bulkMenu(); break; // 右下の「＋」＝小さなメニュー（1枚撮る／写真をまとめて選ぶ。Issue #80）
