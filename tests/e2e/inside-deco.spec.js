@@ -55,11 +55,18 @@ async function makeImg(page, color = '#e33', w = 60, h = 80) {
   return { name: 'p.png', mimeType: 'image/png', buffer: Buffer.from(b64, 'base64') };
 }
 
+// 「さらに細かく」（色・マスの数・ふち。#112）を、閉じているときだけ開く
+async function openMoreIn(page) {
+  const d = page.locator('#deco-in-more');
+  if (!(await d.evaluate((e) => e.open))) await d.locator('summary').click();
+}
 // 「デコ」→「棚の中」を開く
 async function openInside(page) {
   await page.click('[data-action=deco-open]');
   await page.click('[data-action=deco-where][data-v=inside]');
+  await openMoreIn(page);
   await expect(page.locator('#deco-inside-pane')).toBeVisible();
+  await openMoreIn(page);
 }
 async function saveDeco(page) {
   await page.click('[data-action=deco-save]');
@@ -104,6 +111,7 @@ test('背景4種（色・グラデーション・模様・なし）が反映さ�
 
   await page.click('[data-action=deco-open]');
   await page.click('[data-action=deco-where][data-v=inside]');
+  await openMoreIn(page);
   await expect(inPane(page, 'いろ：きいろ')).toHaveAttribute('aria-pressed', 'true'); // 今の選びが出る
   await inPane(page, 'グラデーション2').click();
   await saveDeco(page);
@@ -111,6 +119,7 @@ test('背景4種（色・グラデーション・模様・なし）が反映さ�
 
   await page.click('[data-action=deco-open]');
   await page.click('[data-action=deco-where][data-v=inside]');
+  await openMoreIn(page);
   await inPane(page, 'もよう：ストライプ').click();
   await inPane(page, 'もようの いろ：みどり').click();
   await saveDeco(page);
@@ -128,6 +137,7 @@ test('背景4種（色・グラデーション・模様・なし）が反映さ�
   // 「なし」にもどせる
   await page.click('[data-action=deco-open]');
   await page.click('[data-action=deco-where][data-v=inside]');
+  await openMoreIn(page);
   await inPane(page, 'なし').click();
   await saveDeco(page);
   await expect(page.locator('#shelf-bg')).not.toHaveClass(/hasbg/);
@@ -136,6 +146,7 @@ test('背景4種（色・グラデーション・模様・なし）が反映さ�
   // 「やめる」では変わらない
   await page.click('[data-action=deco-open]');
   await page.click('[data-action=deco-where][data-v=inside]');
+  await openMoreIn(page);
   await inPane(page, 'いろ：ピンク').click();
   await page.click('#modal [data-action=close]');
   await expect(page.locator('#shelf-bg')).not.toHaveClass(/hasbg/);
@@ -179,6 +190,7 @@ test('写真は assets（kind cover）に入り、表紙の写真と別々に選
   await page.click('[data-action=deco-open]');
   await page.setInputFiles('.decofile input[data-action=deco-photo]', await makeImg(page, '#3a3')); // 表紙の写真
   await page.click('[data-action=deco-where][data-v=inside]');
+  await openMoreIn(page);
   await page.setInputFiles('#deco-in-photo', await makeImg(page, '#33a')); // 棚の中の写真
   await saveDeco(page);
   const f = await page.evaluate(() => state.folders[0]);
@@ -191,6 +203,7 @@ test('写真は assets（kind cover）に入り、表紙の写真と別々に選
   // 背景を色にすると、写真は消える。表紙の写真は残る
   await page.click('[data-action=deco-open]');
   await page.click('[data-action=deco-where][data-v=inside]');
+  await openMoreIn(page);
   await inPane(page, 'いろ：ピンク').click();
   await saveDeco(page);
   const k2 = await kinds();
@@ -278,6 +291,7 @@ test('バインダー表示でも、シールは1ページ目の上に重なり�
   await seed(page);
   await page.click('[data-action=deco-open]');
   await page.click('[data-action=deco-where][data-v=inside]');
+  await openMoreIn(page);
   await page.click('[data-action=stk-book]');
   await page.click('#stk-grid .stkbtn >> nth=0');
   await page.click('[data-action=deco-in-layout][data-v=binder]');
@@ -309,6 +323,7 @@ test('カードのふち：なし・白ふち・きらきら・パステル（�
   const setFrame = async (label) => {
     await page.click('[data-action=deco-open]');
     await page.click('[data-action=deco-where][data-v=inside]');
+    await openMoreIn(page);
     await page.click(`[data-action=deco-in-frame]:has-text("${label}")`);
     await expect(page.locator(`[data-action=deco-in-frame]:has-text("${label}")`)).toHaveAttribute('aria-pressed', 'true');
     await saveDeco(page);

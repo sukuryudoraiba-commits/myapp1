@@ -134,6 +134,7 @@ test('かざる：じぶんの写真と「このたなのカードから」で�
   await addCard(page, '#3a3');
   await page.click('[data-action=deco-open]');
   await expect(page.locator('#deco-cards .sw')).toHaveCount(1);
+  await page.click('#deco-cover-more summary'); // 画像の表紙は「さらに細かく」が閉じている（#112）
   await page.click('[aria-label="いろ：ピンク"]');
   expect(await bg(previewCover(page))).not.toContain('blob:');
   await page.click('#deco-cards .sw');

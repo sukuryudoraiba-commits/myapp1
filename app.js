@@ -2063,6 +2063,7 @@ async function onClick(e) {
     case 'deco-in-bg': decoInBg(el.dataset.t, el.dataset.v); break;
     case 'deco-in-pbase': decoInBg('pattern', null, el.dataset.v); break;
     case 'deco-in-samecover': decoInSameCover(); break;
+    case 'deco-unimage': decoUnimage(); break;
     case 'deco-in-dim': decoDraft.inside.bgDim = dimOf(Number(el.dataset.v)); decoRefresh(); break;
     case 'deco-in-layout': decoDraft.inside.layout = el.dataset.v; decoRefresh(); break;
     case 'deco-in-frame': decoDraft.inside.frame = el.dataset.v; decoRefresh(); break;

@@ -57,6 +57,8 @@ async function dragSlot(page, from, to, { hold = 400 } = {}) {
 async function openDecoInside(page) {
   await page.click('[data-action=deco-open]');
   await page.click('[data-action=deco-where][data-v=inside]');
+  const d = page.locator('#deco-in-more'); // 「さらに細かく」を開く（#112）
+  if (!(await d.evaluate((e) => e.open))) await d.locator('summary').click();
 }
 
 test('新しい棚は、マス表示・番号順（自動）・9マスで始まる。1 / 1 ページと出る', async ({ page }) => {
