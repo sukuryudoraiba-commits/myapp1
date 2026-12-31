@@ -66,6 +66,9 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: system
 .pk .no { position: absolute; left: 4px; bottom: 3px; font-size: 9px; background: rgba(255,255,255,.9); color: #4a3443; padding: 0 3px; border-radius: 3px; }
 .pk .q { position: absolute; right: 3px; top: 3px; font-size: 10px; font-weight: 700; background: var(--pink-d); color: #fff; border-radius: 99px; padding: 0 5px; }
 .pk.miss { border-style: dashed; }
+.binder.img { background: linear-gradient(rgba(255,255,255,.12), rgba(255,255,255,.12)), repeating-linear-gradient(120deg, #ffc2dc 0 14px, #d9c9ff 14px 28px, #c8f0e0 28px 42px); position: relative; }
+.binder.img::before { content: "自分の画像（棚の中の背景）"; position: absolute; right: 8px; top: -9px; font-size: 10px; background: rgba(255,255,255,.92); color: #6b4a60; padding: 1px 7px; border-radius: 99px; z-index: 3; }
+.binder.img .pk { background: rgba(255,255,255,.18); border-color: rgba(255,255,255,.7); }
 .pk.drop { outline: 3px solid var(--pink); outline-offset: 1px; }
 .pk.lift .cd { transform: translate(18px, -14px) scale(1.12) rotate(3deg); box-shadow: 0 10px 18px rgba(60, 20, 50, .35); z-index: 2; }
 .pager { display: flex; justify-content: center; gap: 10px; align-items: center; font-size: 12px; color: var(--muted); margin-top: 8px; }
@@ -136,12 +139,12 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: system
   </section>
 
   <section class="frame">
-    <p class="label"><i>2</i>棚の中：カードフォルダのマス（#96）</p>
+    <p class="label"><i>2</i>棚の中：カードフォルダのマス・背景も自分の画像（#96）</p>
     <div class="phone">
       <div class="top"><span class="myicon mine nolabel"></span>カードクローゼット</div>
       <div class="body">
         <div class="head"><h3>ほしぞらシーズン1</h3><span class="seg"><span>番号順</span><span class="on">自由に配置</span></span></div>
-        <div class="binder">
+        <div class="binder img">
           <div class="pk"><span class="cd mine nolabel"></span><span class="no">QX-001</span></div>
           <div class="pk"><span class="cd mine b nolabel"></span><span class="no">QX-002</span><span class="q">×3</span></div>
           <div class="pk drop">ここに置く</div>
@@ -158,7 +161,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: system
       </div>
       <div class="tabs"><span class="on">マイ棚</span><span>履歴</span><span>設定</span></div>
     </div>
-    <p class="note">新しい棚は<b>マス表示（9 または 4 マス）</b>が最初。並び方は<b>番号順（自動・初期）</b>と<b>自由に配置</b>を切りかえ。番号順のときは足りない番号が空きマスに薄く出る。「×3」は同じカードの枚数。</p>
+    <p class="note">新しい棚は<b>マス表示（9 または 4 マス）</b>が最初。並び方は<b>番号順（自動・初期）</b>と<b>自由に配置</b>を切りかえ。番号順のときは足りない番号が空きマスに薄く出る。「×3」は同じカードの枚数。バインダーの中の背景にも<b>自分の画像</b>を入れられる。画像は暗くしすぎず、空きマスは透けて見える（暗さは選べる）。</p>
   </section>
 
   <section class="frame">
