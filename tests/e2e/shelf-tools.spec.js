@@ -163,7 +163,7 @@ test('ツールバーは360pxで1行（高さ64px以下）。ボタンは48px以
   const h = await page.locator('#shelf-tools').evaluate((e) => e.getBoundingClientRect().height);
   expect(h).toBeLessThanOrEqual(64);
   const parts = await page.locator('#shelf-tools > *').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height, top: r.top, right: r.right, fs: parseFloat(getComputedStyle(e).fontSize) }; }));
-  expect(parts).toHaveLength(3); // 検索・並べ替え・大きさ
+  expect(parts).toHaveLength(4); // 検索・並べ替え・「2枚以上」（Issue #108で追加）・大きさ
   for (const p of parts) {
     expect(p.h).toBeGreaterThanOrEqual(48);
     expect(p.w).toBeGreaterThanOrEqual(48);

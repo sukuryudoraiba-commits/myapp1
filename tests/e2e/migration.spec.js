@@ -74,8 +74,9 @@ test('古いデータが初回起動で変換され、画面では同じよう�
 
   // 保存場所が新しい形になっている
   const d = await dump(page);
-  expect(d.version).toBe(5);
-  expect(d.names).toEqual(expect.arrayContaining(['folders', 'catalogs', 'cards', 'owned', 'assets']));
+  expect(d.version).toBe(6); // v6：枚数の履歴 history を足した（Issue #108）
+  expect(d.names).toEqual(expect.arrayContaining(['folders', 'catalogs', 'cards', 'owned', 'assets', 'history']));
+  expect(d.history).toEqual([]); // 履歴は空で始まる
   expect(d.names).not.toContain('sets');
   // どのバインダーにも入っていない弾には、起動時にバインダーができる（Issue #35）。弾ごとに1つ・同じ名前
   expect(d.folders.map((f) => f.name).sort()).toEqual(['旧データ第1弾', '旧データ第2弾']);

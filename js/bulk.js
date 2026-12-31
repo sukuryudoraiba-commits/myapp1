@@ -265,6 +265,7 @@ async function saveBulk() {
   const first = state.cards.length === 0;
   const added = new Set(), increased = new Set();
   let count = 0;
+  const reason = b.shoot ? '撮って追加' : 'まとめて追加'; // 枚数の履歴の理由（Issue #108）
   try {
     for (const row of rows) {
       const no = row.no.trim().slice(0, Store.LIMITS.no);
@@ -273,14 +274,14 @@ async function saveBulk() {
       const photo = { id: 'ph' + uid(), blob: row.blob };
       const dup = ownedByNo(no, b.setId); // 前の行で保存したカードも、ここに入っている
       if (dup && row.force !== 'new') { // 同じカード：枚数を1増やす
-        await saveCard({ ...dup, qty: Math.min(999, dup.qty + 1), name: dup.name || name }, dup.photo ? null : photo);
+        await saveCard({ ...dup, qty: Math.min(999, dup.qty + 1), name: dup.name || name }, dup.photo ? null : photo, null, { reason });
         if (!added.has(dup.id)) increased.add(dup.id);
       } else {
         const useNo = no && !dup ? no : nextCardNo(b.setId);
         const have = state.cards.find((c) => c.setId === b.setId && c.no === useNo); // 名前つきで用意された空きがあれば使う
         const card = have ? { ...have, name: name || have.name, rarity: rarity || have.rarity, qty: Math.max(1, have.qty) }
           : { id: uid(), setId: b.setId, no: useNo, name, rarity, brand: '', category: '', qty: 1, wish: false, trade: false, memo: '', photo: null, createdAt: Date.now() };
-        await saveCard(card, photo);
+        await saveCard(card, photo, null, { reason });
         added.add(card.id);
       }
       count++;

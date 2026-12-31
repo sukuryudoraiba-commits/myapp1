@@ -8,10 +8,10 @@
  * ============================================================ */
 
 const DB_NAME = 'card-closet';
-const DB_VERSION = 5; // v4：推しの設定を入れる prefs を追加／v5：owned に sell（売る印）と keep（手元に残す枚数）を追加
+const DB_VERSION = 6; // v4：推しの設定を入れる prefs を追加／v5：owned に sell・keep を追加（#97。いまは新しく書かない）／v6：枚数の履歴 history を追加（#108）
 
 // 保存時の文字数の上限（長文が入り込まないようにする。P4）
-const LIMITS = { name: 40, no: 12, rarity: 12, tag: 40, memo: 200, ruleLabel: 20, rulePrefix: 8, ruleSep: 2, ruleCount: 500, ruleDigits: 4, ruleNoMax: 9999, tagName: 20, source: 40, importRows: 1000, importChars: 100000, stampText: 2, oshiName: 20, oshiCount: 3, oshiCards: 5000, termCustom: 6, assetBytes: 1500000, assetCount: 100, photoCount: 3000, shareCards: 5000, shareRules: 20, shareBytes: 3000000 };
+const LIMITS = { name: 40, no: 12, rarity: 12, tag: 40, memo: 200, ruleLabel: 20, rulePrefix: 8, ruleSep: 2, ruleCount: 500, ruleDigits: 4, ruleNoMax: 9999, tagName: 20, source: 40, importRows: 1000, importChars: 100000, stampText: 2, oshiName: 20, oshiCount: 3, oshiCards: 5000, termCustom: 6, assetBytes: 1500000, assetCount: 100, photoCount: 3000, historyCount: 5000, historyMemo: 40, shareCards: 5000, shareRules: 20, shareBytes: 3000000 };
 // v0.1 の「ブランド」「部位」は、カードの tags に入れる
 const TAG_NAMES = ['ブランド', '部位'];
 
@@ -139,7 +139,7 @@ function normStickers(list) {
 // 棚の中のページの見た目（Issue #65）：folder.inside = { bg, layout, frame }。古いデータ（inside なし）は今の見た目（背景なし・ふつう・ふちなし）
 // Issue #96：order＝'auto'（番号順）か 'free'（自由に配置）、pocket＝1ページのマスの数（9 か 4）。古いデータは auto・9
 const INSIDE_LAYOUTS = ['list', 'binder'];
-const INSIDE_ORDERS = ['auto', 'free'];
+const INSIDE_ORDERS = ['auto', 'free', 'qty']; // qty＝枚数が多い順（#108。自由に配置の場所は使わず、詰めて並べる）
 const INSIDE_POCKETS = [9, 4];
 const INSIDE_FRAMES = ['none', 'white', 'sparkle', 'pastel'];
 function normInside(x, assetIds = null) {
@@ -424,6 +424,18 @@ function normOwned(o, keepLegacy = false) {
   };
 }
 
+// 枚数の履歴（Issue #108）。1件＝{ id, cardId, setId, at, from, to, reason, memo }。カードを消したときは no・name・gone を写して残す。
+// 減らす理由は利用者が選ぶ。増えたときの理由は自動。メモは40字まで（長文は入れない。P4）
+const REASONS_DOWN = ['交換した', '売った', 'あげた', 'なくした', 'まちがいを直した', 'その他'];
+const REASONS_UP = ['撮って追加', '＋で追加', 'まとめて追加'];
+function normHistory(h) {
+  if (!h || typeof h !== 'object' || h.id == null || h.cardId == null) return null;
+  const reason = [...REASONS_DOWN, ...REASONS_UP].includes(h.reason) ? h.reason : 'その他';
+  const out = { id: clip(h.id, 40), cardId: String(h.cardId), setId: String(h.setId ?? ''), at: Number(h.at) || 0, from: toInt(h.from), to: toInt(h.to), reason, memo: clip(h.memo, LIMITS.historyMemo) };
+  if (h.gone === true) { out.gone = true; out.no = clip(h.no, LIMITS.no); out.name = clip(h.name, LIMITS.name); }
+  return out.id ? out : null;
+}
+
 /* ---------- 古い形（v0.1：弾・カード）→ 新しい形 ---------- */
 function convertLegacy(sets, cards) {
   const catalogs = (sets || []).filter((s) => s && s.id != null).map(normCatalog);
@@ -482,7 +494,7 @@ function fromView(v) {
 const toSetView = (c) => ({ id: c.id, name: c.name, total: c.total || 0, createdAt: c.createdAt, rules: c.rules || [], noBinder: c.noBinder === true });
 
 /* ---------- IndexedDB ---------- */
-const STORES = { folders: 'id', catalogs: 'id', cards: 'id', owned: 'cardId', assets: 'id', prefs: 'key' };
+const STORES = { folders: 'id', catalogs: 'id', cards: 'id', owned: 'cardId', assets: 'id', prefs: 'key', history: 'id' }; // history は最後（exportData が順番で受け取る）
 
 function openDB() {
   return new Promise((resolve, reject) => {
@@ -510,6 +522,7 @@ function openDB() {
         };
       } else if (ev.oldVersion === 2) migratePhotos(t);
       // v3・v4 → v5：持っているカードに sell・keep の項目を足す（すでにある値は変えない）。読むときも同じ整え方をするので、途中で失敗しても壊れない
+      // v5 → v6：履歴（history）は空で始まる（上の createObjectStore）。trade・sell・keep は消さずに残す（読み捨て）
       if (ev.oldVersion >= 3 && ev.oldVersion < 5) {
         const os = t.objectStore('owned');
         const r = os.getAll();
@@ -624,13 +637,14 @@ const Store = {
 
   // 画面用の { sets, cards, folders } を返す
   async load() {
-    const [catalogs, defs, owned, folders, assets, prefs] = await Promise.all([getAll('catalogs'), getAll('cards'), getAll('owned'), getAll('folders'), getAll('assets'), getAll('prefs')]);
+    const [catalogs, defs, owned, folders, assets, prefs, hist] = await Promise.all([getAll('catalogs'), getAll('cards'), getAll('owned'), getAll('folders'), getAll('assets'), getAll('prefs'), getAll('history')]);
     const om = new Map(owned.map((o) => [o.cardId, o]));
     return {
       sets: catalogs.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).map(toSetView),
       cards: defs.map((d) => toView(d, om.get(d.id))),
       folders: folders.map((f, i) => normFolder(f, i)).sort((a, b) => a.order - b.order || a.createdAt - b.createdAt),
       assets,
+      history: hist.map(normHistory).filter(Boolean).sort((a, b) => b.at - a.at),
       oshi: normOshi(prefs.find((p) => p.key === 'oshi')),
       term: normTerm(prefs.find((p) => p.key === 'term')),
       mode: normMode(prefs.find((p) => p.key === 'mode')?.value),
@@ -778,7 +792,7 @@ const Store = {
 
   // newPhoto＝新しく選んだ写真（{id, blob}）。保存と同時に assets へ入れ、使われなくなった写真は消す
   // newSample＝新しく選んだ みほん画像（{id, blob}）。写真とは別に kind: 'sample' で保存する
-  async saveCard(view, newPhoto = null, newSample = null) {
+  async saveCard(view, newPhoto = null, newSample = null, entry = null) {
     const { def, owned } = fromView(view);
     const photo = newPhoto ? { id: String(newPhoto.id), kind: 'photo', blob: newPhoto.blob } : null;
     if (photo && !okBlob(photo)) throw new Error('写真を保存できませんでした');
@@ -786,7 +800,9 @@ const Store = {
     const sample = newSample ? { id: String(newSample.id), kind: 'sample', blob: newSample.blob } : null;
     if (sample && !okBlob(sample)) throw new Error('みほん画像を保存できませんでした');
     if (sample) owned.sample = sample.id;
-    await tx(['cards', 'owned', 'assets', 'folders', 'prefs'], 'readwrite', (s) => {
+    const h = normHistory(entry);
+    await tx(['cards', 'owned', 'assets', 'folders', 'prefs', 'history'], 'readwrite', (s) => {
+      if (h) s.history.put(h);
       if (photo) s.assets.put(photo);
       if (sample) s.assets.put(sample);
       s.owned.put(owned);
@@ -806,12 +822,31 @@ const Store = {
     });
   },
 
+  // カードを消す。そのカードの履歴は残し、番号・名前を写しておく（「削除したカード」。Issue #108）。写した履歴を返す
   async deleteCard(id) {
-    await tx(['cards', 'owned', 'assets', 'folders', 'prefs'], 'readwrite', (s) => {
+    const copied = [];
+    await tx(['cards', 'owned', 'assets', 'folders', 'prefs', 'history'], 'readwrite', (s) => {
+      const dReq = s.cards.get(id);
+      dReq.onsuccess = () => {
+        const d = dReq.result;
+        const hReq = s.history.getAll();
+        hReq.onsuccess = () => {
+          for (const h of hReq.result) {
+            if (h.cardId !== id) continue;
+            const n = normHistory({ ...h, gone: true, no: d?.no, name: d?.name });
+            if (n) { s.history.put(n); copied.push(n); }
+          }
+        };
+      };
       s.owned.delete(id); s.cards.delete(id);
       pruneAssets(s);
     });
+    return copied;
   },
+
+  // 履歴を1件消す（まちがえて記録したとき・「元に戻す」のとき。枚数は変えない）
+  async deleteHistory(id) { await tx(['history'], 'readwrite', (s) => s.history.delete(id)); },
+  REASONS_DOWN, REASONS_UP,
 
   async wipe() {
     await tx(Object.keys(STORES), 'readwrite', (s) => { for (const st of Object.values(s)) st.clear(); });
@@ -819,9 +854,9 @@ const Store = {
 
   // バックアップ用。写真（所持データ）と自分の画像を含む本人用の全データ。画像は dataURL にして入れる
   async exportData() {
-    const [folders, catalogs, cards, owned, assets, prefs] = await Promise.all(Object.keys(STORES).map(getAll));
+    const [folders, catalogs, cards, owned, assets, prefs, hist] = await Promise.all(Object.keys(STORES).map(getAll));
     const imgs = await Promise.all(assets.map(async (a) => ({ id: a.id, kind: a.kind, data: await blobToDataUrl(a.blob) })));
-    return { app: 'card-closet', version: 3, exportedAt: new Date().toISOString(), folders, catalogs, cards, owned, assets: imgs, oshi: normOshi(prefs.find((p) => p.key === 'oshi')), term: normTerm(prefs.find((p) => p.key === 'term')), mode: normMode(prefs.find((p) => p.key === 'mode')?.value), view: normView(prefs.find((p) => p.key === 'view')), theme: normTheme(prefs.find((p) => p.key === 'theme')), look: normLook(prefs.find((p) => p.key === 'look')) };
+    return { app: 'card-closet', version: 3, exportedAt: new Date().toISOString(), folders, catalogs, cards, owned, assets: imgs, history: hist.map(normHistory).filter(Boolean), oshi: normOshi(prefs.find((p) => p.key === 'oshi')), term: normTerm(prefs.find((p) => p.key === 'term')), mode: normMode(prefs.find((p) => p.key === 'mode')?.value), view: normView(prefs.find((p) => p.key === 'view')), theme: normTheme(prefs.find((p) => p.key === 'theme')), look: normLook(prefs.find((p) => p.key === 'look')) };
   },
 
   // カタログ1つ分の共有ファイルの中身（文字情報だけ）
@@ -846,7 +881,7 @@ const Store = {
     if (Array.isArray(data.sets) && Array.isArray(data.cards)) {
       const conv = convertLegacy(data.sets, data.cards);
       const r = resolvePhotos(conv.owned, []);
-      return { ...conv, owned: r.owned, folders: [], assets: r.assets, skippedAssets: r.skipped, oshi: normOshi(null), term: normTerm(null), mode: null, theme: normTheme(null), look: normLook(null) };
+      return { ...conv, owned: r.owned, history: [], folders: [], assets: r.assets, skippedAssets: r.skipped, oshi: normOshi(null), term: normTerm(null), mode: null, theme: normTheme(null), look: normLook(null) };
     }
     if (Array.isArray(data.catalogs) && Array.isArray(data.cards) && Array.isArray(data.owned)) {
       // 画像は1枚ずつ確かめる。合わないもの（種類・大きさ・中身）は読み込まずに捨て、数だけ知らせる
@@ -863,6 +898,7 @@ const Store = {
       const ids = new Set(r.assets.filter((a) => a.kind !== 'photo' && a.kind !== 'sample').map((a) => a.id));
       const sampleIds = new Set(r.assets.filter((a) => a.kind === 'sample').map((a) => a.id));
       return {
+        history: (Array.isArray(data.history) ? data.history : []).map(normHistory).filter(Boolean).sort((a, b) => b.at - a.at).slice(0, LIMITS.historyCount),
         assets: r.assets,
         skippedAssets: rawAssets.length - assets.length + r.skipped,
         catalogs: data.catalogs.filter((x) => x && x.id != null).map(normCatalog),
@@ -889,6 +925,7 @@ const Store = {
       for (const c of b.cards) s.cards.put(c);
       for (const o of b.owned) s.owned.put(o);
       for (const a of b.assets || []) s.assets.put(a);
+      for (const h of b.history || []) s.history.put(h);
       s.prefs.put({ key: 'oshi', ...normOshi(b.oshi) });
       s.prefs.put({ key: 'term', ...normTerm(b.term) });
       s.prefs.put({ key: 'view', ...normView(b.view) });
