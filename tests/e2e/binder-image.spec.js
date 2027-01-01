@@ -45,7 +45,7 @@ test('画像の表紙：画面いっぱいに広がり、画像の半分より�
   expect((await page.locator('.binderview').boundingBox()).height).toBeGreaterThan(500);
   // 後ろの画像はすこし薄い。「画像を見る」では元の濃さ
   const veil = await page.evaluate(() => { const c = getComputedStyle(document.querySelector('.binderview'), '::before'); return { o: Number(c.opacity), ev: c.pointerEvents }; });
-  expect(veil.o).toBeGreaterThan(0.2); expect(veil.o).toBeLessThan(0.5); expect(veil.ev).toBe('none');
+  expect(veil.o).toBeGreaterThan(0.4); expect(veil.o).toBeLessThan(0.65); expect(veil.ev).toBe('none');
   await expect(page.locator('.bfilter')).toBeHidden();
   await expect(page.locator('.bnav')).toHaveCount(0); // 1ページだけのときは、ページ送りも出さない
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

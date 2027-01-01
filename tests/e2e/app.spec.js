@@ -95,5 +95,5 @@ test('設定タブの「このアプリについて」にバージョンが表�
   await page.goto('/');
   await page.click('[data-tab=settings]');
   await expect(page.locator('#app-version')).toHaveText(`バージョン ${pkg.version}`);
-  await expect(page.locator('#app-version')).toHaveText('バージョン 0.3.0');
+  await expect(page.locator('#app-version')).toHaveText('バージョン 0.3.1');
 });

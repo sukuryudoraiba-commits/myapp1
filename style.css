@@ -790,5 +790,5 @@ body.easy .themefx input { width: 48px; height: 48px; flex: none; margin: 0; }
 .cutbox .btn { min-height: 48px; }
 /* バインダーの後ろの画像は、すこし薄くして文字とカードを見やすくする（棚の表紙と「画像を見る」は元の濃さのまま） */
 .binderview.hasimg { position: relative; isolation: isolate; }
-.binderview.hasimg::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--card); opacity: .35; pointer-events: none; }
+.binderview.hasimg::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--card); opacity: .5; pointer-events: none; }
 .hasimg .bpage { justify-self: center; align-self: center; background: var(--card); color: var(--text); text-shadow: none; border-radius: 99px; padding: 2px 12px; }
