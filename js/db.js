@@ -11,7 +11,7 @@ const DB_NAME = 'card-closet';
 const DB_VERSION = 6; // v4：推しの設定を入れる prefs を追加／v5：owned に sell・keep を追加（#97。いまは新しく書かない）／v6：枚数の履歴 history を追加（#108）
 
 // 保存時の文字数の上限（長文が入り込まないようにする。P4）
-const LIMITS = { name: 40, no: 12, rarity: 12, tag: 40, memo: 200, ruleLabel: 20, rulePrefix: 8, ruleSep: 2, ruleCount: 500, ruleDigits: 4, ruleNoMax: 9999, tagName: 20, source: 40, importRows: 1000, importChars: 100000, stampText: 2, oshiName: 20, oshiCount: 3, oshiCards: 5000, termCustom: 6, assetBytes: 1500000, assetCount: 100, photoCount: 3000, historyCount: 5000, historyMemo: 40, shareCards: 5000, shareRules: 20, shareBytes: 3000000 };
+const LIMITS = { name: 40, no: 12, rarity: 12, tag: 40, memo: 200, ruleLabel: 20, rulePrefix: 8, ruleSep: 2, ruleCount: 500, ruleDigits: 4, ruleNoMax: 9999, tagName: 20, source: 40, importRows: 1000, importChars: 100000, stampText: 2, oshiName: 20, oshiCount: 3, oshiCards: 5000, termCustom: 6, assetBytes: 1500000, assetCount: 400, photoCount: 3000, historyCount: 5000, historyMemo: 40, shareCards: 5000, shareRules: 20, shareBytes: 3000000 };
 // v0.1 の「ブランド」「部位」は、カードの tags に入れる
 const TAG_NAMES = ['ブランド', '部位'];
 
@@ -176,6 +176,14 @@ function normGoal(g) {
 // 全部の番号（番号ルールと同じ作り方：ruleNo）
 const goalNos = (g) => (g ? ruleNos({ prefix: g.prefix, sep: '', digits: g.digits, from: 1, to: g.last }) : []);
 
+// 自分の画像の見た目。src＝切り取る前の画像（assets の id）・crop＝位置と大きさ（js/crop.js）。どちらもない古いデータは、そのまま使える
+function imageLook(o, has) {
+  const out = { type: 'image', value: clip(o.value, 40) };
+  if (!has(o.src)) return out;
+  const n = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d);
+  return { ...out, src: clip(o.src, 40), crop: { z: n(o.crop?.z, 0.01, 5, 1), x: n(o.crop?.x, -5, 5, 0), y: n(o.crop?.y, -5, 5, 0) } };
+}
+
 // assetIds を渡したときは、存在しない画像を指すフォルダを既定の見た目に戻す（バックアップの復元用）
 function normFolder(f, i = 0, assetIds = null) {
   const ic = f.icon || {};
@@ -190,13 +198,13 @@ function normFolder(f, i = 0, assetIds = null) {
       color: STAMP_COLORS.includes(ic.color) ? ic.color : STAMP_COLORS[0],
       text: Array.from(String(ic.text ?? '').trim()).slice(0, LIMITS.stampText).join(''),
     };
-  } else if (ic.type === 'image' && has(ic.value)) icon = { type: 'image', value: clip(ic.value, 40) };
+  } else if (ic.type === 'image' && has(ic.value)) icon = imageLook(ic, has);
   const cv = f.cover || {};
   const base = FOLDER_COLORS.includes(cv.value) ? cv.value : FOLDER_COLORS[0];
   let cover = { type: 'color', value: base };
   if (cv.type === 'gradient') cover = { type: 'gradient', value: String(Math.min(FOLDER_GRADS - 1, toInt(cv.value, FOLDER_GRADS - 1))) };
   else if (cv.type === 'pattern') cover = { type: 'pattern', value: base, pattern: COVER_PATTERNS.includes(cv.pattern) ? cv.pattern : COVER_PATTERNS[0] };
-  else if (cv.type === 'image' && has(cv.value)) cover = { type: 'image', value: clip(cv.value, 40) };
+  else if (cv.type === 'image' && has(cv.value)) cover = imageLook(cv, has);
   const goal = normGoal(f.goal);
   return {
     id: String(f.id),
@@ -574,8 +582,8 @@ function pruneAssets(s) {
   fReq.onsuccess = () => {
     const used = new Set();
     for (const f of fReq.result) {
-      if (f.icon?.type === 'image') used.add(f.icon.value);
-      if (f.cover?.type === 'image') used.add(f.cover.value);
+      if (f.icon?.type === 'image') { used.add(f.icon.value); used.add(f.icon.src); }
+      if (f.cover?.type === 'image') { used.add(f.cover.value); used.add(f.cover.src); }
       if (f.inside?.bg?.type === 'image') used.add(f.inside.bg.value);
     }
     const oReq = s.owned.getAll();

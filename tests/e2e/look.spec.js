@@ -175,7 +175,6 @@ test('棚のタイル：表紙の写真があるときは写真がタイルい�
   await page.click('[data-action=easy-back]');
   const tile = page.locator('#easy-shelves .etile:not(.eadd) .cover');
   await expect(tile).not.toHaveClass(/photo/);
-  const plain = (await tile.boundingBox()).height;
   await page.evaluate(async () => {
     const cv = document.createElement('canvas'); cv.width = 60; cv.height = 80;
     cv.getContext('2d').fillRect(0, 0, 60, 80);
@@ -187,7 +186,9 @@ test('棚のタイル：表紙の写真があるときは写真がタイルい�
     render();
   });
   await expect(tile).toHaveClass(/photo/);
-  expect((await tile.boundingBox()).height).toBeGreaterThan(plain);
+  const box = await tile.boundingBox(); // 切り取りの画面で決めた形（3:4）のまま、切れずに出る
+  expect(box.width / box.height).toBeCloseTo(3 / 4, 2);
+  await expect(tile).toHaveCSS('background-size', 'cover');
 });
 
 for (const scheme of ['light', 'dark']) {

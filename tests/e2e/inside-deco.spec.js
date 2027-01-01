@@ -189,6 +189,7 @@ test('写真は assets（kind cover）に入り、表紙の写真と別々に選
   await seed(page);
   await page.click('[data-action=deco-open]');
   await page.setInputFiles('.decofile input[data-action=deco-photo]', await makeImg(page, '#3a3')); // 表紙の写真
+  await page.click('[data-cut=ok]'); // 位置と大きさを決める画面
   await page.click('[data-action=deco-where][data-v=inside]');
   await openMoreIn(page);
   await page.setInputFiles('#deco-in-photo', await makeImg(page, '#33a')); // 棚の中の写真
@@ -199,7 +200,8 @@ test('写真は assets（kind cover）に入り、表紙の写真と別々に選
   expect(f.cover.value).not.toBe(f.inside.bg.value);
   const kinds = async () => page.evaluate(async () => (await Store.loadAssets()).map((a) => [a.id, a.kind]));
   const k = await kinds();
-  expect(k.filter(([, kind]) => kind === 'cover')).toHaveLength(2);
+  const sorted = (a) => a.map(([id]) => id).sort();
+  expect(sorted(k)).toEqual([f.cover.value, f.cover.src, f.inside.bg.value].sort()); // 表紙（と、直すための元の画像）・背景
   // 背景を色にすると、写真は消える。表紙の写真は残る
   await page.click('[data-action=deco-open]');
   await page.click('[data-action=deco-where][data-v=inside]');
@@ -207,7 +209,7 @@ test('写真は assets（kind cover）に入り、表紙の写真と別々に選
   await inPane(page, 'いろ：ピンク').click();
   await saveDeco(page);
   const k2 = await kinds();
-  expect(k2).toEqual([[f.cover.value, 'cover']]);
+  expect(sorted(k2)).toEqual([f.cover.value, f.cover.src].sort());
 });
 
 test('バインダー表示：9ポケットずつ。ボタンとスワイプでめくる。並べ替えに従う', async ({ page }) => {

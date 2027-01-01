@@ -116,6 +116,7 @@ test('かざる：じぶんの写真と「このたなのカードから」で�
   await expect(page.locator('#deco-nocards')).toBeVisible();
 
   await page.setInputFiles('#modal [data-action=deco-photo]', await makeImg(page, '#36c', 200, 100));
+  await page.click('[data-cut=ok]'); // 位置と大きさを決める画面
   await expect.poll(async () => bg(previewCover(page))).toContain('blob:');
   // 横長の写真を、ひょうしの比率（3:4）で中央から切り抜く
   const size = await page.evaluate(async () => {
@@ -140,6 +141,7 @@ test('かざる：じぶんの写真と「このたなのカードから」で�
   await page.click('[aria-label="いろ：ピンク"]');
   expect(await bg(previewCover(page))).not.toContain('blob:');
   await page.click('#deco-cards .sw');
+  await page.click('[data-cut=ok]'); // 位置と大きさを決める画面
   await expect.poll(async () => bg(previewCover(page))).toContain('blob:');
   await page.click('[data-action=deco-save]');
   await page.click('[data-action=easy-back]');

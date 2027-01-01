@@ -5,7 +5,7 @@
  * データはすべて端末内の IndexedDB に保存されます。
  * ============================================================ */
 
-const APP_VERSION = '0.2.1'; // package.json の version と同じ値にする
+const APP_VERSION = '0.3.0'; // package.json の version と同じ値にする
 const RARITIES =['N', 'R', 'PR', 'CP', 'SR', 'その他'];
 const CATEGORIES = ['トップス', 'ボトムス', 'ワンピース', 'シューズ', 'アクセサリー', 'その他'];
 const CAT_ICON = { 'トップス': '👚', 'ボトムス': '👖', 'ワンピース': '👗', 'シューズ': '👠', 'アクセサリー': '💍', 'その他': '✨' };
@@ -324,7 +324,7 @@ function thumbIcon(card) {
  * 「棚の中」「モーダルが開いている」の数だけ、履歴に1つずつ積む（history.pushState）。
  * 画面が先に変わったら、積みすぎた分を history.go(-n) で戻す。戻している間は、新しく積まない。 */
 let histN = 0, histGo = 0, histBusy = false, histReady = false;
-const histWant = () => (state.tab === 'home' && state.binder && folderById(state.binder.id) ? 1 : 0) + ($('#modal').hidden ? 0 : 1) + (Camera.isOpen() ? 1 : 0);
+const histWant = () => (state.tab === 'home' && state.binder && folderById(state.binder.id) ? 1 : 0) + ($('#modal').hidden ? 0 : 1) + (Camera.isOpen() ? 1 : 0) + (CropUi.isOpen() ? 1 : 0);
 function histSync() {
   if (!histReady || histBusy) return;
   const want = histWant();
@@ -337,7 +337,8 @@ function initHistory() {
   window.addEventListener('popstate', () => {
     if (histBusy) { histBusy = false; histN = histGo; histSync(); return; } // 自分で戻した分
     histN = Math.max(0, histN - 1); // 利用者が「戻る」を押した
-    if (Camera.isOpen()) Camera.close();
+    if (CropUi.isOpen()) CropUi.close();
+    else if (Camera.isOpen()) Camera.close();
     else if (!$('#modal').hidden) closeModal();
     else if (state.binder) { state.shelfQ = ''; state.shelfDupes = false; state.shelfSearch = false; state.binder = null; render(); }
     histSync();
@@ -1533,10 +1534,18 @@ function makeImageBlob(file, kind, maxSide) {
 
 async function pickOwnImage(file, kind) {
   try {
-    const blob = await makeImageBlob(file, kind);
-    const id = 'img' + uid();
-    pendingImages[id] = { id, kind, blob, url: URL.createObjectURL(blob) };
-    folderDraft[kind] = { type: 'image', value: id };
+    const look = await cutNew(kind, file); // 位置と大きさを決める（js/crop.js）
+    if (!look) return;
+    folderDraft[kind] = look;
+    refreshFolderPreview();
+  } catch (err) { toast(err.message); }
+}
+// 選んである画像の位置・大きさを直す
+async function adjustOwnImage(kind) {
+  try {
+    const look = await cutAgain(kind, folderDraft[kind]);
+    if (!look) return;
+    folderDraft[kind] = look;
     refreshFolderPreview();
   } catch (err) { toast(err.message); }
 }
@@ -1560,7 +1569,9 @@ function folderForm(folder) {
       <label>バインダーの名前<input name="name" required maxlength="40" value="${esc(f.name)}" placeholder="例：おきにいり"></label>
       <div class="field" id="folder-images">
         <label class="btn primary block filebtn">${ic('image')} 表紙の画像を選ぶ<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-action="cover-image" class="vh"></label>
+        <button type="button" class="btn block" data-action="cover-adjust" id="cover-adjust" hidden>表紙の位置・大きさを直す</button>
         <label class="btn primary block filebtn">${ic('image')} アイコンの画像を選ぶ<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-action="icon-image" class="vh"></label>
+        <button type="button" class="btn block" data-action="icon-adjust" id="icon-adjust" hidden>アイコンの位置・大きさを直す</button>
         <p class="muted">この端末の中だけで使われ、共有されません。</p>
       </div>
       <div class="field"><span>1ページのポケット数</span>
@@ -1610,6 +1621,8 @@ function refreshFolderPreview() {
   const d = folderDraft;
   const name = $('#modal input[name=name]')?.value.trim() || '';
   $('#folder-preview').innerHTML = coverHtml({ icon: d.icon, cover: d.cover }, null) + `<div class="nm">${esc(name || 'なまえ')}</div>`;
+  $('#cover-adjust').hidden = d.cover.type !== 'image';
+  $('#icon-adjust').hidden = d.icon.type !== 'image';
   const mark = (sel, on) => document.querySelectorAll(sel).forEach((b) => { const v = on(b); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); });
   mark('#icon-pane .sw', (b) => (d.icon.type === 'emoji' && b.dataset.v === d.icon.value) || (d.icon.type === 'none' && b.dataset.action === 'pick-none'));
   mark('#shape-pane .sw', (b) => d.icon.type === 'stamp' && b.dataset.v === d.stamp.shape);
@@ -2073,6 +2086,9 @@ async function onClick(e) {
     case 'deco-in-pbase': decoInBg('pattern', null, el.dataset.v); break;
     case 'deco-in-samecover': decoInSameCover(); break;
     case 'deco-unimage': decoUnimage(); break;
+    case 'deco-adjust': await decoAdjust(); break;
+    case 'cover-adjust': await adjustOwnImage('cover'); break;
+    case 'icon-adjust': await adjustOwnImage('icon'); break;
     case 'deco-in-dim': decoDraft.inside.bgDim = dimOf(Number(el.dataset.v)); decoRefresh(); break;
     case 'deco-in-layout': decoDraft.inside.layout = el.dataset.v; decoRefresh(); break;
     case 'deco-in-frame': decoDraft.inside.frame = el.dataset.v; decoRefresh(); break;
@@ -2597,7 +2613,7 @@ async function onSubmit(e) {
     };
     if (!draft.name) return;
     // 選んだ自分の画像のうち、実際に使うものだけ一緒に保存する
-    const used = [draft.icon, draft.cover].filter((x) => x.type === 'image').map((x) => pendingImages[x.value]).filter(Boolean);
+    const used = pendingOf(draft.icon, draft.cover);
     const saved = await Store.saveFolder(draft, used.map(({ id, kind, blob }) => ({ id, kind, blob })));
     if (old) Object.assign(old, saved); else state.folders.push(saved);
     syncAssets(await Store.loadAssets());

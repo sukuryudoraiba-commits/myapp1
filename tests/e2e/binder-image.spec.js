@@ -23,6 +23,7 @@ async function open(page, { image = true, cards = 2 } = {}) {
   await page.click('[data-action=edit-folder]');
   const b64 = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 60; c.height = 80; const x = c.getContext('2d'); x.fillStyle = '#36c'; x.fillRect(0, 0, 60, 80); return c.toDataURL().split(',')[1]; });
   await page.setInputFiles('input[data-action=cover-image]', { name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(b64, 'base64') });
+  await page.click('[data-cut=ok]'); // 位置と大きさを決める画面
   await expect(page.locator('#folder-preview .cover')).toHaveCSS('background-image', /blob:/);
   await page.click('#modal .actions button.primary');
   await expect(page.locator('#modal')).toBeHidden();
@@ -42,6 +43,9 @@ test('画像の表紙：画面いっぱいに広がり、画像の半分より�
   await open(page);
   expect(await clear(page)).toBeGreaterThan(0.5);
   expect((await page.locator('.binderview').boundingBox()).height).toBeGreaterThan(500);
+  // 後ろの画像はすこし薄い。「画像を見る」では元の濃さ
+  const veil = await page.evaluate(() => { const c = getComputedStyle(document.querySelector('.binderview'), '::before'); return { o: Number(c.opacity), ev: c.pointerEvents }; });
+  expect(veil.o).toBeGreaterThan(0.2); expect(veil.o).toBeLessThan(0.5); expect(veil.ev).toBe('none');
   await expect(page.locator('.bfilter')).toBeHidden();
   await expect(page.locator('.bnav')).toHaveCount(0); // 1ページだけのときは、ページ送りも出さない
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

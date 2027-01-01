@@ -115,6 +115,7 @@ function decoForm(fid) {
             <span>この棚のカードから</span>
             ${withPhoto.length ? `<div class="swatches" id="deco-cards">${withPhoto.map((c) => decoBtn('cardphoto', c.id, `${c.name || c.no || 'カード'}の写真を使う`, `background:center/cover url(${assetUrl(c.photo)})`)).join('')}</div>`
               : '<p class="muted" id="deco-nocards">写真のあるカードがまだありません</p>'}
+            <button type="button" class="btn decofile" data-action="deco-adjust" id="deco-adjust" hidden>位置・大きさを直す</button>
             <button type="button" class="btn decofile" data-action="deco-unimage" id="deco-unimage" hidden>画像を外す</button>
           </div>
           <details class="field more" id="deco-cover-more"><summary>さらに細かく</summary>
@@ -195,7 +196,7 @@ function decoRefresh() {
   mark('#deco-in-pocket .btn', (b) => Number(b.dataset.v) === d.inside.pocket);
   mark('#deco-in-dim .btn', (b) => Number(b.dataset.v) === dimOf(d.inside.bgDim));
   $('#deco-in-dimbox').hidden = bg.type !== 'image';
-  $('#deco-unimage').hidden = d.cover.type !== 'image';
+  $('#deco-unimage').hidden = $('#deco-adjust').hidden = d.cover.type !== 'image';
   $('#deco-in-samecover').hidden = d.cover.type !== 'image' || (bg.type === 'image' && bg.value === d.cover.value);
   mark('#deco-in-frame .btn', (b) => b.dataset.v === d.inside.frame);
   $('#deco-inside-pane').hidden = d.where !== 'inside';
@@ -363,16 +364,27 @@ function initStickerDrag() {
 // target：'cover'（ひょうし）か 'inside'（棚の中の背景。assets の kind は ひょうしと同じ 'cover'）
 async function decoUseBlob(blob, target = 'cover') {
   try {
-    const out = await cropToCoverBlob(blob);
+    const look = target === 'cover' ? await cutNew('cover', blob, 'photo') : null; // 表紙は、位置と大きさを決めてもらう（js/crop.js）
+    if (target === 'cover' && (!look || !decoDraft)) return;
+    const out = look ? null : await cropToCoverBlob(blob);
     const cur = target === 'inside' ? decoDraft.inside.bg : decoDraft.cover;
     const other = target === 'inside' ? decoDraft.cover : decoDraft.inside.bg;
     const shared = other.type === 'image' && other.value === cur.value; // 表紙と同じ画像を使っているときは消さない
     const prev = cur.type === 'image' && !shared && pendingImages[cur.value]; // 同じ場所で前に選んだ写真は使わない（もう一方の場所の写真は残す）
     if (prev) { URL.revokeObjectURL(prev.url); delete pendingImages[cur.value]; }
-    const id = 'img' + uid();
-    pendingImages[id] = { id, kind: 'cover', blob: out, url: URL.createObjectURL(out) };
+    const id = look ? '' : addPending('cover', out);
     if (target === 'inside') { decoDraft.inside.bg = { type: 'image', value: id }; decoDraft.inside.bgDim = 15; }
-    else { if (cur.type !== 'image') decoDraft.prevCover = { ...cur }; decoDraft.cover = { type: 'image', value: id }; }
+    else { if (cur.type !== 'image') decoDraft.prevCover = { ...cur }; decoDraft.cover = look; }
+    decoRefresh();
+  } catch (err) { toast(err.message); }
+}
+
+// 表紙の画像の位置・大きさを直す
+async function decoAdjust() {
+  try {
+    const look = await cutAgain('cover', decoDraft.cover);
+    if (!look || !decoDraft) return;
+    decoDraft.cover = look;
     decoRefresh();
   } catch (err) { toast(err.message); }
 }
@@ -409,7 +421,7 @@ async function decoSave() {
   const f = folderById(decoDraft.fid);
   if (!f) { closeModal(); return; }
   const draft = { ...f, icon: decoDraft.icon, cover: decoDraft.cover, stickers: decoDraft.stickers, inside: decoDraft.inside };
-  const used = [draft.cover, draft.inside.bg].filter((x) => x.type === 'image').map((x) => pendingImages[x.value]).filter(Boolean);
+  const used = pendingOf(draft.cover, draft.inside.bg);
   try {
     const saved = await Store.saveFolder(draft, used.map(({ id, kind, blob }) => ({ id, kind, blob })));
     Object.assign(f, saved);

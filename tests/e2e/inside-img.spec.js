@@ -149,6 +149,7 @@ test('表紙と同じ画像を使う：1タップで背景になり、表紙を�
   await expect(page.locator('#deco-in-samecover')).toBeHidden();
   await page.click('[data-action=deco-where][data-v=cover]');
   await page.setInputFiles('.decofile input[data-action=deco-photo]', await makeImg(page, '#3a3'));
+  await page.click('[data-cut=ok]'); // 位置と大きさを決める画面
   await page.click('[data-action=deco-where][data-v=inside]');
   await expect(page.locator('#deco-in-samecover')).toBeVisible();
   await page.click('#deco-in-samecover');
@@ -159,8 +160,8 @@ test('表紙と同じ画像を使う：1タップで背景になり、表紙を�
   expect(f.inside.bg.type).toBe('image');
   expect(f.inside.bg.value).toBe(f.cover.value); // 複製しない
   expect(f.inside.bgDim).toBe(15);
-  const ids = () => page.evaluate(async () => (await Store.loadAssets()).filter((a) => a.kind === 'cover').map((a) => a.id));
-  expect(await ids()).toEqual([f.cover.value]);
+  const ids = () => page.evaluate(async () => (await Store.loadAssets()).filter((a) => a.kind === 'cover').map((a) => a.id).sort());
+  expect(await ids()).toEqual([f.cover.value, f.cover.src].sort()); // 表紙と、あとで直すための元の画像だけ
 
   // 表紙を色にしても、背景の画像は残る
   await page.click('[data-action=deco-open]');
@@ -184,6 +185,7 @@ test('表紙と同じ画像の背景を外しても、表紙は残る', async ({
   await seed(page);
   await page.click('[data-action=deco-open]');
   await page.setInputFiles('.decofile input[data-action=deco-photo]', await makeImg(page, '#a33'));
+  await page.click('[data-cut=ok]'); // 位置と大きさを決める画面
   await page.click('[data-action=deco-where][data-v=inside]');
   await page.click('#deco-in-samecover');
   await saveDeco(page);
@@ -195,7 +197,7 @@ test('表紙と同じ画像の背景を外しても、表紙は残る', async ({
   const f = await page.evaluate(() => state.folders[0]);
   expect(f.cover.type).toBe('image');
   expect(f.inside.bg.type).toBe('none');
-  expect(await page.evaluate(async () => (await Store.loadAssets()).map((a) => a.id))).toEqual([f.cover.value]);
+  expect(await page.evaluate(async () => (await Store.loadAssets()).map((a) => a.id).sort())).toEqual([f.cover.value, f.cover.src].sort());
 });
 
 for (const scheme of ['light', 'dark']) {

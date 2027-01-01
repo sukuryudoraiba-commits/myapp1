@@ -724,7 +724,7 @@ body.easy .themefx input { width: 48px; height: 48px; flex: none; margin: 0; }
 .croparea { display: grid; justify-items: center; margin-bottom: 10px; }
 .cropcv { width: 100%; max-width: 300px; height: auto; border-radius: 10px; border: 2px solid var(--pink-d, #d6336c); touch-action: none; cursor: grab; background: #fff; }
 .croprange input { width: 100%; min-height: 48px; }
-.etile .cover.photo { aspect-ratio: 2 / 3; border-radius: 14px; box-shadow: 0 4px 10px rgba(0,0,0,.18); place-items: end start; }
+.etile .cover.photo { aspect-ratio: 3 / 4; border-radius: 14px; box-shadow: 0 4px 10px rgba(0,0,0,.18); place-items: end start; }
 .cover .cinit { font-size: 56px; font-weight: 700; line-height: 1; color: #fff; text-shadow: 0 2px 4px rgba(0,0,0,.35); }
 .etile .cover.photo .ic { font-size: 24px; padding: 8px; }
 .etile .cover.photo .icimg { width: 36px; height: 36px; }
@@ -773,3 +773,22 @@ body.easy .themefx input { width: 48px; height: 48px; flex: none; margin: 0; }
 .hasimg .btitle, .hasimg .bprog, .hasimg .btools { padding: 4px 10px; }
 .hasimg .btools { margin: 0; }
 .hasimg details.btools > summary { margin: 0; }
+
+/* 画像の切り取り（js/crop.js）：編集シートの上に重ねる */
+#cutter { position: fixed; inset: 0; z-index: 40; background: rgba(20, 8, 18, .82); display: grid; place-items: center; overflow: auto; padding: 12px; }
+.cutbox { width: 100%; max-width: 420px; background: var(--card); color: var(--text); border-radius: 18px; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); display: grid; gap: 10px; }
+.cutbox h3 { margin: 0; font-size: 18px; }
+.cutstage { display: grid; place-items: center; }
+#cut-cv { --h: min(46vh, 380px); height: min(var(--h), calc((100vw - 64px) / var(--r))); width: auto; aspect-ratio: var(--r); border-radius: 12px; outline: 3px solid var(--pink); touch-action: none; cursor: grab; }
+#cut-cv.round { border-radius: 50%; }
+.cuthint { margin: 0; text-align: center; font-size: 14px; color: var(--muted); }
+.cutzoom { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.cutzoom input { flex: 1; min-width: 0; min-height: 44px; accent-color: var(--pink-d); }
+.cutbox .cuthint { font-size: 13px; }
+.form #folder-images .btn:not(.primary), #deco-adjust, #deco-unimage { color: var(--text); }
+.cutquick, .cutbar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cutbox .btn { min-height: 48px; }
+/* バインダーの後ろの画像は、すこし薄くして文字とカードを見やすくする（棚の表紙と「画像を見る」は元の濃さのまま） */
+.binderview.hasimg { position: relative; isolation: isolate; }
+.binderview.hasimg::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--card); opacity: .35; pointer-events: none; }
+.hasimg .bpage { justify-self: center; align-self: center; background: var(--card); color: var(--text); text-shadow: none; border-radius: 99px; padding: 2px 12px; }

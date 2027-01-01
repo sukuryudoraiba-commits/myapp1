@@ -113,8 +113,10 @@ test('自分の画像：アイコンは正方形に切り抜き、表紙は縮�
   await startFolder(page, 'じぶんの画像');
   await expect(page.locator('#modal')).toContainText('この端末の中だけで使われ、共有されません');
   await page.locator('input[data-action=icon-image]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: png });
+  await page.click('[data-cut=ok]'); // 位置と大きさを決める画面
   await expect(page.locator('#folder-preview .icimg')).toHaveCount(1);
   await page.locator('input[data-action=cover-image]').setInputFiles({ name: 'b.png', mimeType: 'image/png', buffer: png });
+  await page.click('[data-cut=ok]'); // 位置と大きさを決める画面
   await expect(page.locator('#folder-preview .cover')).toHaveCSS('background-image', /blob:/);
   await save(page);
   await expect(page.locator('.shelf .binder:not(.add) .icimg')).toHaveCount(1);
@@ -137,11 +139,13 @@ test('自分の画像：アイコンは正方形に切り抜き、表紙は縮�
       };
     };
   }));
-  expect(info).toHaveLength(2);
-  const icon = info.find((a) => a.kind === 'icon');
-  const cover = info.find((a) => a.kind === 'cover');
-  expect(icon).toMatchObject({ isBlob: true, w: 20, h: 20 }); // 40x20 → 20x20 に切り抜き
-  expect(cover).toMatchObject({ isBlob: true, w: 40, h: 20 });
+  expect(info).toHaveLength(4); // 切り取った画像と、あとで直すための元の画像が、アイコン・表紙で1枚ずつ
+  for (const [kind, w2, h2] of [['icon', 320, 320], ['cover', 720, 960]]) {
+    const own = info.filter((a) => a.kind === kind);
+    expect(own).toHaveLength(2);
+    expect(own).toContainEqual(expect.objectContaining({ isBlob: true, w: w2, h: h2 })); // 枠の形に切り取った画像
+    expect(own).toContainEqual(expect.objectContaining({ isBlob: true, w: 40, h: 20 })); // 元の画像
+  }
 
   // 画面を何度描き直しても、画像の URL は増えない
   const before = await page.evaluate(() => window.__urls.made);
@@ -189,14 +193,16 @@ test('バックアップに自分の画像が入り、復元で戻る。合わ�
   const png = await makePng(page);
   await startFolder(page, 'バックアップ');
   await page.locator('input[data-action=icon-image]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: png });
+  await page.click('[data-cut=ok]'); // 位置と大きさを決める画面
   await page.locator('input[data-action=cover-image]').setInputFiles({ name: 'b.png', mimeType: 'image/png', buffer: png });
+  await page.click('[data-cut=ok]'); // 位置と大きさを決める画面
   await save(page);
 
   await page.click('[data-tab=settings]');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-action=export]')]);
   const file = await dl.path();
   const backup = JSON.parse(fs.readFileSync(file, 'utf8'));
-  expect(backup.assets).toHaveLength(2);
+  expect(backup.assets).toHaveLength(4); // アイコン・表紙それぞれの、切り取った画像と元の画像
   for (const a of backup.assets) expect(a.data).toMatch(/^data:image\/jpeg;base64,/);
 
   await page.click('[data-action=wipe]');

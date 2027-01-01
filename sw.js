@@ -1,6 +1,6 @@
 // オフラインでも開けるように、アプリ本体をキャッシュする
-const CACHE = 'card-closet-v17';
-const ASSETS = ['./', 'index.html', 'style.css', 'js/db.js', 'js/ocr.js', 'js/similar.js', 'js/cardfit.js', 'js/camera.js', 'js/fit.js','js/goal.js', 'js/nohelp.js','js/easy.js', 'js/history.js', 'js/bulk.js','js/stickers.js', 'js/deco.js', 'js/look.js', 'app.js', 'manifest.webmanifest', 'icons/icon.svg'];
+const CACHE = 'card-closet-v18';
+const ASSETS = ['./', 'index.html', 'style.css', 'js/db.js', 'js/ocr.js', 'js/similar.js', 'js/cardfit.js', 'js/camera.js', 'js/fit.js','js/goal.js', 'js/nohelp.js','js/easy.js', 'js/history.js', 'js/bulk.js','js/stickers.js', 'js/deco.js', 'js/look.js', 'js/crop.js', 'app.js', 'manifest.webmanifest', 'icons/icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));

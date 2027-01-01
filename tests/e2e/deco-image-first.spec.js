@@ -48,6 +48,7 @@ test('表紙：画像にすると「さらに細かく」は閉じ、色は見�
   await page.click('#deco-cover-more summary'); // 「さらに細かく」は、いつも閉じている
   await page.click('[aria-label="いろ：きいろ"]');
   await page.setInputFiles('#deco-cover-pane input[data-action=deco-photo]', await makeImg(page));
+  await page.click('[data-cut=ok]'); // 位置と大きさを決める画面
   await expect(page.locator('#deco-unimage')).toBeVisible();
   await expect(page.locator('#deco-preview .cover')).toHaveCSS('background-image', /url/);
   // 外すと、前の色（きいろ）に戻り、細かい選択が開く
@@ -57,6 +58,7 @@ test('表紙：画像にすると「さらに細かく」は閉じ、色は見�
   await expect(page.locator('#deco-cover-more')).toHaveJSProperty('open', true);
   // 画像のまま保存して開き直すと、閉じていて色のボタンは見えない
   await page.setInputFiles('#deco-cover-pane input[data-action=deco-photo]', await makeImg(page, '#36c'));
+  await page.click('[data-cut=ok]'); // 位置と大きさを決める画面
   await page.click('[data-action=deco-save]');
   await expect(page.locator('#modal')).toBeHidden();
   await page.click('[data-action=deco-open]');
@@ -72,6 +74,7 @@ test('表紙：画像にすると「さらに細かく」は閉じ、色は見�
 test('表紙：画像だけの棚から外すと、最初の色に戻る', async ({ page }) => {
   await openDeco(page);
   await page.setInputFiles('#deco-cover-pane input[data-action=deco-photo]', await makeImg(page));
+  await page.click('[data-cut=ok]'); // 位置と大きさを決める画面
   await page.click('[data-action=deco-save]');
   await expect(page.locator('#modal')).toBeHidden();
   await page.click('[data-action=deco-open]');
