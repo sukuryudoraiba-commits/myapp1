@@ -58,3 +58,18 @@ test('開いたままの画面にもどったとき、新しい版があれば�
   await page.waitForFunction(() => !window.__old && document.documentElement.dataset.ready);
   await expect(page.locator('#update-bar')).toHaveCount(0);
 });
+
+test('ホーム画面のアイコン：ファイル名に中身のハッシュが入っている（Chrome は名前が変わらないと、新しい絵に更新しない）', async ({ page }) => {
+  const crypto = require('node:crypto');
+  await page.goto('/');
+  const href = await page.locator('link[rel=manifest]').getAttribute('href');
+  expect(href).toBe('manifest.webmanifest'); // この名前を変えると、入れてあるアプリに更新が届かない
+  const m = await (await page.request.get(`/${href}`)).json();
+  expect(m.icons.map((i) => i.sizes)).toEqual(['192x192', '512x512']);
+  for (const i of m.icons) {
+    const r = await page.request.get(`/${i.src}`);
+    expect(r.ok()).toBe(true);
+    const hash = crypto.createHash('sha256').update(await r.body()).digest('hex').slice(0, 8);
+    expect(i.src).toBe(`icons/icon-${i.sizes.split('x')[0]}.${hash}.png`);
+  }
+});

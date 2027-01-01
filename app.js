@@ -5,7 +5,7 @@
  * データはすべて端末内の IndexedDB に保存されます。
  * ============================================================ */
 
-const APP_VERSION = '0.4.0'; // package.json の version と同じ値にする
+const APP_VERSION = '0.4.1'; // package.json の version と同じ値にする
 const RARITIES =['N', 'R', 'PR', 'CP', 'SR', 'その他'];
 const CATEGORIES = ['トップス', 'ボトムス', 'ワンピース', 'シューズ', 'アクセサリー', 'その他'];
 const CAT_ICON = { 'トップス': '👚', 'ボトムス': '👖', 'ワンピース': '👗', 'シューズ': '👠', 'アクセサリー': '💍', 'その他': '✨' };
