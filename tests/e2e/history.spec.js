@@ -150,6 +150,7 @@ test('マスの棚：並び方は「番号順（自動）・自由に配置・�
   await order.selectOption('free'); // 自由に配置にもどすと、前に置いた場所がそのまま使われる
   expect((await slotNames(page))[7]).toBe('ほしぐま');
   await order.selectOption('qty');
+  await expect.poll(async () => (await readStore(page, 'folders'))[0].inside.order).toBe('qty'); // 保存が終わるのを待ってから読み直す
   await page.reload();
   await openShelf(page);
   await expect(order).toHaveValue('qty'); // 再読み込みしても残る
