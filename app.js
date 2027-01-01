@@ -5,7 +5,7 @@
  * データはすべて端末内の IndexedDB に保存されます。
  * ============================================================ */
 
-const APP_VERSION = '0.1.0'; // package.json の version と同じ値にする
+const APP_VERSION = '0.2.0'; // package.json の version と同じ値にする
 const RARITIES =['N', 'R', 'PR', 'CP', 'SR', 'その他'];
 const CATEGORIES = ['トップス', 'ボトムス', 'ワンピース', 'シューズ', 'アクセサリー', 'その他'];
 const CAT_ICON = { 'トップス': '👚', 'ボトムス': '👖', 'ワンピース': '👗', 'シューズ': '👠', 'アクセサリー': '💍', 'その他': '✨' };
@@ -2695,10 +2695,37 @@ async function init() {
   initKeep();
   document.documentElement.dataset.ready = '1'; // 起動が終わった目印（テストが待つ。docs/design.md「テストの待ち方のきまり」）
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   }
 }
 
 init().catch((err) => {
   $('#view').innerHTML = `<div class="empty"><span class="big">${ic('warn')}</span>データを開けませんでした。<br>${esc(err.message)}</div>`;
 });
+
+// 新しい版のお知らせ。アプリを閉じずに開き直すと、画面は読み直されず古いまま残る。
+// 開いたときと、画面にもどってきたときに、自分のサイトの app.js の更新日時だけを見くらべ、変わっていたら帯を出す。
+// 入力の途中で消えないように、勝手には読み直さない。
+let loadedStamp = '';
+async function siteStamp() {
+  try {
+    const r = await fetch('app.js', { method: 'HEAD', cache: 'no-store' });
+    return r.ok ? r.headers.get('etag') || r.headers.get('last-modified') || '' : '';
+  } catch { return ''; } // 圏外のときは何もしない
+}
+async function checkUpdate() {
+  const now = await siteStamp();
+  if (!now) return;
+  if (!loadedStamp) { loadedStamp = now; return; }
+  if (now === loadedStamp || $('#update-bar')) return;
+  const bar = document.createElement('div');
+  bar.id = 'update-bar';
+  bar.setAttribute('role', 'status');
+  bar.innerHTML = '<span>新しい版があります</span><button type="button" class="btn">更新する</button>';
+  bar.querySelector('button').addEventListener('click', () => location.reload());
+  document.body.append(bar);
+}
+if (location.protocol !== 'file:') {
+  checkUpdate();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+}
