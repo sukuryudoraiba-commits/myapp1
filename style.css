@@ -438,12 +438,6 @@ body.easy .field > span, body.easy .field small { font-size: 16px; }
 .fitsheet { max-height: 92vh; overflow-y: auto; overflow-x: hidden; }
 .fitres { display: grid; place-items: center; margin: 0 auto 8px; }
 .fitres canvas { display: block; max-width: 100%; max-height: 46vh; width: auto; height: auto; border-radius: 12px; background: var(--line); box-shadow: 0 2px 10px rgba(0, 0, 0, .18); }
-.fitsheet.editing .fitres canvas { max-height: 24vh; }
-.fiteditbox { display: grid; justify-items: center; margin-bottom: 8px; }
-.fiteditbox[hidden] { display: none; } /* grid が hidden に勝って、つまみが出てしまわないように（Issue #50） */
-.fitbox { position: relative; margin: 22px; touch-action: none; line-height: 0; }
-.fitbox canvas { display: block; border-radius: 6px; background: var(--line); }
-.fithandle { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: 3px solid #fff; border-radius: 50%; background: rgba(255, 111, 174, .55); box-shadow: 0 0 0 2px #c2185b, 0 1px 6px rgba(0, 0, 0, .4); touch-action: none; cursor: grab; }
 
 /* 読み取り結果・もう もってるよ・このカード？（Issue #48） */
 .eread { margin: 0 0 8px; padding: 10px 12px; border-radius: 10px; font-weight: 700; background: var(--line); color: var(--text); overflow-wrap: anywhere; }
@@ -779,7 +773,7 @@ body.easy .themefx input { width: 48px; height: 48px; flex: none; margin: 0; }
 .cutbox { width: 100%; max-width: 420px; background: var(--card); color: var(--text); border-radius: 18px; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); display: grid; gap: 10px; }
 .cutbox h3 { margin: 0; font-size: 18px; }
 .cutstage { display: grid; place-items: center; }
-#cut-cv { --h: min(46vh, 380px); height: min(var(--h), calc((100vw - 64px) / var(--r))); width: auto; aspect-ratio: var(--r); border-radius: 12px; outline: 3px solid var(--pink); touch-action: none; cursor: grab; }
+#cut-cv { --h: min(40vh, 360px); height: min(var(--h), calc((100vw - 64px) / var(--r))); width: auto; aspect-ratio: var(--r); border-radius: 12px; outline: 3px solid var(--pink); touch-action: none; cursor: grab; }
 #cut-cv.round { border-radius: 50%; }
 .cuthint { margin: 0; text-align: center; font-size: 14px; color: var(--muted); }
 .cutzoom { display: flex; align-items: center; gap: 10px; font-size: 14px; }
@@ -814,3 +808,5 @@ body.easy .chero small, body.easy .cinfo p, body.easy .cmore > summary { font-si
 .tabhead { margin: 0 0 12px; }
 .tabhead h2 { margin: 0; font-size: 19px; }
 .tabhead p { margin: 2px 0 0; font-size: 13px; }
+.cutquick.turns { grid-template-columns: 1fr 1fr 1.3fr; }
+#cut-deg { min-width: 46px; text-align: right; font-variant-numeric: tabular-nums; }

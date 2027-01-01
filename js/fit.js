@@ -15,7 +15,6 @@ const FitUi = (() => {
   const PREVIEW_SIDE = 480; // 動かしている間の、すぐ出る見本
   const HIRES_SIDE = 2200; // 番号のすみを読むための、元の写真からつくる高解像度（長い辺）。全体の読み取り・保存は今までの大きさ
   const BLUR_MIN = 0.12; // くっきり具合（ラプラシアンの分散 ÷ 明るさの分散）がこれより低いと「ぶれているかも」
-  const NAMES = ['左上', '右上', '右下', '左下'];
   let cur = null; // 開いているあいだの状態
 
   const q = (sel) => document.querySelector(`#fitlayer ${sel}`);
@@ -107,94 +106,46 @@ const FitUi = (() => {
     try { return await toBlob(cv); } finally { cv.width = cv.height = 1; }
   }
 
-  // 4つの角でまっすぐにして、明るさをととのえた canvas
-  function render(side, st = cur) {
+  // 4つの角でまっすぐにして（自分で直したときは、その位置・大きさ・角度で）、明るさをととのえた canvas
+  // asSeen：自分で直した写真は、直す画面で見たままの色にする（明るさを変えない。読み取り用だけは、ととのえる）
+  function render(side, st = cur, asSeen = false) {
     const { w, h } = CardFit.outSize(side);
-    const out = CardFit.warp(st.data, st.corners, w, h);
+    const cv = st.at ? CropUi.render(st.src, st.at, w, h) : makeCanvas(w, h);
+    if (st.at && asSeen) return cv;
+    const x = cv.getContext('2d');
+    const out = st.at ? x.getImageData(0, 0, w, h) : CardFit.warp(st.data, st.corners, w, h);
     CardFit.enhance(out);
-    const cv = makeCanvas(w, h);
-    cv.getContext('2d').putImageData(new ImageData(out.data, w, h), 0, 0);
+    x.putImageData(new ImageData(out.data, w, h), 0, 0);
     return cv;
   }
 
   function drawPreview() {
     if (!cur) return;
-    cur.raf = 0;
     if (!q('#fit-canvas')) return;
-    const cv = render(PREVIEW_SIDE);
+    const cv = render(PREVIEW_SIDE, cur, true);
     const view = q('#fit-canvas');
     view.width = cv.width; view.height = cv.height;
     view.getContext('2d').drawImage(cv, 0, 0);
   }
-  const schedule = () => { if (cur && !cur.raf) cur.raf = requestAnimationFrame(drawPreview); };
 
-  /* ---------- 角のつまみ ---------- */
-  function layoutBox() {
-    const box = q('#fit-box');
-    if (!box) return;
-    const view = q('#fit-srcview');
-    const area = q('#fit-editbox');
-    const aw = Math.max(80, area.clientWidth - 48);
-    const ah = Math.max(120, window.innerHeight * 0.38);
-    const sc = Math.min(aw / view.width, ah / view.height);
-    view.style.width = `${Math.round(view.width * sc)}px`;
-    view.style.height = `${Math.round(view.height * sc)}px`;
-    placeHandles();
-  }
-
-  function placeHandles() {
-    const W = cur.src.width, H = cur.src.height;
-    cur.corners.forEach((p, i) => {
-      const hd = q(`[data-handle="${i}"]`);
-      if (hd) { hd.style.left = `${(p.x / W) * 100}%`; hd.style.top = `${(p.y / H) * 100}%`; }
-    });
-  }
-
-  function startDrag(e, i) {
-    e.preventDefault();
-    const hd = e.currentTarget;
-    hd.setPointerCapture?.(e.pointerId);
-    const r = hd.getBoundingClientRect();
-    const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2); // つまんだ場所のずれ
-    const move = (ev) => {
-      const b = q('#fit-srcview').getBoundingClientRect();
-      const x = Math.min(1, Math.max(0, (ev.clientX - dx - b.left) / b.width)) * cur.src.width;
-      const y = Math.min(1, Math.max(0, (ev.clientY - dy - b.top) / b.height)) * cur.src.height;
-      cur.corners[i] = { x, y };
-      cur.edited = true;
-      placeHandles();
-      schedule();
-    };
-    const up = () => { hd.removeEventListener('pointermove', move); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', up); };
-    hd.addEventListener('pointermove', move);
-    hd.addEventListener('pointerup', up);
-    hd.addEventListener('pointercancel', up);
-  }
-
-  function openEditor() {
-    const area = q('#fit-editbox');
-    area.hidden = false;
-    q('.fitsheet').classList.add('editing');
-    q('#fit-adjust').hidden = true;
-    const view = q('#fit-srcview');
-    view.width = cur.src.width; view.height = cur.src.height;
-    view.getContext('2d').drawImage(cur.src, 0, 0);
-    layoutBox();
-    q('#fit-edit-hint').focus?.();
+  // 表紙と同じ編集画面（js/crop.js）で、元の写真の上の位置・大きさ・角度を直す。見つけたカードに枠を合わせたところから始める
+  async function adjust() {
+    const c = cur, { width: w, height: h } = c.src, o = CardFit.outSize(880), aspect = o.w / o.h;
+    const r = await CropUi.open(c.src, { aspect, title: 'カードの写真', out: [o.w, o.h], at: c.at || CropUi.fromQuad(c.corners, w, h, aspect) });
+    if (!r || cur !== c) return;
+    c.at = r.at; c.edited = true;
+    c.corners = CropUi.toQuad(r.at, w, h, aspect);
+    drawPreview();
+    q('#fit-note').textContent = '直した位置・大きさ・角度で使います';
   }
 
   /* ---------- 画面 ---------- */
   function html() {
-    const handles = NAMES.map((n, i) => `<button type="button" class="fithandle" data-handle="${i}" aria-label="かどのつまみ ${i + 1}（${n}のあたり）"></button>`).join('');
     return `<div class="modal fitlayer" id="fitlayer" style="z-index:25">
       <div class="sheet fitsheet" role="dialog" aria-modal="true" aria-labelledby="fit-title">
         <h3 id="fit-title">写真を整える</h3>
         <p id="fit-msg" role="status">調整しています…</p>
         <div id="fit-main" hidden>
-          <div id="fit-editbox" class="fiteditbox" hidden>
-            <p id="fit-edit-hint" class="muted small" tabindex="-1">丸を指で動かして、カードの角に合わせてください</p>
-            <div class="fitbox" id="fit-box"><canvas id="fit-srcview" aria-label="もとの写真"></canvas>${handles}</div>
-          </div>
           <div class="fitres"><canvas id="fit-canvas" aria-label="ととのえた写真"></canvas></div>
           <p id="fit-note" class="muted small" role="status"></p>
           <div class="blurnote" id="fit-blur" role="alert" hidden>
@@ -206,7 +157,7 @@ const FitUi = (() => {
           </div>
           <div class="estack">
             <button type="button" class="btn primary" id="fit-ok" data-fit="ok">これでOK</button>
-            <button type="button" class="btn" id="fit-adjust" data-fit="adjust">角を動かす</button>
+            <button type="button" class="btn" id="fit-adjust" data-fit="adjust">位置・大きさ・角度を直す</button>
             <button type="button" class="btn" id="fit-orig" data-fit="orig">元の写真のまま</button>
             <button type="button" class="btn" id="fit-cancel" data-fit="cancel">キャンセル</button>
           </div>
@@ -219,14 +170,13 @@ const FitUi = (() => {
     const c = cur;
     if (!c) return;
     cur = null;
-    if (c.raf) cancelAnimationFrame(c.raf);
     document.removeEventListener('keydown', onKey, true);
     document.getElementById('fitlayer')?.remove();
     c.done(result);
   }
 
   function onKey(e) {
-    if (e.key !== 'Escape' || !cur) return;
+    if (e.key !== 'Escape' || !cur || CropUi.isOpen()) return;
     e.stopImmediatePropagation();
     close(null);
   }
@@ -245,12 +195,13 @@ const FitUi = (() => {
       } else {
         big = render(READ_SIDE);
         const s = CardFit.outSize(SAVE_SIDE);
-        small = makeCanvas(s.w, s.h);
-        small.getContext('2d').drawImage(big, 0, 0, s.w, s.h);
+        if (cur.at) small = render(SAVE_SIDE, cur, true);
+        else { small = makeCanvas(s.w, s.h); small.getContext('2d').drawImage(big, 0, 0, s.w, s.h); }
       }
       const result = { blob: await toBlob(small), image: await toBlob(big), mode };
       if (mode !== 'orig') { // 番号のすみを細かく読むための、元の写真からの切り出し（あれば）
-        const hb = await hiresBlob(cur.img, cur.corners, cur.k);
+        const inside = !cur.at || cur.corners.every((p) => p.x > -2 && p.y > -2 && p.x < cur.src.width + 2 && p.y < cur.src.height + 2);
+        const hb = inside ? await hiresBlob(cur.img, cur.corners, cur.k) : null;
         if (hb) result.hires = hb;
       }
       big.width = big.height = 1; small.width = small.height = 1; // 大きい画像はすぐ手放す
@@ -269,7 +220,7 @@ const FitUi = (() => {
     if (a === 'ok') finish('fit');
     else if (a === 'orig') finish('orig');
     else if (a === 'cancel') close(null);
-    else if (a === 'adjust') openEditor();
+    else if (a === 'adjust') adjust();
     else if (a === 'keep') q('#fit-blur').hidden = true;
     else if (a === 'retake') { close(null); Camera.again(); }
   }
@@ -283,9 +234,8 @@ const FitUi = (() => {
       document.body.insertAdjacentHTML('beforeend', html());
       const layer = document.getElementById('fitlayer');
       layer.addEventListener('click', onClick);
-      layer.querySelectorAll('[data-handle]').forEach((h) => h.addEventListener('pointerdown', (e) => startDrag(e, Number(h.dataset.handle))));
       document.addEventListener('keydown', onKey, true);
-      cur = { src: canvas, img, k: img.width / canvas.width, done: resolve, fail: reject, corners: null, data: null, raf: 0, busy: false, edited: false, found: false };
+      cur = { src: canvas, img, k: img.width / canvas.width, done: resolve, fail: reject, corners: null, data: null, at: null, busy: false, edited: false, found: false };
       // 少しだけ待って「ととのえています…」を描いてから、重い計算をする
       setTimeout(() => {
         if (!cur || cur.src !== canvas) return;
@@ -305,9 +255,9 @@ const FitUi = (() => {
           }
           q('#fit-note').textContent = r.found
             ? 'カードを見つけて、まっすぐにしました'
-            : hint ? 'カードが見つからなかったので、案内の枠の位置を使いました。「角を動かす」で直せます'
-            : cur.whole ? 'カードだけの写真のようなので、全体をそのまま使います。「角を動かす」で直せます'
-            : 'カードが見つからなかったので、中央を切り抜きました。「角を動かす」で直せます';
+            : hint ? 'カードが見つからなかったので、案内の枠の位置を使いました。「位置・大きさ・角度を直す」で直せます'
+            : cur.whole ? 'カードだけの写真のようなので、全体をそのまま使います。「位置・大きさ・角度を直す」で直せます'
+            : 'カードが見つからなかったので、中央を切り抜きました。「位置・大きさ・角度を直す」で直せます';
           q('#fit-msg').hidden = true;
           q('#fit-main').hidden = false;
           q('#fit-ok').focus();

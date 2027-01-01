@@ -166,3 +166,70 @@ test('かんたんモードのデコでも、表紙の位置・大きさを決�
   await expect(page.locator('#modal')).toBeHidden();
   expect([await onSaved(page, 'cover', 0.2, 0.5), await onSaved(page, 'cover', 0.8, 0.5)]).toEqual(['赤', '青']);
 });
+
+test('角度：スライダー・1度ずつ・90度ずつで 360度回せる。回してもすき間ができず、再読み込みのあとも続きから直せる', async ({ page }) => {
+  await openEdit(page);
+  await pick(page, 'cover');
+  const deg = page.locator('#cut-deg');
+  await expect(deg).toHaveText('0°');
+  for (const d of ['90°', '180°', '-90°', '0°']) { await page.click('[data-cut=r90]'); await expect(deg).toHaveText(d); }
+  await page.click('[data-cut=r90]'); await page.click('[data-cut=r90]'); // さかさま：左右が入れかわる
+  expect([await onCut(page, 0.2, 0.5), await onCut(page, 0.8, 0.5)]).toEqual(['青', '赤']);
+  await page.locator('#cut-rot').fill('45');
+  await expect(deg).toHaveText('45°');
+  for (const [x, y] of [[0.02, 0.02], [0.98, 0.02], [0.02, 0.98], [0.98, 0.98]]) expect(['赤', '青', '緑']).toContain(await onCut(page, x, y)); // 四すみにも絵がある
+  await page.click('[data-cut=r1]'); await expect(deg).toHaveText('46°');
+  await page.click('[data-cut=r-1]'); await page.click('[data-cut=r-1]'); await expect(deg).toHaveText('44°');
+  await page.locator('#cut-rot').fill('91'); // まっすぐの近くでは、ぴたりと止まる
+  await expect(deg).toHaveText('90°');
+  expect([await onCut(page, 0.5, 0.2), await onCut(page, 0.5, 0.8)]).toEqual(['赤', '青']);
+  await ok(page); await save(page);
+  await page.reload();
+  expect((await look(page, 'cover')).crop.r).toBe(90);
+  expect([await onSaved(page, 'cover', 0.5, 0.2), await onSaved(page, 'cover', 0.5, 0.8)]).toEqual(['赤', '青']);
+  await page.click('.shelf .binder:not(.add) .open');
+  await page.click('[data-action=edit-folder]');
+  await page.click('#cover-adjust');
+  await expect(deg).toHaveText('90°');
+});
+
+test('2本の指でひねると回る。アイコンも回せる', async ({ page }) => {
+  await openEdit(page);
+  await pick(page, 'icon');
+  const b = await page.locator('#cut-cv').boundingBox();
+  const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type, deg) => { const t = (deg ?? 0) * Math.PI / 180, x = 60 * Math.cos(t), y = 60 * Math.sin(t); return cdp.send('Input.dispatchTouchEvent', { type, touchPoints: deg === undefined ? [] : [{ x: cx - x, y: cy - y, id: 1 }, { x: cx + x, y: cy + y, id: 2 }] }); };
+  await send('touchStart', 0);
+  for (let d = 10; d <= 60; d += 10) await send('touchMove', d);
+  await send('touchEnd');
+  await ok(page);
+  const at = await page.evaluate(() => folderDraft.icon.crop);
+  expect(at.r).toBeGreaterThan(50); expect(at.r).toBeLessThan(62);
+});
+
+test('カードの写真も、表紙と同じ画面で、あとから直せる（枚数や名前は変わらない）', async ({ page }) => {
+  await openEdit(page);
+  await page.click('#modal [data-action=close]');
+  await page.evaluate(async () => {
+    const cv = document.createElement('canvas'); cv.width = 372; cv.height = 520; const x = cv.getContext('2d');
+    x.fillStyle = '#e00000'; x.fillRect(0, 0, 372, 260); x.fillStyle = '#0000e0'; x.fillRect(0, 260, 372, 260);
+    const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.9));
+    await saveCard({ id: 'a', setId: '', no: 'QX-001', name: 'ほしのドレス', rarity: 'SR', brand: '', category: '', qty: 2, wish: false, trade: false, memo: '', photo: null, createdAt: 1 }, { id: 'ph1', blob }, null, { reason: 'x' });
+    render(); cardDetail('a');
+  });
+  await page.click('#card-more > summary');
+  await page.click('[data-action=photo-adjust]');
+  await expect(page.locator('#cut-title')).toContainText('カードの写真');
+  expect([await onCut(page, 0.5, 0.2), await onCut(page, 0.5, 0.8)]).toEqual(['赤', '青']);
+  await page.click('[data-cut=r90]'); await page.click('[data-cut=r90]');
+  await ok(page);
+  await expect(page.locator('#toast')).toHaveText('写真を直しました');
+  const r = await page.evaluate(async () => {
+    const c = cardById('a'), b = await createImageBitmap(assetBlobs.get(c.photo)), cv = document.createElement('canvas'); cv.width = b.width; cv.height = b.height; const g = cv.getContext('2d'); g.drawImage(b, 0, 0);
+    return { qty: c.qty, name: c.name, photo: c.photo, w: b.width, h: b.height, top: [...g.getImageData(186, 100, 1, 1).data], n: (await Store.loadAssets()).length };
+  });
+  expect(r).toMatchObject({ qty: 2, name: 'ほしのドレス', w: 372, h: 520, n: 1 });
+  expect(r.photo).not.toBe('ph1');
+  expect(name(r.top)).toBe('青');
+});

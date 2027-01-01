@@ -181,7 +181,7 @@ function imageLook(o, has) {
   const out = { type: 'image', value: clip(o.value, 40) };
   if (!has(o.src)) return out;
   const n = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d);
-  return { ...out, src: clip(o.src, 40), crop: { z: n(o.crop?.z, 0.01, 5, 1), x: n(o.crop?.x, -5, 5, 0), y: n(o.crop?.y, -5, 5, 0) } };
+  return { ...out, src: clip(o.src, 40), crop: { z: n(o.crop?.z, 0.01, 5, 1), x: n(o.crop?.x, -5, 5, 0), y: n(o.crop?.y, -5, 5, 0), r: n(o.crop?.r, -180, 180, 0) } };
 }
 
 // assetIds を渡したときは、存在しない画像を指すフォルダを既定の見た目に戻す（バックアップの復元用）

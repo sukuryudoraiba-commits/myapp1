@@ -194,7 +194,7 @@ test('横向きに撮った写真は、縦向きになる', async ({ page }) => 
   expect(edge.mid).not.toBe(edge.corner);
 });
 
-test('見つからない写真（無地）は、真ん中の切り抜き。かどを うごかすと結果が変わる', async ({ page }) => {
+test('見つからない写真（無地）は、真ん中の切り抜き。位置・大きさ・角度を直すと結果が変わる', async ({ page }) => {
   await openShelf(page);
   const img = await scene(page, { quad: quadOf(450, 550, 500, 700, 0), plain: 'gradient' });
   await shoot(page, img);
@@ -207,24 +207,23 @@ test('見つからない写真（無地）は、真ん中の切り抜き。か�
 
   const before = await page.locator('#fit-canvas').evaluate((c) => c.toDataURL());
   await page.click('#fit-adjust');
-  const handles = page.locator('.fithandle');
-  await expect(handles).toHaveCount(4);
-  for (let i = 0; i < 4; i++) {
-    const b = await handles.nth(i).boundingBox();
-    expect(b.width).toBeGreaterThanOrEqual(44);
-    expect(b.height).toBeGreaterThanOrEqual(44);
-  }
-  // 左上のつまみを、右下に向けて指でドラッグ
-  const hb = await handles.nth(0).boundingBox();
+  await expect(page.locator('.fithandle')).toHaveCount(0); // 角のつまみは、もうない
+  // 枠は、いま切り抜いているところから始まる
+  const at = await page.evaluate(() => CropUi.fromQuad(FitUi.current().corners, FitUi.current().width, FitUi.current().height, 63 / 88));
+  expect(Math.abs(at.r)).toBeLessThan(0.1);
+  // 指で右下へ動かす → 写真の左上のほうが枠に入る。さらに 90度回す
+  const hb = await page.locator('#cut-cv').boundingBox();
   const cx = hb.x + hb.width / 2, cy = hb.y + hb.height / 2;
   await page.mouse.move(cx, cy);
   await page.mouse.down();
-  await page.mouse.move(cx + 40, cy + 60, { steps: 5 });
+  await page.mouse.move(cx + 12, cy + 15, { steps: 5 });
   await page.mouse.up();
+  await page.click('[data-cut=ok]');
+  await expect(page.locator('#fit-note')).toContainText('直した'); // 画像ができて閉じるまで待つ
   const moved = await page.evaluate(() => FitUi.current());
   expect(moved.edited).toBe(true);
-  expect(moved.corners[0].x).toBeGreaterThan(cur.corners[0].x + 20);
-  expect(moved.corners[0].y).toBeGreaterThan(cur.corners[0].y + 20);
+  expect(moved.corners[0].x).toBeLessThan(cur.corners[0].x - 5);
+  expect(moved.corners[0].y).toBeLessThan(cur.corners[0].y - 5);
   await expect.poll(() => page.locator('#fit-canvas').evaluate((c) => c.toDataURL())).not.toBe(before);
   // どれだけ動かしても、出力は 63:88
   const size = await page.locator('#fit-canvas').evaluate((c) => ({ w: c.width, h: c.height }));
@@ -254,7 +253,7 @@ test('「やめる」：何も保存しない', async ({ page }) => {
   await expect(page.locator('#easy-empty')).toBeVisible();
 });
 
-test('スマホ幅（360px）でも、ダークモードでも、横にはみ出さず つまみが押せる', async ({ browser }) => {
+test('スマホ幅（360px）でも、ダークモードでも、横にはみ出さず、直す画面のボタンが押せる', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, colorScheme: 'dark', hasTouch: true, serviceWorkers: 'block' });
   const page = await ctx.newPage();
   const w = watch(page);
@@ -269,11 +268,15 @@ test('スマホ幅（360px）でも、ダークモードでも、横にはみ出
   }));
   expect(over.doc).toBeLessThanOrEqual(0);
   expect(over.sheet).toBeLessThanOrEqual(0);
-  for (let i = 0; i < 4; i++) {
-    const b = await page.locator('.fithandle').nth(i).boundingBox();
+  for (const k of ['r-1', 'r1', 'r90', 'fit', 'fill', 'no', 'ok']) {
+    const b = await page.locator(`[data-cut="${k}"]`).boundingBox();
     expect(b.x).toBeGreaterThanOrEqual(0);
     expect(b.x + b.width).toBeLessThanOrEqual(360);
+    expect(b.height).toBeGreaterThanOrEqual(44);
   }
+  await expect(page.locator('[data-cut=ok]')).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape'); // 直す画面だけが閉じる
+  await expect(page.locator('#cutter')).toHaveCount(0);
   // 文字が読める（背景と文字の色がちがう）
   const colors = await page.locator('#fit-title').evaluate((e) => [getComputedStyle(e).color, getComputedStyle(document.querySelector('.fitsheet')).backgroundColor]);
   expect(colors[0]).not.toBe(colors[1]);
@@ -387,15 +390,31 @@ test.describe('本物に近い写真でも、カードを見つける（Issue #5
     expectNear(cur.corners, img.quad, diag(cur) * 0.02);
   });
 
-  test('かどを うごかすモードの前は、つまみが見えない。ボタンを押すと出る', async ({ page }) => {
+  test('かたむいたカード：直す画面は、見つけたカードに枠が合った（まっすぐな）ところから始まり、保存した写真は見たとおり', async ({ page }) => {
     await openShelf(page);
-    const img = await realPhoto(page, {});
-    await fitOf(page, img, 'つまみ');
-    await expect(page.locator('#fit-editbox')).toBeHidden();
-    await expect(page.locator('.fithandle')).toHaveCount(4);
-    for (let i = 0; i < 4; i++) await expect(page.locator('.fithandle').nth(i)).toBeHidden();
+    const img = await scene(page, { quad: quadOf(450, 550, 400, 559, 20) });
+    await shoot(page, img);
+    await expect(page.locator('#fit-note')).toContainText('見つけて');
+    const cur = await page.evaluate(() => FitUi.current());
     await page.click('#fit-adjust');
-    for (let i = 0; i < 4; i++) await expect(page.locator('.fithandle').nth(i)).toBeVisible();
+    await expect(page.locator('#cut-deg')).toHaveText(/^-(19|20|21)°$/); // 20度かたむいた写真を、まっすぐに
+    await page.click('[data-cut=ok]');
+    await expect(page.locator('#fit-note')).toContainText('直した');
+    const now = await page.evaluate(() => FitUi.current());
+    for (let i = 0; i < 4; i++) expect(Math.hypot(now.corners[i].x - cur.corners[i].x, now.corners[i].y - cur.corners[i].y)).toBeLessThan(diag(cur) * 0.02);
+    await page.click('#fit-adjust'); // もう一度開いても、続きから
+    await page.click('[data-cut=r90]');
+    await expect(page.locator('#cut-deg')).toHaveText(/^(69|70|71)°$/);
+    const mid = (sel) => page.locator(sel).evaluate((c) => [...c.getContext('2d').getImageData(Math.round(c.width * 0.5), Math.round(c.height * 0.5), 1, 1).data].slice(0, 3));
+    const seen = await mid('#cut-cv');
+    await page.click('[data-cut=ok]');
+    await expect(page.locator('#cutter')).toHaveCount(0);
+    const used = await mid('#fit-canvas');
+    for (let i = 0; i < 3; i++) expect(Math.abs(used[i] - seen[i])).toBeLessThan(12); // 直す画面で見たままの色
+    await page.click('#fit-ok');
+    await expect(page.locator('#easy-preview')).toBeVisible();
+    const s = await savedSize(page);
+    expect(s).toMatchObject({ w: 372, h: 520 });
   });
 
   test('木目の机の写真：かんたんモードで「これでOK」のあと、なまえ・番号が入る', async ({ page }) => {

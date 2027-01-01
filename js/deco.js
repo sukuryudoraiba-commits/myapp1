@@ -115,7 +115,7 @@ function decoForm(fid) {
             <span>この棚のカードから</span>
             ${withPhoto.length ? `<div class="swatches" id="deco-cards">${withPhoto.map((c) => decoBtn('cardphoto', c.id, `${c.name || c.no || 'カード'}の写真を使う`, `background:center/cover url(${assetUrl(c.photo)})`)).join('')}</div>`
               : '<p class="muted" id="deco-nocards">写真のあるカードがまだありません</p>'}
-            <button type="button" class="btn decofile" data-action="deco-adjust" id="deco-adjust" hidden>位置・大きさを直す</button>
+            <button type="button" class="btn decofile" data-action="deco-adjust" id="deco-adjust" hidden>位置・大きさ・角度を直す</button>
             <button type="button" class="btn decofile" data-action="deco-unimage" id="deco-unimage" hidden>画像を外す</button>
           </div>
           <details class="field more" id="deco-cover-more"><summary>さらに細かく</summary>

@@ -5,7 +5,7 @@
  * データはすべて端末内の IndexedDB に保存されます。
  * ============================================================ */
 
-const APP_VERSION = '0.4.1'; // package.json の version と同じ値にする
+const APP_VERSION = '0.5.0'; // package.json の version と同じ値にする
 const RARITIES =['N', 'R', 'PR', 'CP', 'SR', 'その他'];
 const CATEGORIES = ['トップス', 'ボトムス', 'ワンピース', 'シューズ', 'アクセサリー', 'その他'];
 const CAT_ICON = { 'トップス': '👚', 'ボトムス': '👖', 'ワンピース': '👗', 'シューズ': '👠', 'アクセサリー': '💍', 'その他': '✨' };
@@ -781,6 +781,7 @@ function cardDetail(id) {
           </div>
         </div>
         <label>メモ<textarea data-detail="memo" rows="2" maxlength="200" placeholder="入手した場所など">${esc(c.memo)}</textarea></label>
+        ${c.photo ? '<button type="button" class="btn block" data-action="photo-adjust">写真の位置・大きさ・角度を直す</button>' : ''}
         ${u ? photo : ''}
         ${scanButton()}
         ${sampleBox(c, false)}
@@ -1592,9 +1593,9 @@ function folderForm(folder) {
       <label>バインダーの名前<input name="name" required maxlength="40" value="${esc(f.name)}" placeholder="例：おきにいり"></label>
       <div class="field" id="folder-images">
         <label class="btn primary block filebtn">${ic('image')} 表紙の画像を選ぶ<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-action="cover-image" class="vh"></label>
-        <button type="button" class="btn block" data-action="cover-adjust" id="cover-adjust" hidden>表紙の位置・大きさを直す</button>
+        <button type="button" class="btn block" data-action="cover-adjust" id="cover-adjust" hidden>表紙の位置・大きさ・角度を直す</button>
         <label class="btn primary block filebtn">${ic('image')} アイコンの画像を選ぶ<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-action="icon-image" class="vh"></label>
-        <button type="button" class="btn block" data-action="icon-adjust" id="icon-adjust" hidden>アイコンの位置・大きさを直す</button>
+        <button type="button" class="btn block" data-action="icon-adjust" id="icon-adjust" hidden>アイコンの位置・大きさ・角度を直す</button>
         <p class="muted">この端末の中だけで使われ、共有されません。</p>
       </div>
       <div class="field"><span>1ページのポケット数</span>
@@ -2109,6 +2110,7 @@ async function onClick(e) {
     case 'deco-in-pbase': decoInBg('pattern', null, el.dataset.v); break;
     case 'deco-in-samecover': decoInSameCover(); break;
     case 'deco-unimage': decoUnimage(); break;
+    case 'photo-adjust': await cutCardPhoto(); break;
     case 'deco-adjust': await decoAdjust(); break;
     case 'cover-adjust': await adjustOwnImage('cover'); break;
     case 'icon-adjust': await adjustOwnImage('icon'); break;

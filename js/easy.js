@@ -801,6 +801,7 @@ function easyCard(id) {
       <button class="btn" id="easy-shelf-btn" data-action="easy-move">${esc(shelfOf(c)?.name || '')}　別の棚へ移動</button>
     </div>
     ${isFreeShelf(shelfOf(c)) ? `<div class="field"><span>マス</span><button class="btn" id="slot-open" data-action="slot-move" data-id="${esc(c.id)}">マスを移動</button></div>` : ''}
+    ${c.photo ? '<button type="button" class="btn block" data-action="photo-adjust">写真の位置・大きさ・角度を直す</button>' : ''}
     ${sampleBox(c, true)}
     ${cardHistoryHtml(c)}
     <button class="btn danger" data-action="easy-del">${ic('trash')} 削除</button>`)}
