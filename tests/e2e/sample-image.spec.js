@@ -1,6 +1,6 @@
 // みほん画像（Issue #46）：持っていないカードに、自分で保存した画像を付ける（端末の中だけ）。名前はすべて架空
 const { test, expect } = require('./base');
-const { watch } = require('./helpers');
+const { openCardMore, watch } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {
   page.on('dialog', (d) => d.accept());
@@ -56,6 +56,7 @@ const openPocket = async (page, no) => {
 
 // 「みほん画像をえらぶ」→（はじめてだけ注意）→ 画像を選ぶ → ととのえる確認で OK
 async function pickSample(page, img, first = false) {
+  await openCardMore(page);
   await page.click('[data-action=sample-pick]');
   if (first) {
     await expect(page.locator('#sample-note')).toHaveText('自分で保存した画像は、この端末の中だけで使われます。SNS などに出したり、他の人に渡したりしないでください。');
@@ -75,6 +76,7 @@ test('持っていないカードにみほん画像を付けると、うすく�
   await expect(page.locator('.pocket.sample')).toHaveCount(0);
 
   await openPocket(page, 'QX-01');
+  await openCardMore(page);
   await expect(page.locator('#sample-box')).toBeVisible();
   await expect(page.locator('[data-action=sample-pick]')).toContainText('みほん画像をえらぶ');
   await expect(page.locator('#sample-input')).not.toHaveAttribute('capture', /.*/); // 端末の写真から選ぶ（カメラではない）
@@ -102,6 +104,7 @@ test('持っていないカードにみほん画像を付けると、うすく�
   await page.reload();
   await page.locator('.shelf .binder:not(.add) .open').first().click();
   await openPocket(page, 'QX-01');
+  await openCardMore(page);
   await expect(page.locator('[data-action=sample-clear]')).toBeVisible();
   const oldId = (await dump(page)).assets[0].id;
   await pickSample(page, await makeImg(page, '#d33'));
@@ -157,6 +160,7 @@ test('持っているカード：自分の写真があれば写真が先、な�
   expect(d.owned.find((o) => o.sample)).toMatchObject({ qty: 1 });
 
   // カードを消すと、写真もみほん画像も消える
+  await openCardMore(page);
   await page.click('#modal [data-action=edit-card]');
   await page.click('[data-action=delete-card]');
   await expect.poll(async () => (await dump(page)).assets.length).toBe(0);

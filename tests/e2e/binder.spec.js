@@ -1,6 +1,6 @@
 // バインダー表示（Issue #5）と、バインダー棚まわりの小さな修正
 const { test, expect } = require('./base');
-const { watch, editBinder, openMore, saveToShelf } = require('./helpers');
+const { openCardMore, watch, editBinder, openMore, saveToShelf } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {
   page.on('dialog', (d) => d.accept());
@@ -162,6 +162,7 @@ test('ポケットをタップするとカード詳細が開き、編集画面�
   await setup(page, 9);
   await page.click('.shelf .binder:not(.add) .open');
   await page.locator('.pocket.empty').first().click();
+  await openCardMore(page);
   await page.locator('#modal [data-action=edit-card]').click(); // カード詳細 → 編集フォーム
   await expect(page.locator('#modal input[name=name]')).toHaveValue('カード04');
   await page.fill('input[name=qty]', '1');

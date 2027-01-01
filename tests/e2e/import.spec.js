@@ -1,6 +1,6 @@
 // リストの貼り付け・CSV の取り込み（Issue #8）。名前・記号はすべて架空
 const { test, expect } = require('./base');
-const { watch } = require('./helpers');
+const { openCardMore, watch } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {
   page.on('dialog', (d) => d.accept());
@@ -108,6 +108,7 @@ test('既存の弾へ：同じ番号は名前とレアリティだけ更新し�
   // QX-002 は持っていて、メモもある
   await page.click('[data-tab=cards]');
   await page.locator('.tile', { hasText: 'No.QX-002' }).locator('.thumb').click();
+  await openCardMore(page);
   await page.locator('#modal [data-action=edit-card]').click();
   await page.fill('input[name=name]', 'むかしの名前');
   await page.fill('input[name=qty]', '3');
@@ -185,6 +186,7 @@ test('カード詳細のメモ欄：ほかの入力欄と同じ枠・背景・�
   await page.locator('.tile .thumb').click();
   await page.getByRole('button', { name: /手に入れた/ }).click();
   const memo = page.locator('textarea[data-detail=memo]');
+  await openCardMore(page);
   await expect(memo).toBeVisible();
   const lum = (rgb) => { const [r, g, b] = rgb.match(/\d+/g).map(Number); return 0.299 * r + 0.587 * g + 0.114 * b; };
   const s = await memo.evaluate((el) => { const c = getComputedStyle(el); return { bg: c.backgroundColor, fg: c.color, bw: c.borderTopWidth }; });

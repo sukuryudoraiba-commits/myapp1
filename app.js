@@ -5,7 +5,7 @@
  * データはすべて端末内の IndexedDB に保存されます。
  * ============================================================ */
 
-const APP_VERSION = '0.3.1'; // package.json の version と同じ値にする
+const APP_VERSION = '0.4.0'; // package.json の version と同じ値にする
 const RARITIES =['N', 'R', 'PR', 'CP', 'SR', 'その他'];
 const CATEGORIES = ['トップス', 'ボトムス', 'ワンピース', 'シューズ', 'アクセサリー', 'その他'];
 const CAT_ICON = { 'トップス': '👚', 'ボトムス': '👖', 'ワンピース': '👗', 'シューズ': '👠', 'アクセサリー': '💍', 'その他': '✨' };
@@ -361,6 +361,7 @@ function closeModal() {
   dropEasyDraft();
   releasePending();
   setPendingPhoto(undefined);
+  cardMoreId = '';
   $('#modal').hidden = true;
   document.body.style.overflow = '';
   histSync();
@@ -442,7 +443,7 @@ async function initKeep() {
 
 /* ---------- views ---------- */
 const NAV = {
-  detail: [['home', 'home', 'ホーム'], ['cards', 'cards', 'カード'], ['collection', 'chart', 'コレクション'], ['history', 'clock', '履歴'], ['settings', 'gear', '設定']],
+  detail: [['home', 'home', 'ホーム'], ['cards', 'search', '探す'], ['collection', 'chart', '集まり具合'], ['history', 'clock', '履歴'], ['settings', 'gear', '設定']],
   easy: [['home', 'home', 'マイ棚'], ['history', 'clock', '履歴'], ['settings', 'gear', '設定']],
 };
 function renderEasy() {
@@ -719,13 +720,40 @@ async function clearSample() {
   toast('みほん画像を外しました');
 }
 
+/* カードをタップしたとき：まずカードを大きく見る。見えるのは名前・番号・レアリティ・枚数・メモだけ。
+   直すための操作は「編集・詳しい情報」を開いたところに置く（かんたんモードの easyCard も同じ形） */
+let cardMoreId = ''; // 「編集・詳しい情報」を開いているカード。直して作り直しても閉じない。シートを閉じたら忘れる
+function cardHero(c, photoId, titleId) {
+  const u = photoUrl(c), shelf = setName(c.setId);
+  const meta = [shelf, c.no ? `No.${c.no}` : '', c.rarity].filter(Boolean).join(' · ');
+  return `<div class="chero ${u ? '' : 'nophoto'}" id="${photoId}" ${u ? `role="img" aria-label="${esc(c.name || 'カード')}の画像" style="${esc(`background-image:url(${u})`)}"` : ''}>${u ? '' : `<span>${esc(c.no || '？')}</span><small>写真がありません</small>`}</div>
+    <div class="cinfo"><h3${titleId ? ` id="${titleId}"` : ''}>${esc(c.name || '（名前なし）')}</h3>
+      <b class="cqty" id="card-qty">${c.qty > 0 ? `${c.qty}枚` : '未所持'}</b>
+      <p class="muted dmeta">${esc(meta)}</p>
+      ${c.memo ? `<p class="cmemo" id="card-memo">${esc(c.memo)}</p>` : ''}</div>`;
+}
+const cardMore = (c, inner) => `<details class="cmore" id="card-more" data-id="${esc(c.id)}" ${cardMoreId === c.id ? 'open' : ''}><summary>編集・詳しい情報</summary><div class="dbody">${inner}</div></details>`;
+document.addEventListener('toggle', (e) => { // toggle は親に伝わらないので、先に受けとる
+  const d = e.target;
+  if (d.id !== 'card-more' || !d.isConnected) return;
+  const now = d.open && cardMoreId !== d.dataset.id;
+  cardMoreId = d.open ? d.dataset.id : '';
+  if (now) d.scrollIntoView({ block: 'start' }); // 開いた中身が、大きなカードの下にかくれないように
+}, true);
+// 入力の途中で、上の大きなカードの情報だけを新しくする（入力欄は作り直さない）
+function cardHeroRefresh() {
+  const c = cardById(detailId), old = [$('#modal .chero'), $('#modal .cinfo')];
+  if (!c || !old[0] || !old[1]) return;
+  const t = document.createElement('template');
+  t.innerHTML = cardHero(c, old[0].id, $('h3', old[1]).id);
+  old[0].replaceWith($('.chero', t.content)); old[1].replaceWith($('.cinfo', t.content));
+}
+
 function cardDetail(id) {
   const c = cardById(id);
   if (!c) return;
   detailId = id;
-  const head = `
-    <h3>${esc(c.name || '（名前なし）')}</h3>
-    <p class="muted dmeta">${esc(setName(c.setId))}${c.no ? ` · No.${esc(c.no)}` : ''}${c.rarity ? ` · ${esc(c.rarity)}` : ''}</p>`;
+  const own = c.qty > 0, u = photoUrl(c);
   const ref = `
     <div class="field dref"><span>参考ページ</span>
       ${c.refPageUrl ? `<a class="btn block" id="ref-link" href="${esc(c.refPageUrl)}" target="_blank" rel="noopener noreferrer">🔗 参考ページを開く</a>
@@ -737,21 +765,14 @@ function cardDetail(id) {
       </form>
       <p class="muted small">開くだけです。ページの中身や画像は、このアプリに取りこみません。</p>
     </div>`;
-  const foot = `
-    <div class="actions"><button class="btn" data-action="edit-card" data-id="${c.id}">✏️ 編集</button>
-      <div class="right"><button class="btn" data-action="close">閉じる</button></div></div>`;
-  if (c.qty > 0) {
-    openModal(`${head}
-      <div class="dbody">
-        <div class="photo">
-          <div class="preview" id="dphoto" style="${photoUrl(c) ? `background-image:url(${esc(photoUrl(c))})` : ''}">${photoUrl(c) ? '' : ic('camera')}</div>
-          <div class="stack">
-            ${photoButtons('detail-photo')}
-            <small class="muted">写真はこの端末の中だけに保存されます。</small>
-          </div>
-        </div>
-        ${scanButton()}
-        ${sampleBox(c, false)}
+  const edit = `<button class="btn block" data-action="edit-card" data-id="${c.id}">✏️ 名前・番号などを編集</button>`;
+  const photo = `<div class="stack">${photoButtons('detail-photo')}<small class="muted">写真はこの端末の中だけに保存されます。</small></div>`;
+  const foot = '<div class="actions"><button class="btn block" data-action="close">閉じる</button></div>';
+  if (own) {
+    openModal(`${cardHero(c, 'dphoto')}
+      ${u ? '' : photo}
+      ${cardMore(c, `
+        ${edit}
         <div class="field"><span>持っている枚数</span>
           <div class="stepper">
             <button type="button" data-action="detail-dec" aria-label="1枚減らす">−</button>
@@ -760,34 +781,33 @@ function cardDetail(id) {
           </div>
         </div>
         <label>メモ<textarea data-detail="memo" rows="2" maxlength="200" placeholder="入手した場所など">${esc(c.memo)}</textarea></label>
-        ${oshiMarkHtml(c)}
-        ${cardHistoryHtml(c)}
-        ${ref}
-      </div>${foot}`);
-  } else {
-    openModal(`${head}
-      <div class="dbody">
-        <label class="btn primary block filebtn bigcam" id="shoot">${ic('camera')} 撮って登録<input type="file" accept="image/*" capture="environment" data-action="detail-photo-camera" class="vh"></label>
-        <p class="muted small">撮ると写真が入って、持っているカード（1枚）になります。写真はこの端末の中だけに保存されます。</p>
+        ${u ? photo : ''}
         ${scanButton()}
-        <div class="notice">まだ持っていません。</div>
         ${sampleBox(c, false)}
         ${oshiMarkHtml(c)}
-        <div class="photo">
-          <div class="preview" id="dphoto" style="${photoUrl(c) ? `background-image:url(${esc(photoUrl(c))})` : ''}">${photoUrl(c) ? '' : ic('camera')}</div>
-          <div class="stack">
-            <label class="btn filebtn">${ic('image')} 写真を選ぶ<input type="file" accept="image/*" data-action="detail-photo" class="vh"></label>
-            <small class="muted">選んだ写真でも、持っているカードになります。</small>
-          </div>
+        ${cardHistoryHtml(c)}
+        ${ref}`)}${foot}`);
+  } else {
+    openModal(`${cardHero(c, 'dphoto')}
+      <div class="dbody">
+        <label class="btn primary block filebtn bigcam" id="shoot">${ic('camera')} 撮って登録<input type="file" accept="image/*" capture="environment" data-action="detail-photo-camera" class="vh"></label>
+        <div class="cgot">
+          <button class="btn" data-action="detail-wish" aria-pressed="${c.wish}">${c.wish ? '💖 欲しい（はずす）' : '💖 欲しいに入れる'}</button>
+          <button class="btn" data-action="detail-got">🎉 手に入れた！</button>
         </div>
+      </div>
+      ${cardMore(c, `
+        ${edit}
+        <div class="stack">
+          <label class="btn filebtn">${ic('image')} 写真を選ぶ<input type="file" accept="image/*" data-action="detail-photo" class="vh"></label>
+          <small class="muted">撮った写真や選んだ写真を入れると、持っているカード（1枚）になります。写真はこの端末の中だけに保存されます。</small>
+        </div>
+        ${scanButton()}
+        ${sampleBox(c, false)}
+        ${oshiMarkHtml(c)}
         <a class="btn block" id="search-link" href="${esc(searchUrl(c))}" target="_blank" rel="noopener noreferrer">🔍 ネットで調べる</a>
         <p class="muted small">検索ページを新しいタブで開きます。</p>
-        ${ref}
-        <div class="stack">
-          <button class="btn block" data-action="detail-wish" aria-pressed="${c.wish}">${c.wish ? '💖 欲しいに入っています（はずす）' : '💖 欲しいに入れる'}</button>
-          <button class="btn block primary" data-action="detail-got">🎉 手に入れた！</button>
-        </div>
-      </div>${foot}`);
+        ${ref}`)}${foot}`);
   }
 }
 
@@ -848,11 +868,14 @@ function cardResults() {
       </div>`}`;
 }
 
+// 画面のいちばん上に、ここで何ができるかを1行で書く（「探す」と「集まり具合」の違いが分かるように）
+const tabHead = (title, text) => `<div class="tabhead"><h2>${title}</h2><p class="muted">${text}</p></div>`;
+
 function viewCards() {
   const f = state.filter;
   const rarities = [...new Set([...RARITIES, ...state.cards.map((c) => c.rarity).filter(Boolean)])];
   const groups = groupNames(state.cards.filter((c) => !f.setId || (f.setId === NO_SET ? !c.setId : c.setId === f.setId)));
-  return `
+  return `${tabHead('カードを探す', '登録したカードの一覧です。名前や番号で探して、タップすると大きく見られます。')}
     <div class="filters">
       <input type="search" data-filter="q" placeholder="🔍 名前・ブランド・No.で検索" value="${esc(f.q)}">
       <select data-filter="setId">
@@ -1016,7 +1039,7 @@ function collMissingHtml() {
 function viewCollection() {
   const k = state.coll;
   const body = { all: collAllHtml, missing: collMissingHtml, wish: viewWish, dupes: viewDupes }[k.view]();
-  return `${collSummaryHtml()}
+  return `${tabHead('集まり具合', 'どこまで集まったか、あと何が足りないかを見る画面です。')}${collSummaryHtml()}
     <div class="bfilter collseg" role="group" aria-label="見かた">${COLL_VIEWS.map(([v, l]) =>
       `<button class="chipbtn" data-coll="${v}" aria-pressed="${k.view === v}">${l}</button>`).join('')}</div>
     <div id="coll-body">${body}</div>`;
@@ -2451,7 +2474,7 @@ async function onChange(e) {
     if (!c) return;
     const name = t.value.trim().slice(0, Store.LIMITS.name);
     await saveCard({ ...c, name });
-    $('#easy-card-title').textContent = name || 'カード';
+    cardHeroRefresh();
     render();
     return;
   }
@@ -2466,6 +2489,7 @@ async function onChange(e) {
       return;
     }
     await saveCard({ ...c, [key]: val });
+    cardHeroRefresh();
     render();
     return;
   }
@@ -2505,6 +2529,7 @@ async function onChange(e) {
     if (!c) return;
     await saveCard({ ...c, memo: t.value.trim() });
     render();
+    cardHeroRefresh();
     toast('保存しました');
     return;
   }

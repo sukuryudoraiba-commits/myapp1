@@ -1,6 +1,6 @@
 // カード詳細（Issue #6）と、バインダー表示の「＋」ボタンの重なり修正
 const { test, expect } = require('./base');
-const { watch, editBinder, saveToShelf } = require('./helpers');
+const { openCardMore, watch, editBinder, saveToShelf } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {
   page.on('dialog', (d) => d.accept());
@@ -70,6 +70,7 @@ test('所持：枚数の＋／−・メモ・交換に出す・写真の変更�
   const w = watch(page);
   await setup(page);
   await page.locator('.pocket.own').click();
+  await openCardMore(page);
   await page.getByRole('button', { name: '1枚増やす' }).click();
   await expect(page.locator('#dqty')).toHaveText('×2');
   await expect(page.locator('.pocket.own .pqty')).toHaveText('×2');
@@ -96,14 +97,17 @@ test('所持：枚数の＋／−・メモ・交換に出す・写真の変更�
   await expect(page.locator('#dphoto')).toHaveAttribute('style', /background-image/);
 
   // −で0枚にすると、持っていない表示になる（減らすときは理由を書くシートを通る）
+  await openCardMore(page);
   await page.getByRole('button', { name: '1枚減らす' }).click();
   await page.click('#reduce-reasons [data-v="あげた"]');
   await page.click('#reduce-go');
+  await openCardMore(page);
   await page.getByRole('button', { name: '1枚減らす' }).click();
   await expect(page.locator('#reduce-count')).toHaveText('1枚 → 0枚');
   await page.click('#reduce-reasons [data-v="なくした"]');
   await page.click('#reduce-go');
   await page.locator('.pocket.empty').first().click();
+  await openCardMore(page);
   await expect(page.locator('#search-link')).toBeVisible();
   expect(w.errors).toEqual([]);
 });
@@ -115,6 +119,7 @@ test('参考ページのURL：http/https だけ登録でき、リンクは新し
   const input = page.locator('input[name=url]');
 
   for (const bad of ['javascript:alert(1)', 'ftp://example.com/a', 'data:text/html,hi', 'ただの文字']) {
+    await openCardMore(page);
     await input.fill(bad);
     await page.locator('.refform button').first().click();
     await expect(page.locator('#toast')).toContainText('http://');
@@ -157,6 +162,7 @@ test('詳細画面を開いて操作しても、外部への通信は発生し�
   const w = watch(page);
   await setup(page);
   await page.locator('.pocket.empty').click();
+  await openCardMore(page);
   await page.locator('input[name=url]').fill('https://example.com/ref');
   await page.locator('.refform button').first().click();
   await expect(page.locator('#ref-link')).toBeVisible();
@@ -205,6 +211,7 @@ test('カード一覧から開いても、まず詳細画面が開き、「編�
   await setup(page);
   await page.click('[data-tab=cards]');
   await page.locator('.tile', { hasText: 'No.01' }).locator('.thumb').click();
+  await openCardMore(page);
   await expect(page.locator('#modal [data-action=edit-card]')).toBeVisible();
   await expect(page.locator('#modal input[name=name]')).toHaveCount(0);
   await page.locator('#modal [data-action=edit-card]').click();

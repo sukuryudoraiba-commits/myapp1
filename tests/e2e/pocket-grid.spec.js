@@ -1,6 +1,6 @@
 // Issue #96：棚の中をカードフォルダのマスにする（番号順（自動）／自由に配置・4／9マス）。名前はすべて架空
 const { test, expect } = require('./base');
-const { watch } = require('./helpers');
+const { openCardMore, watch } = require('./helpers');
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -222,6 +222,7 @@ test('「移動」メニュー：前へ・後ろへ・マス番号で、指を�
   await putCards(page, [mk(1), mk(2), mk(3)]);
   await setOrder(page, 'free');
   await page.locator('#easy-cards .ecard', { hasText: 'ためしカード1' }).click();
+  await openCardMore(page);
   await page.click('#slot-open');
   await expect(page.locator('#slot-now')).toContainText('1 番のマス');
   await expect(page.locator('#slot-prev')).toBeDisabled();

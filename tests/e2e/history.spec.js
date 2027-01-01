@@ -2,7 +2,7 @@
 // （trade.spec.js の「交換・売却」のテストは、仕様が変わったため、このファイルの新しい動きのテストに置きかえた）
 const fs = require('fs');
 const { test, expect } = require('./base');
-const { watch } = require('./helpers');
+const { openCardMore, watch } = require('./helpers');
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -74,6 +74,7 @@ const slotNames = async (page) => { await page.evaluate(() => new Promise((r) =>
 const today = () => { const d = new Date(); return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`; };
 // 「−」→ 減らすシート → 理由 → 「理由をつけて減らす」
 async function reduce(page, reason, memo = '') {
+  await openCardMore(page);
   await page.click('[data-action=easy-dec]');
   await expect(page.locator('#reduce-title')).toBeVisible();
   await page.click(`#reduce-reasons [data-v="${reason}"]`);
@@ -164,6 +165,7 @@ test('減らすシート：理由がないと減らせない。減らすと、�
   await openShelf(page);
   await openCard(page, 'ひかるうさぎ');
   await expect(page.locator('#card-history')).toContainText('まだ履歴はありません');
+  await openCardMore(page);
   await page.click('[data-action=easy-dec]');
   await expect(page.locator('#reduce-title')).toContainText('ひかるうさぎ');
   await expect(page.locator('#reduce-count')).toHaveText('3枚 → 2枚');
@@ -195,6 +197,7 @@ test('減らすシート：理由がないと減らせない。減らすと、�
   await expect(page.locator('#card-history li')).toHaveText([`${today()} 3枚 → 2枚 売った（ふるいカードの店）`]);
 
   // 「やめる」と、何も変わらず詳細にもどる。メモは40字まで
+  await openCardMore(page);
   await page.click('[data-action=easy-dec]');
   await page.click('#reduce-reasons [data-v="その他"]');
   await page.evaluate(() => { const i = document.getElementById('reduce-memo'); i.value = 'あ'.repeat(60); i.dispatchEvent(new Event('input', { bubbles: true })); });
@@ -210,6 +213,7 @@ test('減らすシート：理由がないと減らせない。減らすと、�
   expect(hs.find((x) => x.reason === 'あげた').memo).toHaveLength(40);
 
   // 0枚にするときも同じシート。0枚のカードは「持っていない」扱いで、棚から消えるが、情報は消えない
+  await openCardMore(page);
   await page.click('[data-action=easy-dec]');
   await expect(page.locator('#reduce-count')).toHaveText('1枚 → 0枚');
   await page.click('#reduce-reasons [data-v="なくした"]');
@@ -239,6 +243,7 @@ test('増やす操作は理由を聞かず、自動で履歴に残る（撮っ�
   await seed(page);
   await openShelf(page);
   await openCard(page, 'ねむりねこ');
+  await openCardMore(page);
   await page.click('[data-action=easy-inc]'); // ＋：シートは出ない
   await expect(page.locator('#easy-qty')).toHaveText('3枚');
   await expect(page.locator('#reduce-title')).toHaveCount(0);
@@ -350,6 +355,7 @@ test('カードを削除しても履歴は残る（「削除したカード」�
   await openCard(page, 'ねむりねこ');
   await reduce(page, '交換した', 'ともだちと');
   await expect(page.locator('#easy-qty')).toHaveText('1枚');
+  await openCardMore(page);
   await page.click('[data-action=easy-del]');
   await expect(page.locator('#modal')).toBeHidden();
   expect((await readStore(page, 'cards')).some((c) => c.id === 'b')).toBe(false);
@@ -459,13 +465,14 @@ test('詳細モード：タブは「ホーム・カード・コレクション�
   await seed(page);
   await page.click('[data-tab=settings]');
   await page.check('#mode-box input[data-action=mode-toggle]');
-  await expect(page.locator('.tabbar button')).toHaveText(['ホーム', 'カード', 'コレクション', '履歴', '設定']);
+  await expect(page.locator('.tabbar button')).toHaveText(['ホーム', '探す', '集まり具合', '履歴', '設定']);
   await expect(page.locator('[data-tab=trade]')).toHaveCount(0);
   await page.click('[data-tab=home]');
   await page.getByRole('button', { name: 'バインダー「みどり棚」を開く' }).click();
   await page.locator('.pocket.own', { hasText: 'T1-01' }).click();
   await expect(page.locator('input[data-detail=trade]')).toHaveCount(0);
   await expect(page.locator('#dqty')).toHaveText('×3');
+  await openCardMore(page);
   await expect(page.locator('#card-history')).toBeVisible();
 
   // 詳細の「−」
@@ -478,6 +485,7 @@ test('詳細モード：タブは「ホーム・カード・コレクション�
   await expect(page.locator('#card-history li')).toHaveText([`${today()} 3枚 → 2枚 まちがいを直した`]);
 
   // 「編集」の枚数の入力：ほかの変更は保存して、枚数を減らすときはシートを通る（シートでやめれば減らない）
+  await openCardMore(page);
   await page.click('[data-action=edit-card]');
   await page.fill('#modal input[name=name]', 'ひかるうさぎ2');
   await page.fill('#modal input[name=qty]', '0');
@@ -531,6 +539,7 @@ test('360px：横スクロールが出ない。ダークモードでも文字が
     await page.locator('.ecard', { hasText: 'ひかるうさぎ' }).click();
     expect(await noOver(), `詳細 ${scheme}`).toBe(true);
     expect(await page.locator('#card-history li').first().evaluate((e) => window.__ratio(e)), `詳細の履歴 ${scheme}`).toBeGreaterThanOrEqual(4.5);
+    await openCardMore(page);
     await page.click('[data-action=easy-dec]');
     await page.click('#reduce-reasons [data-v="まちがいを直した"]');
     await page.fill('#reduce-memo', 'あ'.repeat(40));

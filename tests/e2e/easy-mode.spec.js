@@ -3,7 +3,7 @@
 // 他のテストは「詳細モードで始める」設定（playwright.config.js）。ここでは外して、ふつうの初期値（かんたん）で始める
 const fs = require('fs');
 const { test, expect } = require('./base');
-const { watch } = require('./helpers');
+const { openCardMore, watch } = require('./helpers');
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -13,6 +13,7 @@ test.beforeEach(async ({ page }) => {
 
 // 「−」を押して、「減らす」シートで理由を選んで減らす（Issue #108）
 async function reduceBy(page, reason = 'その他') {
+  await openCardMore(page);
   await page.click('[data-action=easy-dec]');
   await page.click(`#reduce-reasons [data-v="${reason}"]`);
   await page.click('#reduce-go');
@@ -215,6 +216,7 @@ test('カードを見る：ふつうのフォーム（枚数・名前・番号�
   for (const label of ['枚数', '名前', '番号', 'レアリティ', '棚']) await expect(page.locator('#modal')).toContainText(label);
   await expect(page.locator('#modal label.elabel')).toHaveCount(3);
   await expect(page.locator('#easy-qty')).toHaveText('1枚');
+  await openCardMore(page);
   await page.click('[data-action=easy-inc]');
   await page.click('[data-action=easy-inc]');
   await expect(page.locator('#easy-qty')).toHaveText('3枚');
@@ -275,6 +277,7 @@ test('カードを見る：ふつうのフォーム（枚数・名前・番号�
   await page.click('[data-action=easy-back]');
   await page.locator('.etile:not(.eadd)').first().click();
   await page.locator('.ecard').click();
+  await openCardMore(page);
   await page.click('[data-action=easy-del]');
   await expect(page.locator('#easy-empty')).toBeVisible();
   await expect(page.locator('#toast')).toHaveText('削除しました');
@@ -460,6 +463,7 @@ test('設定にバックアップの保存と復元がある（最後に保存�
   await page.click('[data-tab=home]');
   await page.locator('.etile:not(.eadd)').click();
   await page.locator('.ecard').click();
+  await openCardMore(page);
   await page.click('[data-action=easy-del]');
   await expect(page.locator('#easy-empty')).toBeVisible();
   await page.click('[data-action=easy-back]');
@@ -490,7 +494,7 @@ test('詳細モードに切りかえても、データはそのまま。もど�
 
   await page.check('#mode-box input[data-action=mode-toggle]');
   await expect(page.locator('body')).not.toHaveClass(/easy/);
-  await expect(page.locator('.tabbar button')).toHaveText(['ホーム', 'カード', 'コレクション', '履歴', '設定']);
+  await expect(page.locator('.tabbar button')).toHaveText(['ホーム', '探す', '集まり具合', '履歴', '設定']);
   await expect(page.locator('#mode-box input')).toBeChecked();
   // 今の画面：バインダーの棚に、同じ名前のバインダーがある。カードも見える
   await page.click('[data-tab=home]');
@@ -645,6 +649,8 @@ for (const scheme of ['light', 'dark']) {
     await page.click('#modal [data-action=close]');
     await page.click('.ecard');
     await audit('カードを見る');
+    await openCardMore(page);
+    await audit('カードの編集');
     await page.click('[data-action=easy-move]');
     await audit('移動');
     await page.click('#modal [data-action=easy-card]');

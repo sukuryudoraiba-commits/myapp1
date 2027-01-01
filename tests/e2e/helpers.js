@@ -26,4 +26,11 @@ async function saveToShelf(page) {
   await page.click('[data-action=close-folder]');
 }
 
-module.exports = { watch, editBinder, openMore, saveToShelf };
+// カードは、まず大きく見る画面で開く。直す操作は「編集・詳しい情報」を開いてから
+async function openCardMore(page) {
+  const d = page.locator('#card-more');
+  await d.waitFor();
+  if (!(await d.evaluate((e) => e.open))) await d.locator('> summary').click();
+}
+
+module.exports = { openCardMore, watch, editBinder, openMore, saveToShelf };

@@ -1,16 +1,37 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#fff4f8"/>
-  <rect x="96" y="96" width="320" height="320" rx="40" fill="#ffffff" stroke="#ffd0e3" stroke-width="10"/>
-  <g>
-    <rect x="132" y="132" width="76" height="76" rx="14" fill="#ff8fc0"/>
-    <rect x="218" y="132" width="76" height="76" rx="14" fill="#b9a4ff"/>
-    <rect x="304" y="132" width="76" height="76" rx="14" fill="#8fd8c2"/>
-    <rect x="132" y="218" width="76" height="76" rx="14" fill="#ffd36e"/>
-    <rect x="218" y="218" width="76" height="76" rx="14" fill="#ff5b98"/>
-    <rect x="304" y="218" width="76" height="76" rx="14" fill="#9fd3ff"/>
-    <rect x="132" y="304" width="76" height="76" rx="14" fill="#b9a4ff"/>
-    <rect x="218" y="304" width="76" height="76" rx="14" fill="none" stroke="#ffc2db" stroke-width="6" stroke-dasharray="10 8"/>
-    <rect x="304" y="304" width="76" height="76" rx="14" fill="#ff8fc0"/>
-  </g>
-  <path d="M256 228 C259 248 264 253 284 256 C264 259 259 264 256 284 C253 264 248 259 228 256 C248 253 253 248 256 228 Z" fill="#fff"/>
+<defs>
+<radialGradient id="bg" cx=".5" cy=".36" r=".85">
+<stop offset="0" stop-color="#3b2378"/>
+<stop offset=".55" stop-color="#1a1040"/>
+<stop offset="1" stop-color="#0a0718"/>
+</radialGradient>
+<linearGradient id="h" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#7ef0ff"/>
+<stop offset=".3" stop-color="#8f8bff"/>
+<stop offset=".6" stop-color="#ff6fd0"/>
+<stop offset="1" stop-color="#ffd38a"/>
+</linearGradient>
+<linearGradient id="f" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#2c1c66"/>
+<stop offset="1" stop-color="#120a30"/>
+</linearGradient>
+<filter id="g" x="-40%" y="-40%" width="180%" height="180%">
+<feGaussianBlur stdDeviation="20"/>
+</filter>
+<clipPath id="c">
+<rect x="155" y="104" width="202" height="304" rx="26"/>
+</clipPath>
+</defs>
+<rect width="512" height="512" fill="url(#bg)"/>
+<g transform="rotate(10 256 256)">
+<rect x="150" y="99" width="212" height="314" rx="30" fill="url(#h)" filter="url(#g)" opacity=".75"/>
+<rect x="146" y="95" width="220" height="322" rx="34" fill="url(#h)"/>
+<rect x="159" y="108" width="194" height="296" rx="23" fill="url(#f)"/>
+<g clip-path="url(#c)">
+<path d="M120 330L390 60V150L120 420Z" fill="#fff" opacity=".10"/>
+<path d="M120 445L390 175V200L120 470Z" fill="#fff" opacity=".08"/>
+</g>
+<path d="M256 164Q271.64 240.36 348 256Q271.64 271.64 256 348Q240.36 271.64 164 256Q240.36 240.36 256 164Z" fill="url(#h)"/>
+<path d="M256 210Q265.2 246.8 302 256Q265.2 265.2 256 302Q246.8 265.2 210 256Q246.8 246.8 256 210Z" fill="#fff"/>
+</g>
 </svg>

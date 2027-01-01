@@ -1,7 +1,7 @@
 // 古い形（v0.1：弾・カード）のデータが、新しい形（弾・カード・所持）に変換されること
 const fs = require('fs');
 const { test, expect } = require('./base');
-const { watch } = require('./helpers');
+const { openCardMore, watch } = require('./helpers');
 
 const PHOTO = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBD';
 
@@ -105,6 +105,7 @@ test('古いデータが初回起動で変換され、画面では同じよう�
   await expect(page.locator('.item .t')).toHaveText(['リボンブラウス', '未分類のくつ']);
   await page.click('[data-tab=cards]');
   await page.locator('[data-action=open-card][data-id=c1]').click();
+  await openCardMore(page);
   await page.locator('#modal [data-action=edit-card]').click();
   await expect(page.locator('textarea[name=memo]')).toHaveValue('メモあり');
   await expect(page.locator('input[name=brand]')).toHaveValue('テスト店');

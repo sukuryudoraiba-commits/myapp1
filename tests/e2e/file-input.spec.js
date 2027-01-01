@@ -1,6 +1,6 @@
 // 写真・ファイルを選ぶボタンが、実機でも確実に開く形になっていること（Issue #26）
 const { test, expect } = require('./base');
-const { watch, editBinder } = require('./helpers');
+const { openCardMore, watch, editBinder } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {
   page.on('dialog', (d) => d.accept());
@@ -76,6 +76,7 @@ for (const qty of [1, 0]) {
     await expect(page.locator('#modal input[data-action=detail-photo-camera]')).toHaveAttribute('capture', 'environment');
     expect(await page.locator('#modal input[data-action=detail-photo]').getAttribute('capture')).toBeNull();
 
+    if (!qty) await openCardMore(page); // 持っていて写真がないカードは、はじめから見えている
     const [chooser] = await Promise.all([
       page.waitForEvent('filechooser'),
       page.locator('#modal label.filebtn', { hasText: '写真を選ぶ' }).click(),
@@ -85,6 +86,7 @@ for (const qty of [1, 0]) {
     await expect(page.locator('#dphoto')).toHaveCSS('background-image', /blob:/);
     await expect(page.locator('#dqty')).toHaveText(`×${qty || 1}`);
 
+    await openCardMore(page);
     const [chooser2] = await Promise.all([
       page.waitForEvent('filechooser'),
       page.locator('#modal label.filebtn', { hasText: 'カメラで撮る' }).click(), // 0枚だったカードも、写真を入れたあとは持っているカードの画面
@@ -151,6 +153,7 @@ test('360px 幅・ダークモードで、2つのボタンが折り返さず、�
   await seed(page, 0);
   await page.click('[data-tab=cards]');
   await page.locator('[data-action=open-card]').first().click();
+  await openCardMore(page); // 「写真を選ぶ」は「編集・詳しい情報」の中
   // 0枚のカードは、大きな「撮って登録」と「写真を選ぶ」の2つ（大きいほうは文字が大きい分、高さに余裕を見る）
   for (const name of ['撮って登録', '写真を選ぶ']) {
     const b = page.locator('#modal label.filebtn', { hasText: name });

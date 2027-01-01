@@ -13,8 +13,8 @@ for (const scheme of ['light', 'dark']) {
     expect(boxes[0].l).toBeLessThan(1);
     expect(boxes[4].r).toBeGreaterThan(359);
     expect(Math.abs((boxes[0].r - boxes[0].l) - (boxes[4].r - boxes[4].l))).toBeLessThan(1);
-    // 「コレクション」の文字が1行
-    const rects = await page.locator('.tabbar button', { hasText: 'コレクション' }).evaluate((b) => {
+    // 「集まり具合」の文字が1行
+    const rects = await page.locator('.tabbar button', { hasText: '集まり具合' }).evaluate((b) => {
       const r = document.createRange(); r.selectNodeContents(b.lastChild); return r.getClientRects().length;
     });
     expect(rects).toBe(1);

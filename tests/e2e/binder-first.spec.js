@@ -1,6 +1,6 @@
 // 棚＝弾ごとのバインダー、写真を入れたら持っているカード（Issue #35）。名前・記号はすべて架空
 const { test, expect } = require('./base');
-const { watch } = require('./helpers');
+const { openCardMore, watch } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {
   page.on('dialog', (d) => d.accept());
@@ -162,6 +162,7 @@ test('0枚のカードに写真を入れると1枚になり「持っているカ
   await expect(page.locator('#dphoto')).toHaveCSS('background-image', /blob:/);
 
   // すでに持っている（3枚にした）カードに撮り直しても、枚数はそのまま
+  await openCardMore(page);
   await page.click('[data-action=detail-inc]');
   await page.click('[data-action=detail-inc]');
   await expect(page.locator('#dqty')).toHaveText('×3');

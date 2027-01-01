@@ -1,6 +1,6 @@
 // コレクション画面（Issue #30）：全体マップ・足りない一覧・文字でコピー。名前・記号はすべて架空
 const { test, expect } = require('./base');
-const { watch } = require('./helpers');
+const { openCardMore, watch } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {
   page.on('dialog', (d) => d.accept());
@@ -81,6 +81,7 @@ test('ぜんぶ：マス目の数と色・グループごとの進み具合・�
   await page.click('#modal [data-action=close]');
   await page.locator('.cell', { hasText: 'QX-002' }).click();
   await page.click('#modal [data-action=detail-got]');
+  await openCardMore(page);
   await page.click('#modal [data-action=detail-inc]');
   await expect(page.locator('#dqty')).toHaveText('×2');
   await page.click('#modal [data-action=close]');

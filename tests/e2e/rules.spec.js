@@ -1,6 +1,6 @@
 // 番号ルールで弾を作る（Issue #7）。記号はすべて架空（QX / ZZ）
 const { test, expect } = require('./base');
-const { watch } = require('./helpers');
+const { openCardMore, watch } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {
   page.on('dialog', (d) => d.accept());
@@ -101,6 +101,7 @@ test('既存の弾にルールを足すと、足りない番号だけ作られ�
   // 1枚に名前をつけて持っていることにする
   await page.click('[data-tab=cards]');
   await page.locator('.tile', { hasText: 'No.QX-003' }).locator('.thumb').click();
+  await openCardMore(page);
   await page.locator('#modal [data-action=edit-card]').click();
   await page.fill('input[name=name]', 'ひとつめ');
   await page.fill('input[name=qty]', '2');

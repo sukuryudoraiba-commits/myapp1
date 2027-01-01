@@ -87,7 +87,7 @@ test('欲しいものリストで「ゲット！」すると所持になり、�
   await expect(page.getByText('欲しいカードはまだありません')).toBeVisible();
 
   await page.click('[data-coll=dupes]');
-  await expect(page.locator('h2')).toContainText('余り 2 枚');
+  await expect(page.locator('#coll-body h2')).toContainText('余り 2 枚');
 });
 
 test('設定タブの「このアプリについて」にバージョンが表示され、package.json と一致する', async ({ page }) => {
@@ -95,5 +95,5 @@ test('設定タブの「このアプリについて」にバージョンが表�
   await page.goto('/');
   await page.click('[data-tab=settings]');
   await expect(page.locator('#app-version')).toHaveText(`バージョン ${pkg.version}`);
-  await expect(page.locator('#app-version')).toHaveText('バージョン 0.3.1');
+  await expect(page.locator('#app-version')).toHaveText('バージョン 0.4.0');
 });

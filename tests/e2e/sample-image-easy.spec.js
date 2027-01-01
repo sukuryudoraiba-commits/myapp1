@@ -1,6 +1,6 @@
 // みほん画像（Issue #46）：かんたんモードのカード画面でも、みほん画像をえらべる。名前はすべて架空
 const { test, expect } = require('./base');
-const { watch } = require('./helpers');
+const { openCardMore, watch } = require('./helpers');
 
 test.use({ storageState: { cookies: [], origins: [] } }); // ふつうの初期値（かんたんモード）で始める
 
@@ -33,6 +33,7 @@ test('かんたんモード：みほん画像をえらべる（枚数は変わ�
 
   await page.click('.ecard');
   await expect(page.locator('#easy-qty')).toHaveText('1枚');
+  await openCardMore(page);
   await page.click('[data-action=sample-pick]');
   await expect(page.locator('#sample-note')).toContainText('この端末の中だけで使われます');
   await page.click('[data-action=sample-ok]');

@@ -112,9 +112,10 @@ async function reduceGo() {
   reduceDraft = null;
   clearTimeout(reduceUndo?.timer);
   reduceUndo = { cardId: c.id, from: c.qty, hid, timer: setTimeout(() => { reduceUndo = null; }, 5000) };
+  const more = cardMoreId; // 「編集・詳しい情報」を開いていたなら、もどったときも開いたまま
   closeModal();
   render();
-  if (d.back && d.to > 0) openCardById(c.id);
+  if (d.back && d.to > 0) { cardMoreId = more; openCardById(c.id); }
   undoToast(`${c.name || c.no || 'カード'} を ${c.qty}枚 → ${d.to}枚に減らしました`, 5000);
 }
 

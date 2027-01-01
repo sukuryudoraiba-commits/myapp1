@@ -1,7 +1,7 @@
 // カードの写真を Blob（assets）で保存する（Issue #21）
 const fs = require('fs');
 const { test, expect } = require('./base');
-const { watch } = require('./helpers');
+const { openCardMore, watch } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {
   page.on('dialog', (d) => d.accept());
@@ -128,6 +128,7 @@ test('写真は Blob で assets に入り、置き換え・外すと古い写真
 
   // 編集画面で写真を外して保存 → assets からも消える
   await page.locator('[data-action=open-card]').first().click();
+  await openCardMore(page);
   await page.locator('#modal [data-action=edit-card]').click();
   await page.click('[data-action=clear-photo]');
   await page.locator('#modal button.primary').click();
@@ -139,6 +140,7 @@ test('写真は Blob で assets に入り、置き換え・外すと古い写真
 
   // 編集画面で新しい写真を選んで保存。保存前に選び直した写真は残らない
   await page.locator('[data-action=open-card]').first().click();
+  await openCardMore(page);
   await page.locator('#modal [data-action=edit-card]').click();
   await page.locator('input[data-action=photo]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: red });
   await page.click('#fit-ok');
@@ -151,6 +153,7 @@ test('写真は Blob で assets に入り、置き換え・外すと古い写真
 
   // カードを消すと写真も消える
   await page.locator('[data-action=open-card]').first().click();
+  await openCardMore(page);
   await page.locator('#modal [data-action=edit-card]').click();
   await page.click('[data-action=delete-card]');
   await expect.poll(async () => (await dump(page)).assets.length).toBe(0);

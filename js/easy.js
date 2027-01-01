@@ -780,15 +780,13 @@ async function saveEasyAdd(fd) {
   easyDoneModal(saved, '追加しました');
 }
 
-// ---- カードを見る：ふつうのフォーム（ラベル＋入力）
+// ---- カードを見る：まず大きく（app.js の cardHero）。直す入力は「編集・詳しい情報」の中
 function easyCard(id) {
   const c = cardById(id);
   if (!c) return;
   detailId = id;
-  const u = photoUrl(c);
-  openModal(`<h3 id="easy-card-title">${esc(c.name || 'カード')}</h3>
-    <div class="ebig" id="easy-card-photo" style="${esc(u ? `background-image:url(${u})` : '')}">${u ? '' : esc(c.no || '？')}</div>
-    <div class="field"><span>枚数</span>
+  openModal(`${cardHero(c, 'easy-card-photo', 'easy-card-title')}
+    ${cardMore(c, `<div class="field"><span>枚数</span>
       <div class="stepper">
         <button type="button" data-action="easy-dec" aria-label="1枚減らす">−</button>
         <b id="easy-qty">${c.qty}枚</b>
@@ -805,10 +803,8 @@ function easyCard(id) {
     ${isFreeShelf(shelfOf(c)) ? `<div class="field"><span>マス</span><button class="btn" id="slot-open" data-action="slot-move" data-id="${esc(c.id)}">マスを移動</button></div>` : ''}
     ${sampleBox(c, true)}
     ${cardHistoryHtml(c)}
-    <div class="estack">
-      <button class="btn danger" data-action="easy-del">${ic('trash')} 削除</button>
-      <button class="btn" data-action="close">閉じる</button>
-    </div>`);
+    <button class="btn danger" data-action="easy-del">${ic('trash')} 削除</button>`)}
+    <div class="estack"><button class="btn" data-action="close">閉じる</button></div>`);
 }
 
 async function easyRemove(c) {

@@ -1,7 +1,7 @@
 // 推しのカードの集まり具合とお祝い（Issue #33）。名前はすべて架空
 const fs = require('fs');
 const { test, expect } = require('./base');
-const { watch } = require('./helpers');
+const { openCardMore, watch } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {
   page.on('dialog', (d) => d.accept());
@@ -42,6 +42,7 @@ async function openCard(page, no) {
 
 async function mark(page, no, oshiName) {
   await openCard(page, no);
+  await openCardMore(page);
   await page.locator('#modal label.check', { hasText: oshiName }).locator('input').check();
   await page.click('#modal [data-action=close]');
   await expect(page.locator('#modal')).toBeHidden();
@@ -66,6 +67,7 @@ test('推しが未登録なら、カード詳細に設定画面への案内だ�
   await openCard(page, '01');
   await expect(page.locator('#oshi-mark')).toContainText('まだ推しが登録されていません');
   await expect(page.locator('#oshi-mark input')).toHaveCount(0);
+  await openCardMore(page);
   await page.click('#oshi-mark [data-action=goto-oshi-settings]');
   await expect(page.locator('#oshi-box')).toBeVisible();
   await expect(page.locator('#modal')).toBeHidden();
@@ -92,6 +94,7 @@ test('印の付け外し・ホームの進み具合と並び・足りない一�
   // 付け外し：04 の印をはずす（チェックが保存されて開き直しても反映）
   await openCard(page, '04');
   await expect(page.locator('#modal [data-action=oshi-mark]')).toBeChecked();
+  await openCardMore(page);
   await page.locator('#modal [data-action=oshi-mark]').uncheck();
   await expect(page.locator('#modal [data-action=oshi-mark]')).not.toBeChecked();
   await page.click('#modal [data-action=close]');
