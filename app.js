@@ -5,7 +5,7 @@
  * データはすべて端末内の IndexedDB に保存されます。
  * ============================================================ */
 
-const APP_VERSION = '0.2.0'; // package.json の version と同じ値にする
+const APP_VERSION = '0.2.1'; // package.json の version と同じ値にする
 const RARITIES =['N', 'R', 'PR', 'CP', 'SR', 'その他'];
 const CATEGORIES = ['トップス', 'ボトムス', 'ワンピース', 'シューズ', 'アクセサリー', 'その他'];
 const CAT_ICON = { 'トップス': '👚', 'ボトムス': '👖', 'ワンピース': '👗', 'シューズ': '👠', 'アクセサリー': '💍', 'その他': '✨' };
@@ -477,7 +477,7 @@ function renderCore() {
   // 設定画面と、バインダー表示中（ページ送りに重なるため）は「＋」を隠す
   // バインダーを開いているときの「＋」は、そのバインダーにカードを足す動きにする
   const inBinder = state.tab === 'home' && !!state.binder && !!folderById(state.binder.id);
-  $('#fab').hidden = state.tab === 'settings' || state.tab === 'history';
+  $('#fab').hidden = state.tab === 'settings' || state.tab === 'history' || (state.tab === 'home' && !!state.binder?.look);
   $('#fab').dataset.action = inBinder ? 'add-in-binder' : 'new-card';
   $('#fab').setAttribute('aria-label', inBinder ? 'このバインダーにカードを追加' : 'カードを追加');
   const view = $('#view');
@@ -610,31 +610,41 @@ function viewBinder() {
   const msg = all.length ? 'この条件のカードはありません。' : f.catalogIds.length ? 'まだカードがありません。' : `${termH()}がまだ入っていません。「バインダーを編集」の「くわしい設定」で入れられます。`;
   const mySets = f.catalogIds.map(setById).filter(Boolean);
   const editSets = mySets.map((s) => `<button class="btn small" data-action="edit-set" data-id="${esc(s.id)}">✏️ ${mySets.length > 1 ? `「${esc(s.name)}」` : termH()}を編集</button>`).join('');
+  const img = f.cover.type === 'image' && assetUrl(f.cover.value); // 表紙が自分の画像：操作を小さくまとめて、画像を見せる
+  if (img && b.look) {
+    return `<button type="button" class="binderlook" data-action="binder-look" style="background-image:url(${esc(img)})" aria-label="${esc(f.name)}の画像だけを表示中。押すともどる"><span>押すともどります</span></button>`;
+  }
+  const filtered = b.show !== 'all' || !!b.group;
+  const tools = (html) => (img ? `<details class="btools" ${b.tools || filtered ? 'open' : ''}><summary data-action="binder-tools" aria-label="メニュー（カードの追加・絞りこみ）">メニュー</summary>${html}</details>` : html);
   return `
-    <div class="binderview" style="${esc(coverStyle(f.cover))}">
+    <div class="binderview${img ? ' hasimg' : ''}" style="${esc(coverStyle(f.cover))}">
       <div class="bhead">
         <div class="btop">
           <button class="btn small" data-action="close-folder">‹ 棚にもどる</button>
-          <button class="btn small" data-action="edit-folder" data-id="${f.id}">✏️ バインダーを編集</button>
+          ${img ? `<button class="btn small" data-action="binder-look">${ic('image')} 画像を見る</button>` : ''}
+          <button class="btn small" data-action="edit-folder" data-id="${f.id}" aria-label="バインダーを編集">✏️ ${img ? '編集' : 'バインダーを編集'}</button>
         </div>
         <h2 class="btitle"><span>${iconHtml(f.icon)}</span> ${esc(f.name)}</h2>
-        <div class="btop bactions">
+        ${img ? '' : `<div class="btop bactions">
           <button class="btn small primary" data-action="add-in-binder">＋ カードを追加</button>
           ${editSets}
-        </div>
+        </div>`}
         <div class="bprog"><div class="bar"><i style="width:${p.pct}%"></i></div>
           <span id="binder-pct">${p.total ? `${p.pct}%（${p.owned} / ${p.total}）${p.owned >= p.total ? ' 👑' : ''}` : '0%（0 / 0）'}</span></div>
-        <div class="bfilter" role="group" aria-label="絞り込み">${BINDER_SHOW.map(([v, l]) =>
+        ${tools(`${img ? `<div class="btop bactions">
+          <button class="btn small primary" data-action="add-in-binder">＋ カードを追加</button>
+          ${editSets}
+        </div>` : ''}<div class="bfilter" role="group" aria-label="絞り込み">${BINDER_SHOW.map(([v, l]) =>
           `<button class="chipbtn" data-action="binder-show" data-v="${v}" aria-pressed="${b.show === v}">${l}</button>`).join('')}</div>
-        ${groups.length ? `<select class="bgroup" data-bgroup aria-label="グループで絞り込み">${option('', 'すべてのグループ', b.group || '')}${groups.map((g) => option(g, g, b.group)).join('')}</select>` : ''}
+        ${groups.length ? `<select class="bgroup" data-bgroup aria-label="グループで絞り込み">${option('', 'すべてのグループ', b.group || '')}${groups.map((g) => option(g, g, b.group)).join('')}</select>` : ''}`)}
       </div>
       ${list.length ? `<div class="pockets-grid n${per}" id="binder-pages" data-page="${b.page}">${pockets}</div>` : `<div class="empty bempty">${msg}</div>`}
-      <div class="bnav">
+      ${img && pages === 1 ? '' : `<div class="bnav">
         <button class="btn small" data-action="binder-prev" ${b.page <= 0 ? 'disabled' : ''}>‹ まえ</button>
         <div class="dots">${dots}</div>
         <button class="btn small" data-action="binder-next" ${b.page >= pages - 1 ? 'disabled' : ''}>つぎ ›</button>
       </div>
-      <div class="bpage" id="binder-pageno">${b.page + 1} / ${pages} ページ</div>
+      <div class="bpage" id="binder-pageno">${b.page + 1} / ${pages} ページ</div>`}
     </div>`;
 }
 
@@ -2122,6 +2132,8 @@ async function onClick(e) {
       break;
     case 'open-folder': state.binder = { id, page: 0, show: 'all', group: '' }; render(); window.scrollTo(0, 0); break;
     case 'close-folder': state.binder = null; render(); break;
+    case 'binder-look': state.binder.look = !state.binder.look; render(); window.scrollTo(0, 0); break;
+    case 'binder-tools': state.binder.tools = !el.parentElement.open; break; // 開け閉めはブラウザにまかせ、描き直しても同じ状態にする
     case 'binder-show': state.binder.show = el.dataset.v; state.binder.page = 0; render(); break;
     case 'binder-page': state.binder.page = Number(el.dataset.p); render(); break;
     case 'binder-prev': state.binder.page -= 1; render(); break;

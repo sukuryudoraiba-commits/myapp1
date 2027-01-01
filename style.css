@@ -740,3 +740,36 @@ body.easy .themefx input { width: 48px; height: 48px; flex: none; margin: 0; }
 /* 新しい版のお知らせ（画面のいちばん上。開いているシートより前） */
 #update-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 90; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(8px + env(safe-area-inset-top)) 16px 8px; background: #3a2a35; color: #fff; font-size: 15px; }
 #update-bar .btn { background: #fff; color: #3a2a35; border: 0; min-height: 44px; flex: none; }
+
+/* バインダー（くわしいモード）：表紙が自分の画像のとき。白い枠をやめて、画像を画面いっぱいに見せる */
+.binderview.hasimg { min-height: calc(100vh - var(--tab-h) - 104px); box-shadow: none; border-radius: 16px; }
+@supports (height: 100dvh) { .binderview.hasimg { min-height: calc(100dvh - var(--tab-h) - 104px); } }
+.hasimg .bhead { background: none; border: 0; padding: 0; }
+.hasimg .btop { flex-wrap: nowrap; justify-content: flex-start; }
+.hasimg .btop > [data-action=close-folder] { margin-right: auto; }
+.hasimg .btop .btn { white-space: nowrap; }
+.hasimg .btitle, .hasimg .bprog, .hasimg .btools { justify-self: start; max-width: 100%; background: var(--card); color: var(--text); border-radius: 12px; padding: 4px 12px; }
+.hasimg .btitle { font-size: 17px; }
+.hasimg .bprog .bar { display: none; }
+.hasimg .btools > summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; font-size: 14px; font-weight: 600; }
+.hasimg .btools > summary::before { content: "▸"; margin-right: 6px; }
+.hasimg .btools[open] > summary::before { content: "▾"; }
+.hasimg .btools .bactions { flex-wrap: wrap; margin: 0 0 8px; }
+.hasimg .btools .bfilter { margin-bottom: 8px; }
+.hasimg .pocket.empty { background: color-mix(in srgb, var(--card) 72%, transparent); }
+.binderlook { display: block; width: 100%; border: 0; padding: 0; border-radius: 16px; background: var(--card) center/contain no-repeat; height: calc(100vh - var(--tab-h) - 104px); position: relative; cursor: pointer; }
+@supports (height: 100dvh) { .binderlook { height: calc(100dvh - var(--tab-h) - 104px); } }
+.binderlook span { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); background: rgba(0,0,0,.6); color: #fff; font-size: 13px; padding: 6px 14px; border-radius: 99px; white-space: nowrap; }
+/* 操作は上にまとめ、カードは下から並べる（画像の上半分＝顔のあたりをあける） */
+.binderview.hasimg { display: flex; flex-direction: column; padding-bottom: 72px; }
+.hasimg .bhead { display: flex; flex-wrap: wrap; align-items: center; }
+.hasimg .bhead > .btop:first-child { flex: 1 0 100%; }
+.hasimg .bprog { min-height: 32px; align-content: center; }
+.hasimg .btools > summary { min-height: 32px; }
+.hasimg .btools[open] { flex: 1 0 100%; }
+.hasimg .pockets-grid, .hasimg .bempty { margin-top: auto; }
+.hasimg .pockets-grid.n1 { margin: auto auto 0; width: 100%; }
+.hasimg .btitle > span:empty { display: none; }
+.hasimg .btitle, .hasimg .bprog, .hasimg .btools { padding: 4px 10px; }
+.hasimg .btools { margin: 0; }
+.hasimg details.btools > summary { margin: 0; }
