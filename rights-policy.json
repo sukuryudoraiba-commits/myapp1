@@ -11,6 +11,7 @@
   ],
   "allowedUrlPrefixes": [
     "https://www.google.com/search",
+    "https://github.com/sukuryudoraiba-commits/myapp1/issues/new",
     "http://www.w3.org/2000/svg"
   ],
   "shippedFiles": [

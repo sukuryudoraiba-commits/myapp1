@@ -124,7 +124,7 @@ h2 { font-size: 16px; margin: 20px 0 10px; display: flex; align-items: center; j
 .guide li { margin-bottom: 4px; }
 .bigcam { font-size: 18px; padding: 16px; }
 details.more > summary { cursor: pointer; font-weight: 600; font-size: 16px; min-height: 48px; display: flex; align-items: center; margin-bottom: 8px; }
-.h2-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: -2px 0 10px; }
+.h2-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 10px; }
 .btn.block { width: 100%; }
 .form #folder-images label.btn.primary { color: var(--on-pink, #fff); } /* フォームの見出しの文字色で上書きされないように */
 /* file input は display:none にせず、見えないだけで押せる形にする（iPhone の Safari などで開けるように） */
@@ -810,3 +810,9 @@ body.easy .chero small, body.easy .cinfo p, body.easy .cmore > summary { font-si
 .tabhead p { margin: 2px 0 0; font-size: 13px; }
 .cutquick.turns { grid-template-columns: 1fr 1fr 1.3fr; }
 #cut-deg { min-width: 46px; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* 要望を送る（js/request.js） */
+.reqkinds { flex-direction: column; align-items: stretch; }
+#request-again { text-align: center; }
+#folder-sets { margin-bottom: 14px; }
+.emode.dmode input { width: 24px; height: 24px; flex: none; }

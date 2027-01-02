@@ -5,7 +5,7 @@
  * データはすべて端末内の IndexedDB に保存されます。
  * ============================================================ */
 
-const APP_VERSION = '0.6.1'; // package.json の version と同じ値にする
+const APP_VERSION = '0.7.0'; // package.json の version と同じ値にする
 const RARITIES =['N', 'R', 'PR', 'CP', 'SR', 'その他'];
 const CATEGORIES = ['トップス', 'ボトムス', 'ワンピース', 'シューズ', 'アクセサリー', 'その他'];
 const CAT_ICON = { 'トップス': '👚', 'ボトムス': '👖', 'ワンピース': '👗', 'シューズ': '👠', 'アクセサリー': '💍', 'その他': '✨' };
@@ -572,9 +572,9 @@ function viewHome() {
     <h2>バインダー棚</h2>
     <div class="shelf">
       ${shelf}
-      <button class="binder add" data-action="new-set" aria-label="新しい${termH()}を作る"><div class="cover">＋</div><div class="nm">＋ 新しい${termH()}</div></button>
+      <button class="binder add" data-action="new-set" ><div class="cover" aria-hidden="true">＋</div><div class="nm">${termH()}を追加</div></button>
     </div>
-    <div class="h2-actions"><button class="btn small" data-action="new-set">＋ ${termH()}を追加</button> <button class="btn small" data-action="open-import">📋 リストから取り込む</button></div>
+    <div class="h2-actions"><button class="btn small" data-action="open-import">📋 リストから取り込む</button></div>
   `;
 }
 
@@ -610,33 +610,24 @@ function viewBinder() {
   const dots = Array.from({ length: pages }, (_, i) =>
     `<button class="dot ${i === b.page ? 'on' : ''}" data-action="binder-page" data-p="${i}" aria-label="${i + 1}ページ目" aria-current="${i === b.page}"></button>`).join('');
   const msg = all.length ? 'この条件のカードはありません。' : f.catalogIds.length ? 'まだカードがありません。' : `${termH()}がまだ入っていません。「バインダーを編集」の「くわしい設定」で入れられます。`;
-  const mySets = f.catalogIds.map(setById).filter(Boolean);
-  const editSets = mySets.map((s) => `<button class="btn small" data-action="edit-set" data-id="${esc(s.id)}">✏️ ${mySets.length > 1 ? `「${esc(s.name)}」` : termH()}を編集</button>`).join('');
   const img = f.cover.type === 'image' && assetUrl(f.cover.value); // 表紙が自分の画像：操作を小さくまとめて、画像を見せる
   if (img && b.look) {
     return `<button type="button" class="binderlook" data-action="binder-look" style="background-image:url(${esc(img)})" aria-label="${esc(f.name)}の画像だけを表示中。押すともどる"><span>押すともどります</span></button>`;
   }
   const filtered = b.show !== 'all' || !!b.group;
-  const tools = (html) => (img ? `<details class="btools" ${b.tools || filtered ? 'open' : ''}><summary data-action="binder-tools" aria-label="メニュー（カードの追加・絞りこみ）">メニュー</summary>${html}</details>` : html);
+  const tools = (html) => (img ? `<details class="btools" ${b.tools || filtered ? 'open' : ''}><summary data-action="binder-tools" aria-label="絞りこみ">絞りこみ</summary>${html}</details>` : html);
   return `
     <div class="binderview${img ? ' hasimg' : ''}" style="${esc(coverStyle(f.cover))}">
       <div class="bhead">
         <div class="btop">
           <button class="btn small" data-action="close-folder">‹ 棚にもどる</button>
           ${img ? `<button class="btn small" data-action="binder-look">${ic('image')} 画像を見る</button>` : ''}
-          <button class="btn small" data-action="edit-folder" data-id="${f.id}" aria-label="バインダーを編集">✏️ ${img ? '編集' : 'バインダーを編集'}</button>
+          <button class="btn small" data-action="edit-folder" data-id="${f.id}" aria-label="バインダーを編集">✏️ 編集</button>
         </div>
         <h2 class="btitle"><span>${iconHtml(f.icon)}</span> ${esc(f.name)}</h2>
-        ${img ? '' : `<div class="btop bactions">
-          <button class="btn small primary" data-action="add-in-binder">＋ カードを追加</button>
-          ${editSets}
-        </div>`}
         <div class="bprog"><div class="bar"><i style="width:${p.pct}%"></i></div>
           <span id="binder-pct">${p.total ? `${p.pct}%（${p.owned} / ${p.total}）${p.owned >= p.total ? ' 👑' : ''}` : '0%（0 / 0）'}</span></div>
-        ${tools(`${img ? `<div class="btop bactions">
-          <button class="btn small primary" data-action="add-in-binder">＋ カードを追加</button>
-          ${editSets}
-        </div>` : ''}<div class="bfilter" role="group" aria-label="絞り込み">${BINDER_SHOW.map(([v, l]) =>
+        ${tools(`<div class="bfilter" role="group" aria-label="絞り込み">${BINDER_SHOW.map(([v, l]) =>
           `<button class="chipbtn" data-action="binder-show" data-v="${v}" aria-pressed="${b.show === v}">${l}</button>`).join('')}</div>
         ${groups.length ? `<select class="bgroup" data-bgroup aria-label="グループで絞り込み">${option('', 'すべてのグループ', b.group || '')}${groups.map((g) => option(g, g, b.group)).join('')}</select>` : ''}`)}
       </div>
@@ -1217,13 +1208,13 @@ function confetti() {
 function modeSettingsHtml() {
   return `<h2>画面のモード</h2>
     <div class="notice" id="mode-box">
-      <label class="check emode"><input type="checkbox" data-action="mode-toggle" checked> くわしいモード（おとなむけ）</label>
-      <p class="small">オフにすると、「たな」と「カード」だけの かんたんモードになります。カードのデータは変わりません。</p>
+      <label class="check emode dmode"><input type="checkbox" data-action="mode-toggle" checked> くわしいモード</label>
+      <p class="small">オフにすると、棚とカードだけの、かんたんモードになります。カードのデータは変わりません。</p>
     </div>`;
 }
 
 function viewSettings() {
-  return modeSettingsHtml() + themeSettingsHtml() + lookSettingsHtml() + termSettingsHtml() + setListHtml() + oshiSettingsHtml() + keepSettingsHtml() + `
+  return modeSettingsHtml() + requestSettingsHtml() + themeSettingsHtml() + lookSettingsHtml() + termSettingsHtml() + setListHtml() + oshiSettingsHtml() + keepSettingsHtml() + `
     <h2>データの管理</h2>
     <div class="stack">
       <button class="btn block" data-action="export">⬇️ バックアップを保存（JSON）</button>
@@ -1245,7 +1236,7 @@ function viewSettings() {
     <div class="notice" id="rights">
       <ul class="rights-list">
         <li>このアプリは、個人がつくった<b>非公式</b>の整理ツールです。どの作品や会社とも、関係はありません。</li>
-        <li>データも写真も、この端末の中だけに入っています。この端末の外には送られません。</li>
+        <li>データも写真も、この端末の中だけに入っています。この端末の外には送られません。「要望を送る」で自分が書いた文章だけは、GitHub に送ると公開されます。</li>
         <li>写真の文字の読み取りは、この端末の中だけで行います。</li>
         <li>このアプリは、ネットから画像や情報を取ってきません。参考のページは、新しいタブで開くだけです。</li>
         <li>入れた内容は、使う人の責任です。自分ひとりで楽しむ範囲で使ってください。</li>
@@ -1575,8 +1566,11 @@ function folderForm(folder) {
     stamp: f.icon.type === 'stamp' ? { shape: f.icon.shape, color: f.icon.color, text: f.icon.text } : { shape: 'circle', color: Store.STAMP_COLORS[0], text: '' },
     pattern: f.cover.type === 'pattern' ? { pattern: f.cover.pattern, value: f.cover.value } : { pattern: 'dots', value: Store.FOLDER_COLORS[0] },
   };
+  const mySets = f.catalogIds.map(setById).filter(Boolean);
+  const editSets = folder ? mySets.map((s) => `<button type="button" class="btn block" data-action="edit-set" data-id="${esc(s.id)}">${mySets.length > 1 ? `「${esc(s.name)}」` : termH()}の枚数・番号を編集 ›</button>`).join('') : '';
   openModal(`
     <h3>${folder ? 'バインダーを編集' : 'バインダーを作る'}</h3>
+    ${editSets ? `<div class="stack" id="folder-sets">${editSets}<p class="muted small">全体枚数や番号のルールは、こちらから変えられます。</p></div>` : ''}
     <form class="form" data-form="folder" data-id="${f.id}">
       <div class="preview" id="folder-preview"></div>
       <label>バインダーの名前<input name="name" required maxlength="40" value="${esc(f.name)}" placeholder="例：おきにいり"></label>
@@ -2155,6 +2149,9 @@ async function onClick(e) {
     case 'slot-move': slotMoveForm(id); break;
     case 'slot-step': { const c = cardById(id); const f = c && shelfOf(c); const cur = f ? shelfSlots(f).findIndex((s) => s?.card?.id === id) : -1; if (cur >= 0) await slotMoveTo(id, cur + 1 + Number(el.dataset.d)); break; }
     case 'deco-in-pocket': decoDraft.inside.pocket = Number(el.dataset.v) === 4 ? 4 : 9; decoRefresh(); break;
+    case 'request-open': requestForm(); break;
+    case 'request-copy': { const r = requestContent(requestDraft); await copyText(`${r.title}\n\n${r.body}`, 'コピーしました'); break; }
+    case 'request-done': requestDraft = { ...requestDraft, text: '' }; closeModal(); toast('ありがとうございます'); break;
     case 'new-set': setForm(); break;
     case 'add-rule': addRule(); break;
     case 'open-import': importDialog(); break;
@@ -2597,6 +2594,7 @@ async function onSubmit(e) {
   const form = e.target;
   const fd = new FormData(form);
   if (form.dataset.form === 'import') { await runImport(); return; }
+  if (form.dataset.form === 'request') { requestNext(fd); return; }
   if (form.dataset.form === 'scan') { await saveScan(fd); return; }
   if (form.dataset.form === 'easy-shelf') {
     const name = String(fd.get('name') ?? '').trim();

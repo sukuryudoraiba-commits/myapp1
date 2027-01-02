@@ -37,7 +37,7 @@ const openBinder = (page, name) => page.getByRole('button', { name: `バイン�
 
 // 開いているバインダーで「＋ カードを追加」を押す
 async function addInBinder(page) {
-  await page.getByRole('button', { name: '＋ カードを追加' }).click();
+  await page.locator('#fab').click(); // カードの追加は、下の「＋」だけ
   await expect(page.locator('#modal h3')).toHaveText('カードを追加');
 }
 const saveForm = async (page) => {
@@ -63,7 +63,7 @@ async function chooseTerm(page, label) {
 test('呼び方：はじめは「シーズン」。選ぶと画面の言葉が変わり、再読み込み後も残る', async ({ page }) => {
   const w = watch(page);
   await page.goto('/');
-  await expect(page.locator('.shelf .binder.add .nm')).toHaveText('＋ 新しいシーズン');
+  await expect(page.locator('.shelf .binder.add .nm')).toHaveText('シーズンを追加');
   await expect(page.locator('#first-guide')).toContainText('① シーズンを作る');
 
   await page.click('[data-tab=settings]');
@@ -74,7 +74,7 @@ test('呼び方：はじめは「シーズン」。選ぶと画面の言葉が�
   for (const word of ['弾', 'シリーズ', 'パック']) {
     await page.getByLabel(word, { exact: true }).check();
     await page.click('[data-tab=home]');
-    await expect(page.locator('.shelf .binder.add .nm')).toHaveText(`＋ 新しい${word}`);
+    await expect(page.locator('.shelf .binder.add .nm')).toHaveText(`${word}を追加`);
     await page.locator('.shelf .binder.add').click();
     await expect(page.locator('#modal h3')).toHaveText(`${word}を追加`);
     await expect(page.locator('#modal')).toContainText(`${word}の名前`);
@@ -84,7 +84,7 @@ test('呼び方：はじめは「シーズン」。選ぶと画面の言葉が�
 
   await page.reload();
   await page.click('[data-tab=home]');
-  await expect(page.locator('.shelf .binder.add .nm')).toHaveText('＋ 新しいパック');
+  await expect(page.locator('.shelf .binder.add .nm')).toHaveText('パックを追加');
   await page.click('[data-tab=collection]');
   await expect(page.locator('#coll-summary')).toContainText('コンプリートしたパック');
   expect(w.errors).toEqual([]);
@@ -99,7 +99,7 @@ test('呼び方：自由入力は6字まで。<b> も文字のまま出て、HTM
   await page.fill('[data-term-custom]', '<b>あいうえお');
   await page.locator('[data-term-custom]').blur();
   await page.click('[data-tab=home]');
-  await expect(page.locator('.shelf .binder.add .nm')).toHaveText('＋ 新しい<b>あいう'); // 6字まで
+  await expect(page.locator('.shelf .binder.add .nm')).toHaveText('<b>あいうを追加'); // 6字まで
   await expect(page.locator('.shelf .binder.add .nm b')).toHaveCount(0);
   await page.locator('.shelf .binder.add').click();
   await expect(page.locator('#modal h3')).toHaveText('<b>あいうを追加');
@@ -127,7 +127,8 @@ test('呼び方はバックアップに入って復元でき、共有ファイ�
   // 共有ファイル：呼び方は入らない
   await page.click('[data-tab=home]');
   await openBinder(page, 'ほしぞら');
-  await page.getByRole('button', { name: '✏️ シリーズを編集' }).click();
+  await page.getByRole('button', { name: 'バインダーを編集' }).click();
+  await page.getByRole('button', { name: 'シリーズの枚数・番号を編集' }).click();
   const [sdl] = await Promise.all([page.waitForEvent('download'), page.click('[data-action=export-share]')]);
   expect(require('fs').readFileSync(await sdl.path(), 'utf8')).not.toContain('term');
   await page.click('#modal [data-action=close]');
@@ -137,7 +138,7 @@ test('呼び方はバックアップに入って復元でき、共有ファイ�
   await page.setInputFiles('input[data-action=import]', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
   await expect(page.locator('#toast')).toContainText('復元しました'); // 復元が終わるのを待つ
   await page.click('[data-tab=home]');
-  await expect(page.locator('.shelf .binder.add .nm')).toHaveText('＋ 新しいシリーズ');
+  await expect(page.locator('.shelf .binder.add .nm')).toHaveText('シリーズを追加');
 
   // 呼び方のないバックアップ（古い形式）は、はじめの値「シーズン」
   delete backup.term;
@@ -145,7 +146,7 @@ test('呼び方はバックアップに入って復元でき、共有ファイ�
   await page.setInputFiles('input[data-action=import]', { name: 'old.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
   await expect(page.locator('#toast')).toContainText('復元しました');
   await page.click('[data-tab=home]');
-  await expect(page.locator('.shelf .binder.add .nm')).toHaveText('＋ 新しいシーズン');
+  await expect(page.locator('.shelf .binder.add .nm')).toHaveText('シーズンを追加');
 });
 
 test('＋ カードを追加：番号ルールがあると、まだ持っていない一番小さい番号が入り、いっぱいなら続きの番号', async ({ page }) => {
@@ -271,7 +272,9 @@ test('バインダーを開いた画面から「✏️ 〇〇を編集」でき�
   await expect(page.locator('.setline')).toHaveCount(0);
 
   await openBinder(page, 'ほしぞら');
-  await page.getByRole('button', { name: '✏️ シーズンを編集' }).click();
+  await expect(page.locator('.binderview [data-action^=edit-]')).toHaveCount(1); // 編集の入口は1つ
+  await page.getByRole('button', { name: 'バインダーを編集' }).click();
+  await page.getByRole('button', { name: 'シーズンの枚数・番号を編集' }).click();
   await expect(page.locator('#modal h3')).toHaveText('シーズンを編集');
   await expect(page.locator('#modal [data-rule=prefix]')).toBeVisible();
   await expect(page.locator('#modal [data-action=export-share]')).toBeVisible();
@@ -376,7 +379,7 @@ test('360px 幅・ダークモード：設定の呼び方・バインダー・�
   await page.click('[data-tab=home]');
   await openBinder(page, 'ながい名前のためしのシーズンです');
   await noScroll();
-  await expect(page.getByRole('button', { name: '＋ カードを追加' })).toBeVisible();
+  await expect(page.locator('#view [data-action=add-in-binder]')).toHaveCount(0); // 同じ働きのボタンを2つ出さない
   await expect(page.locator('#fab')).toBeVisible();
   await page.click('#fab');
   await expect(page.locator('#modal h3')).toHaveText('カードを追加');

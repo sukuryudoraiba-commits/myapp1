@@ -317,7 +317,8 @@ test('360px 幅：ホームの弾の見出しボタンが途中で折り返さ�
   for (const scheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto('/');
-    for (const name of ['＋ シーズンを追加', '📋 リストから取り込む']) {
+    await expect(page.locator('.shelf [data-action=new-set], .h2-actions [data-action=new-set]')).toHaveCount(1); // 「シーズンを追加」は棚の中の1つだけ
+    for (const name of ['📋 リストから取り込む']) {
       const btn = page.locator('.h2-actions .btn', { hasText: name });
       await expect(btn).toBeVisible();
       const h = await btn.evaluate((el) => el.getBoundingClientRect().height);

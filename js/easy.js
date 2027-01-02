@@ -457,6 +457,7 @@ function easySettingsHtml() {
       <label class="check emode"><input type="checkbox" data-action="mode-toggle"> 詳細モード</label>
       <p>オンにすると、リストの取り込みなど、より細かい機能が使えます。追加したカードはそのままです。</p>
     </div>
+    ${requestSettingsHtml()}
     ${themeSettingsHtml()}
     ${lookSettingsHtml()}
     <h2>バックアップ</h2>
@@ -473,7 +474,7 @@ function easySettingsHtml() {
     <div class="notice" id="rights">
       <ul class="rights-list">
         <li>このアプリは、個人が作った<b>非公式</b>の整理アプリです。特定の作品や会社とは関係ありません。</li>
-        <li>カードの写真は、この端末の中だけに保存されます。外には送られません。</li>
+        <li>カードの写真は、この端末の中だけに保存されます。外には送られません。「要望を送る」で自分が書いた文章だけは、GitHub に送ると公開されます。</li>
         <li>ネットから画像や情報を取ってくることはありません。</li>
         <li>個人で楽しむ範囲で使ってください。</li>
       </ul>

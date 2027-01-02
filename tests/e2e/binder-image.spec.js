@@ -55,7 +55,8 @@ test('画像の表紙：画面いっぱいに広がり、画像の半分より�
 test('画像の表紙：「メニュー」を開くと今までの操作が使え、絞りこみ中は開いたまま', async ({ page }) => {
   await open(page);
   await page.click('.btools summary');
-  await expect(page.locator('.btools [data-action=add-in-binder]')).toBeVisible();
+  await expect(page.locator('.btools .bfilter')).toBeVisible();
+  await expect(page.locator('#fab')).toBeVisible(); // カードの追加は下の「＋」
   await page.click('[data-action=binder-show][data-v=missing]');
   await expect(page.locator('.pocket')).toHaveCount(1);
   await expect(page.locator('.bfilter')).toBeVisible();

@@ -42,7 +42,7 @@ const dumpFolders = (page) => page.evaluate(() => new Promise((resolve) => {
 test('弾を保存すると同じ名前のバインダーが棚にでき、開くと空きポケットが並ぶ。棚の「＋ 新しい弾」も同じ画面', async ({ page }) => {
   const w = watch(page);
   await page.goto('/');
-  await expect(page.locator('.shelf .binder.add .nm')).toHaveText('＋ 新しいシーズン');
+  await expect(page.locator('.shelf .binder.add .nm')).toHaveText('シーズンを追加');
 
   await newSetWithRule(page, 'ほしぞら弾', 4);
   await expect(page.locator('#toast')).toContainText('空きポケット');

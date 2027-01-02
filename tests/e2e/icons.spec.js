@@ -79,7 +79,7 @@ test('ボタン（撮って登録）も自作SVGで、絵文字が残ってい�
   await page.fill('input[name=total]', '3');
   await page.locator('#modal button.primary').click();
   await page.getByRole('button', { name: 'バインダー「ほしぞら弾」を開く' }).click();
-  await page.getByRole('button', { name: '＋ カードを追加' }).click();
+  await page.locator('#fab').click();
   await expect(page.locator('#scan-btn svg')).toHaveCount(1);
   expect(await page.locator('#scan-btn').innerText()).not.toMatch(EMOJI);
   await expect(page.locator('#scan-btn svg')).toBeVisible();
