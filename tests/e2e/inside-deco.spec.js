@@ -490,3 +490,14 @@ for (const scheme of ['light', 'dark']) {
     expect(w.external).toEqual([]);
   });
 }
+
+test('背景の画像を選んですぐ「保存」を押しても、画像が抜けない', async ({ page }) => {
+  await seed(page);
+  await page.click('[data-action=deco-open]');
+  await page.click('[data-action=deco-where][data-v=inside]');
+  await openMoreIn(page);
+  await page.evaluate(() => { const f = cropToCoverBlob; window.cropToCoverBlob = async (b) => { await new Promise((r) => setTimeout(r, 600)); return f(b); }; }); // 画像の用意が遅い端末
+  await page.setInputFiles('#deco-in-photo', await makeImg(page, '#33a'));
+  await saveDeco(page);
+  expect(await page.evaluate(() => state.folders[0].inside.bg.type)).toBe('image');
+});

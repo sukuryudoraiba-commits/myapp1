@@ -362,7 +362,14 @@ function initStickerDrag() {
 
 // 切り抜いた写真を、保存前の画像として持つ（保存するまで assets には入れない）
 // target：'cover'（ひょうし）か 'inside'（棚の中の背景。assets の kind は ひょうしと同じ 'cover'）
-async function decoUseBlob(blob, target = 'cover') {
+// 用意が終わるまで decoBusy に入れておき、保存はそれを待つ（選んですぐ「保存」を押しても、画像が抜けないように）
+let decoBusy = null;
+function decoUseBlob(blob, target = 'cover') {
+  const job = decoTakeBlob(blob, target).finally(() => { if (decoBusy === job) decoBusy = null; });
+  decoBusy = job;
+  return job;
+}
+async function decoTakeBlob(blob, target) {
   try {
     const look = target === 'cover' ? await cutNew('cover', blob, 'photo') : null; // 表紙は、位置と大きさを決めてもらう（js/crop.js）
     if (target === 'cover' && (!look || !decoDraft)) return;
@@ -418,6 +425,8 @@ async function decoCardPhoto(cardId) {
 }
 
 async function decoSave() {
+  await decoBusy;
+  if (!decoDraft) return; // 待っている間に閉じられた
   const f = folderById(decoDraft.fid);
   if (!f) { closeModal(); return; }
   const draft = { ...f, icon: decoDraft.icon, cover: decoDraft.cover, stickers: decoDraft.stickers, inside: decoDraft.inside };
