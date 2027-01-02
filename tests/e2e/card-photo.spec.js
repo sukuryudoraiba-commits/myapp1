@@ -75,7 +75,7 @@ test('写真は Blob で assets に入り、置き換え・外すと古い写真
   // 詳細から写真を付ける
   await page.click('[data-tab=cards]');
   await page.locator('[data-action=open-card]').first().click();
-  await page.locator('input[data-action=detail-photo]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: red });
+  await page.locator('input[data-action=detail-photo-camera]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: red });
   await page.click('#fit-ok'); // 写真をととのえる確認画面（Issue #45）
   await expect(page.locator('#dphoto')).toHaveCSS('background-image', /blob:/);
   let d = await dump(page);
@@ -87,7 +87,7 @@ test('写真は Blob で assets に入り、置き換え・外すと古い写真
   expect(JSON.stringify(d.owned)).not.toContain('data:image');
 
   // 置き換え：古い写真は消える
-  await page.locator('input[data-action=detail-photo]').setInputFiles({ name: 'b.jpg', mimeType: 'image/jpeg', buffer: blue });
+  await page.locator('input[data-action=detail-photo-camera]').setInputFiles({ name: 'b.jpg', mimeType: 'image/jpeg', buffer: blue });
   await page.click('#fit-ok');
   await expect.poll(async () => (await dump(page)).assets[0]?.id).not.toBe(o.photo); // ととのえたあと、新しい写真に置きかわる
   d = await dump(page);
@@ -96,15 +96,15 @@ test('写真は Blob で assets に入り、置き換え・外すと古い写真
   expect(d.owned[0].photo).toBe(d.assets[0].id);
 
   // 画像以外は選べない
-  await page.locator('input[data-action=detail-photo]').setInputFiles({ name: 'x.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') });
+  await page.locator('input[data-action=detail-photo-camera]').setInputFiles({ name: 'x.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') });
   await expect(page.locator('#toast')).toContainText('写真（画像のファイル）');
   expect((await dump(page)).assets).toHaveLength(1);
   // HEIC など png/jpeg/webp/gif 以外の画像でも受け付ける。ブラウザが読めないときはやさしいメッセージを出す
-  await page.locator('input[data-action=detail-photo]').setInputFiles({ name: 'x.heic', mimeType: 'image/heic', buffer: Buffer.from('not really an image') });
+  await page.locator('input[data-action=detail-photo-camera]').setInputFiles({ name: 'x.heic', mimeType: 'image/heic', buffer: Buffer.from('not really an image') });
   await expect(page.locator('#toast')).toContainText('この写真は読み込めませんでした');
   expect((await dump(page)).assets).toHaveLength(1);
   // 種類が heic と名乗っていても、中身が読める画像なら JPEG に作り直して保存される
-  await page.locator('input[data-action=detail-photo]').setInputFiles({ name: 'y.heic', mimeType: 'image/heic', buffer: await makeImg(page, 'image/png', '#3a3') });
+  await page.locator('input[data-action=detail-photo-camera]').setInputFiles({ name: 'y.heic', mimeType: 'image/heic', buffer: await makeImg(page, 'image/png', '#3a3') });
   await page.click('#fit-ok');
   const beforeHeic = (await dump(page)).assets[0].id;
   await expect.poll(async () => (await dump(page)).assets[0].id).not.toBe(beforeHeic); // ととのえたあと、新しい写真に置きかわる
@@ -142,10 +142,10 @@ test('写真は Blob で assets に入り、置き換え・外すと古い写真
   await page.locator('[data-action=open-card]').first().click();
   await openCardMore(page);
   await page.locator('#modal [data-action=edit-card]').click();
-  await page.locator('input[data-action=photo]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: red });
+  await page.locator('input[data-action=photo-camera]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: red });
   await page.click('#fit-ok');
   await expect(page.locator('#preview')).toHaveCSS('background-image', /blob:/);
-  await page.locator('input[data-action=photo]').setInputFiles({ name: 'b.jpg', mimeType: 'image/jpeg', buffer: blue });
+  await page.locator('input[data-action=photo-camera]').setInputFiles({ name: 'b.jpg', mimeType: 'image/jpeg', buffer: blue });
   await page.click('#fit-ok');
   expect((await dump(page)).assets).toHaveLength(0); // 保存するまでは入らない
   await page.locator('#modal button.primary').click();
@@ -228,7 +228,7 @@ test('バックアップに写真が入り、復元で戻る。合わない写�
   const img = await makeImg(page);
   await page.click('[data-tab=cards]');
   await page.locator('[data-action=open-card]').first().click();
-  await page.locator('input[data-action=detail-photo]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: img });
+  await page.locator('input[data-action=detail-photo-camera]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: img });
   await page.click('#fit-ok');
   await expect.poll(async () => (await dump(page)).assets.length).toBe(1);
   await page.click('#modal [data-action=close]');

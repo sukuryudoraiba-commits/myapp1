@@ -152,7 +152,7 @@ test('アプリを開いただけでは vendor/tesseract を読み込まない�
   page.on('request', (r) => asked.push(r.url()));
   await page.goto('/');
   await page.click('#fab');
-  await expect(page.locator('#scan-btn')).toContainText('写真から読み取る');
+  await expect(page.locator('#scan-btn')).toContainText('撮って登録');
   await page.waitForTimeout(500);
   expect(asked.filter((u) => u.includes('vendor/tesseract'))).toEqual([]);
   expect(await page.evaluate(() => typeof window.Tesseract)).toBe('undefined');
@@ -179,7 +179,7 @@ test.describe('読み取れないとき・やめるとき（360px・ダークモ
     expect(w.external).toEqual([]);
   });
 
-  test('読み取り中は「キャンセル」で止められ、確認画面は出ない。0枚のカードの詳細にも入口がある', async ({ page }) => {
+  test('読み取り中は「キャンセル」で止められ、確認画面は出ない。0枚のカードの詳細には「撮って登録」がある', async ({ page }) => {
     await page.goto('/');
     await page.click('#fab');
     await page.locator('#scan-btn input').setInputFiles(await makeCardPhoto(page));
@@ -196,7 +196,7 @@ test.describe('読み取れないとき・やめるとき（360px・ダークモ
     });
     await page.reload();
     await page.evaluate(() => cardDetail('z1'));
-    await expect(page.locator('#scan-btn')).toContainText('写真から読み取る');
+    await expect(page.locator('#shoot')).toContainText('撮って登録');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 });

@@ -71,7 +71,7 @@ test('上のバー：タイトルの左にアプリのアイコン。推しを�
   expect(w.external).toEqual([]);
 });
 
-test('ボタン（写真から読み取る・撮って登録）も自作SVGで、絵文字が残っていない', async ({ page }) => {
+test('ボタン（撮って登録）も自作SVGで、絵文字が残っていない', async ({ page }) => {
   const w = watch(page);
   await page.goto('/');
   await page.getByRole('button', { name: /シーズンを追加/ }).first().click();
@@ -82,10 +82,7 @@ test('ボタン（写真から読み取る・撮って登録）も自作SVGで�
   await page.getByRole('button', { name: '＋ カードを追加' }).click();
   await expect(page.locator('#scan-btn svg')).toHaveCount(1);
   expect(await page.locator('#scan-btn').innerText()).not.toMatch(EMOJI);
-  const shoot = page.locator('#modal #shoot');
-  await expect(shoot.locator('svg')).toHaveCount(1);
-  expect(await shoot.innerText()).not.toMatch(EMOJI);
-  await expect(page.locator('#modal .preview svg, #modal #shoot svg').first()).toBeVisible();
+  await expect(page.locator('#scan-btn svg')).toBeVisible();
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });

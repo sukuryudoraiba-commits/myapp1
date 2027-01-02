@@ -68,7 +68,8 @@ test('写真がないカードは、写真を入れるボタンが見える。�
   await seed(page);
   await open(page, 'c');
   await expect(page.locator('#dphoto')).toContainText('QX-003');
-  await expect(page.locator('#modal label.filebtn', { hasText: 'カメラで撮る' })).toBeVisible();
+  await expect(page.locator('#modal label.filebtn', { hasText: '写真を撮る' })).toHaveCount(1);
+  await expect(page.locator('#modal input[type=file]:not(#sample-input)')).toHaveCount(1); // 写真のボタンは1つだけ
   await open(page, 'b');
   await expect(page.locator('#card-qty')).toHaveText('未所持');
   await expect(page.locator('#shoot')).toBeVisible();

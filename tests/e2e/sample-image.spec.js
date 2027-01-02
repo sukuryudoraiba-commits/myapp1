@@ -149,8 +149,11 @@ test('持っているカード：自分の写真があれば写真が先、な�
 
   // 自分の写真を入れると、そちらが先。みほん画像は残る
   await openPocket(page, 'QX-01');
-  await page.setInputFiles('input[data-action=detail-photo]', await makeImg(page, '#3a3'));
+  // 名前のないカードなので、同じボタンで名前も読み取る（ここでは読めなかったことにする）
+  await page.evaluate(() => { window.__ocrFake = { no: '', text: '' }; });
+  await page.setInputFiles('#modal input[data-action=scan]', await makeImg(page, '#3a3'));
   await page.click('#fit-ok');
+  await page.getByRole('button', { name: 'この内容で登録' }).click();
   await expect.poll(async () => (await urls()).photo).not.toBe('');
   u = await urls();
   expect(u.shown).toBe(u.photo);

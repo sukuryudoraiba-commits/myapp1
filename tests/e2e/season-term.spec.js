@@ -154,15 +154,16 @@ test('＋ カードを追加：番号ルールがあると、まだ持ってい�
   await newSet(page, 'ほしぞら', 2);
   await openBinder(page, 'ほしぞら');
   const png = await makePng(page);
+  await page.evaluate(() => { window.__ocrFake = { no: '', text: '' }; }); // 番号が読めなくても、次の番号で登録できる
 
   for (const no of ['QX-01', 'QX-02', 'QX-03']) {
     await addInBinder(page);
     await expect(page.locator('#modal input[name=no]')).toHaveValue(no);
-    await page.locator('#shoot input').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: png });
+    await page.locator('#scan-btn input').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: png });
     await page.click('#fit-ok'); // 写真をととのえる確認画面（Issue #45）
-    await expect(page.locator('#preview')).toHaveCSS('background-image', /blob:/);
-    await expect(page.locator('#modal input[name=qty]')).toHaveValue('1');
-    await saveForm(page);
+    await expect(page.locator('#modal input[name=no]')).toHaveAttribute('placeholder', `空のままなら ${no}`);
+    await page.getByRole('button', { name: 'この内容で登録' }).click();
+    await expect(page.locator('#modal')).toBeHidden();
   }
   const cards = await dump(page, 'cards');
   expect(cards.filter((c) => c.catalogId).map((c) => c.no).sort()).toEqual(['QX-01', 'QX-02', 'QX-03']); // 二重に作られない
@@ -181,7 +182,7 @@ test('＋ カードを追加：下の「＋」ボタンも同じ動きで、写�
   await page.click('#fab');
   await expect(page.locator('#modal h3')).toHaveText('カードを追加');
   await expect(page.locator('#modal input[name=no]')).toHaveValue('QX-01');
-  await expect(page.locator('#modal #shoot')).toContainText('撮って登録');
+  await expect(page.locator('#modal #scan-btn')).toContainText('撮って登録');
   await saveForm(page);
   // 一覧のタブでは、これまでどおり「カードを登録」
   await page.click('[data-tab=cards]');

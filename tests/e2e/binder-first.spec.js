@@ -155,7 +155,7 @@ test('0枚のカードに写真を入れると1枚になり「持っているカ
 
   // 0枚のカード（QX-01）に、写真を選んで入れる
   await page.locator('[data-action=open-card]').first().click();
-  await page.locator('#modal input[data-action=detail-photo]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: png });
+  await page.locator('#modal input[data-action=detail-photo-camera]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: png });
   await page.click('#fit-ok'); // 写真をととのえる確認画面（Issue #45）
   await expect(page.locator('#toast')).toHaveText('持っているカードにしました');
   await expect(page.locator('#dqty')).toHaveText('×1');
@@ -166,11 +166,16 @@ test('0枚のカードに写真を入れると1枚になり「持っているカ
   await page.click('[data-action=detail-inc]');
   await page.click('[data-action=detail-inc]');
   await expect(page.locator('#dqty')).toHaveText('×3');
-  await page.locator('#modal input[data-action=detail-photo-camera]').setInputFiles({ name: 'b.png', mimeType: 'image/png', buffer: png });
+  // 名前がまだないカードは、同じボタンで名前も読み取る。番号は変えない
+  await page.evaluate(() => { window.__ocrFake = { no: 'QX-999', text: '' }; });
+  const no = await page.evaluate(() => cardById(detailId).no);
+  await page.locator('#modal input[data-action=scan]').setInputFiles({ name: 'b.png', mimeType: 'image/png', buffer: png });
   await page.click('#fit-ok');
+  await expect(page.locator('#modal input[name=no]')).toHaveValue(no);
+  await page.getByRole('button', { name: 'この内容で登録' }).click();
   await expect(page.locator('#dphoto')).toHaveCSS('background-image', /blob:/);
   await expect(page.locator('#dqty')).toHaveText('×3');
-  await expect(page.locator('#toast')).toBeHidden(); // 前の知らせが消えたあと、新しく出ていない
+  await expect(page.locator('#toast')).not.toContainText('持っているカードにしました'); // もう持っているので、この知らせは出ない
 
   // 再読み込みしても残る
   await page.click('#modal [data-action=close]');

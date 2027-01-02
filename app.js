@@ -5,7 +5,7 @@
  * データはすべて端末内の IndexedDB に保存されます。
  * ============================================================ */
 
-const APP_VERSION = '0.5.0'; // package.json の version と同じ値にする
+const APP_VERSION = '0.6.0'; // package.json の version と同じ値にする
 const RARITIES =['N', 'R', 'PR', 'CP', 'SR', 'その他'];
 const CATEGORIES = ['トップス', 'ボトムス', 'ワンピース', 'シューズ', 'アクセサリー', 'その他'];
 const CAT_ICON = { 'トップス': '👚', 'ボトムス': '👖', 'ワンピース': '👗', 'シューズ': '👠', 'アクセサリー': '💍', 'その他': '✨' };
@@ -657,17 +657,10 @@ function searchUrl(c) {
   return 'https://www.google.com/search?q=' + encodeURIComponent(q);
 }
 
-// 「カメラで撮る」（すぐ背面カメラ）と「写真を選ぶ」の2つ。input は見えないだけで押せる形（.vh）
-// 「🔎 写真から読み取る」：番号と名前を写真から読む（端末の中だけ。docs/design.md 5.12）
-const scanButton = () => `<label class="btn block filebtn" id="scan-btn">${ic('scan')} 写真から読み取る<input type="file" accept="image/*" data-action="scan" class="vh"></label>
-  <p class="muted small">写真の文字は、この端末の中だけで読み取ります。</p>`;
-
-function photoButtons(action) {
-  return `<div class="photobtns">
-    <label class="btn filebtn">${ic('camera')} カメラで撮る<input type="file" accept="image/*" capture="environment" data-action="${action}-camera" class="vh"></label>
-    <label class="btn filebtn">${ic('image')} 写真を選ぶ<input type="file" accept="image/*" data-action="${action}" class="vh"></label>
-  </div>`;
-}
+/* 写真を入れるボタンは、どの画面でも1つだけ。押すと撮影画面（js/camera.js）が開き、スマホの中の写真もそこの「写真を選ぶ」から使える。
+   action が scan のときは、写真から番号と名前も読む（端末の中だけ。docs/design.md 5.12）。input は見えないだけで押せる形（.vh） */
+const PICK_NOTE = '撮影画面の「写真を選ぶ」から、スマホの中の写真も使えます。写真はこの端末の中だけで使います。';
+const photoButton = (action, text, { id = '', big = false } = {}) => `<label class="btn ${big ? 'primary bigcam ' : ''}block filebtn"${id ? ` id="${id}"` : ''}>${ic('camera')} ${text}<input type="file" accept="image/*" capture="environment" data-action="${action}" class="vh"></label>`;
 
 let detailId = '';
 
@@ -766,7 +759,8 @@ function cardDetail(id) {
       <p class="muted small">開くだけです。ページの中身や画像は、このアプリに取りこみません。</p>
     </div>`;
   const edit = `<button class="btn block" data-action="edit-card" data-id="${c.id}">✏️ 名前・番号などを編集</button>`;
-  const photo = `<div class="stack">${photoButtons('detail-photo')}<small class="muted">写真はこの端末の中だけに保存されます。</small></div>`;
+  // 名前がまだないカードは、同じボタンで名前も読み取る
+  const photo = `<div class="stack">${c.name ? photoButton('detail-photo-camera', c.photo ? '写真を変える' : '写真を撮る') : photoButton('scan', c.photo ? '写真を変える（名前も読み取る）' : '写真を撮る（名前も読み取る）')}<small class="muted">${PICK_NOTE}</small></div>`;
   const foot = '<div class="actions"><button class="btn block" data-action="close">閉じる</button></div>';
   if (own) {
     openModal(`${cardHero(c, 'dphoto')}
@@ -783,7 +777,6 @@ function cardDetail(id) {
         <label>メモ<textarea data-detail="memo" rows="2" maxlength="200" placeholder="入手した場所など">${esc(c.memo)}</textarea></label>
         ${c.photo ? '<button type="button" class="btn block" data-action="photo-adjust">写真の位置・大きさ・角度を直す</button>' : ''}
         ${u ? photo : ''}
-        ${scanButton()}
         ${sampleBox(c, false)}
         ${oshiMarkHtml(c)}
         ${cardHistoryHtml(c)}
@@ -791,7 +784,7 @@ function cardDetail(id) {
   } else {
     openModal(`${cardHero(c, 'dphoto')}
       <div class="dbody">
-        <label class="btn primary block filebtn bigcam" id="shoot">${ic('camera')} 撮って登録<input type="file" accept="image/*" capture="environment" data-action="detail-photo-camera" class="vh"></label>
+        ${photoButton('detail-photo-camera', '撮って登録', { id: 'shoot', big: true })}
         <div class="cgot">
           <button class="btn" data-action="detail-wish" aria-pressed="${c.wish}">${c.wish ? '💖 欲しい（はずす）' : '💖 欲しいに入れる'}</button>
           <button class="btn" data-action="detail-got">🎉 手に入れた！</button>
@@ -799,11 +792,7 @@ function cardDetail(id) {
       </div>
       ${cardMore(c, `
         ${edit}
-        <div class="stack">
-          <label class="btn filebtn">${ic('image')} 写真を選ぶ<input type="file" accept="image/*" data-action="detail-photo" class="vh"></label>
-          <small class="muted">撮った写真や選んだ写真を入れると、持っているカード（1枚）になります。写真はこの端末の中だけに保存されます。</small>
-        </div>
-        ${scanButton()}
+        <p class="muted small">「撮って登録」で写真を入れると、持っているカード（1枚）になります。${PICK_NOTE}</p>
         ${sampleBox(c, false)}
         ${oshiMarkHtml(c)}
         <a class="btn block" id="search-link" href="${esc(searchUrl(c))}" target="_blank" rel="noopener noreferrer">🔍 ネットで調べる</a>
@@ -1675,6 +1664,7 @@ function setPendingPhoto(v) {
 // opts.adding＝バインダーの「＋ カードを追加」から開いた（番号は自動。名前は空でもよい。カメラが一番上）
 function cardForm(card, opts = {}) {
   const adding = !!opts.adding;
+  const isNew = adding || !card; // 新しく登録する画面
   const defaultSet = state.filter.setId && state.filter.setId !== NO_SET ? state.filter.setId : (state.sets.at(-1)?.id || '');
   const c = card || { id: '', setId: defaultSet, no: '', name: '', rarity: '', brand: '', category: '', qty: 1, wish: false, memo: '', photo: null };
   setPendingPhoto(undefined);
@@ -1684,16 +1674,14 @@ function cardForm(card, opts = {}) {
   openModal(`
     <h3>${adding ? 'カードを追加' : card ? 'カードを編集' : 'カードを登録'}</h3>
     <form class="form" data-form="card" data-id="${c.id}" ${adding ? 'data-adding="1"' : ''}>
-      ${adding ? `<label class="btn primary block filebtn bigcam" id="shoot">${ic('camera')} 撮って登録<input type="file" accept="image/*" capture="environment" data-action="photo-camera" class="vh"></label>
-      <p class="muted small">撮ると写真が入って、持っているカード（1枚）になります。写真はこの端末の中だけに保存されます。</p>` : ''}
-      ${scanButton()}
-      <div class="photo">
+      ${isNew ? `${photoButton('scan', '撮って登録', { id: 'scan-btn', big: true })}
+      <p class="muted small">写真から番号と名前を読み取って入れます。${PICK_NOTE}</p>` : `<div class="photo">
         <div class="preview" id="preview" style="${photoUrl(c) ? `background-image:url(${esc(photoUrl(c))})` : ''}">${photoUrl(c) ? '' : ic('camera')}</div>
         <div class="stack">
-          ${photoButtons('photo')}
+          ${photoButton('photo-camera', photoUrl(c) ? '写真を変える' : '写真を撮る')}
           <button type="button" class="linkbtn" data-action="clear-photo">写真を外す</button>
         </div>
-      </div>
+      </div>`}
       <label>カード名<input name="name" ${adding ? '' : 'required'} maxlength="40" value="${esc(c.name)}" placeholder="例：ピンクリボンブラウス"></label>
       <p class="muted small" id="name-hint" aria-live="polite"></p>
       <div class="two">
@@ -1934,9 +1922,12 @@ function scanScreen(msg, pct) {
 
 async function startScan(file) {
   const form = $('#modal form[data-form=card]');
+  const val = (n) => String(form?.elements[n]?.value ?? '').trim();
+  const now = form ? null : cardById(detailId);
+  // had＝もう入っている内容。読めなかったところは、これを使う（番号は「次の番号」が入っていることが多い）
   const ctx = form
-    ? { kind: 'form', setId: $('#modal select[name=setId]').value, cardId: form.dataset.id }
-    : { kind: 'detail', setId: cardById(detailId)?.setId || '', cardId: detailId };
+    ? { kind: 'form', setId: val('setId'), cardId: form.dataset.id, had: { no: val('no'), name: val('name'), rarity: val('rarity') }, extra: { brand: val('brand'), category: val('category'), memo: val('memo') } }
+    : { kind: 'detail', setId: now?.setId || '', cardId: detailId, had: { no: now?.no || '', name: now?.name || '', rarity: now?.rarity || '' } };
   let photo;
   let image, corner;
   try {
@@ -1967,15 +1958,22 @@ async function startScan(file) {
   let found = interpretScan(failed ? '' : text, ctx.setId);
   if (ctx.kind === 'form') found = applyLook(found, await lookMatch(photo.blob, ctx.setId)); // 見た目が確かなら、番号・名前・レアリティを入れる
   const draft = { ctx, photo, found, failed: !found.no && !found.name, similar: [] };
+  const keep = (k) => { if (ctx.had[k]) { found[k] = ctx.had[k]; found[`${k}From`] = '入力ずみ'; } };
+  if (ctx.kind === 'detail') keep('no'); // 番号の決まっているカードは、番号を変えない
+  for (const k of ['name', 'rarity']) if (!found[k]) keep(k);
   scanDraft = draft;
   if (!found.no && ctx.kind === 'form') draft.similar = await similarCards(photo.blob, ctx.setId); // 番号が読めないときは、写真の見た目でさがす
   if (scanDraft !== draft) return; // 待っている間に閉じられた
   scanConfirm();
 }
 
+// 番号が読めず、空のまま登録するときに使う番号（登録画面に入っていた「次の番号」。もう持っている番号なら使わない）
+const scanSpareNo = (ctx) => (ctx.had.no && !ownedByNo(ctx.had.no, ctx.setId) ? ctx.had.no : '');
+
 // 確認画面：どこから来た内容かを見せ、直せる入力欄にする
 function scanConfirm() {
   const { found: f, photo, failed, ctx, similar = [] } = scanDraft;
+  const spare = scanSpareNo(ctx);
   const max = { no: Store.LIMITS.no, name: Store.LIMITS.name, rarity: Store.LIMITS.rarity };
   const row = (label, name, value, from, extra = '') => `<label>${label}<span class="src" data-src="${name}">（${from ? esc(from) : '手で入力'}）</span>
       <input name="${name}" maxlength="${max[name]}" value="${esc(value)}" ${extra}></label>`;
@@ -1987,7 +1985,7 @@ function scanConfirm() {
       ${similar.length ? `<div class="notice" id="scan-similar"><b>このカード？</b> タップすると、その番号が入ります
         <div class="esims">${similar.map((c) => `<button type="button" class="esim" data-action="scan-sim" data-no="${esc(c.no)}" aria-label="${esc(c.no)} ${esc(c.name)}">
           <span class="eph" style="${esc(`background-image:url(${photoUrl(c)})`)}"></span><span class="ecn">${esc(c.name || c.no)}</span></button>`).join('')}</div></div>` : ''}
-      ${row('番号', 'no', f.no, f.noFrom)}
+      ${row('番号', 'no', f.no, f.noFrom, spare ? `placeholder="空のままなら ${esc(spare)}"` : '')}
       ${noHelpHtml()}
       ${row('名前', 'name', f.name, f.nameFrom)}
       ${row('レアリティ', 'rarity', f.rarity, f.rarityFrom, 'list="dl-rarity"')}
@@ -2003,13 +2001,13 @@ function scanConfirm() {
 
 async function saveScan(fd) {
   const { ctx, photo } = scanDraft;
-  const no = String(fd.get('no') ?? '').trim();
+  const no = String(fd.get('no') ?? '').trim() || (ctx.kind === 'form' ? scanSpareNo(ctx) : '');
   const name = String(fd.get('name') ?? '').trim();
   const rarity = String(fd.get('rarity') ?? '').trim();
   // 詳細から来たときはそのカード。登録画面から来たときは、同じ番号のカード（空きポケットなど）→編集中のカード→新しいカード
   const byNo = no ? state.cards.find((c) => c.setId === ctx.setId && c.no === no) : null;
-  const target = ctx.kind === 'detail' ? cardById(ctx.cardId) : byNo || cardById(ctx.cardId);
-  const base = target || { id: uid(), setId: ctx.setId, createdAt: Date.now(), brand: '', category: '', memo: '' };
+  const target = ctx.kind === 'detail' ? cardById(ctx.cardId) : byNo || (no === ctx.had.no ? cardById(ctx.cardId) : null); // ちがう番号が読めたら、空きポケットの番号は書きかえず、新しいカードにする
+  const base = target || { id: uid(), setId: ctx.setId, createdAt: Date.now(), brand: '', category: '', memo: '', ...ctx.extra };
   const more = !!target && ctx.kind !== 'detail' && target.qty > 0 && target.id !== ctx.cardId; // もう持っている番号は、まい数をふやす
   const c = { ...base, no, name: name || base.name || '', rarity: rarity || base.rarity || '', qty: more ? Math.min(999, base.qty + 1) : Math.max(1, base.qty || 0), wish: false };
   const first = !target && state.cards.length === 0;
@@ -2018,8 +2016,9 @@ async function saveScan(fd) {
   URL.revokeObjectURL(photo.url);
   scanDraft = null;
   closeModal();
-  toast(`「${c.name || c.no || 'カード'}」を登録しました`);
+  toast(ctx.kind === 'detail' ? '保存しました' : `「${c.name || c.no || 'カード'}」を登録しました`);
   render();
+  if (ctx.kind === 'detail') cardDetail(c.id); // カードから来たときは、そのカードを大きく見る画面にもどる
 }
 
 function cancelScan() {

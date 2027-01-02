@@ -84,7 +84,7 @@ test('所持：枚数の＋／−・メモ・交換に出す・写真の変更�
 
   // 写真（テスト用の小さな画像をその場で作って選ぶ）
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
-  await page.locator('input[data-action=detail-photo]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: png });
+  await page.locator('input[data-action=detail-photo-camera]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: png });
   await page.click('#fit-ok'); // 写真をととのえる確認画面（Issue #45）
   await expect(page.locator('#dphoto')).toHaveAttribute('style', /background-image/);
 

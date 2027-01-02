@@ -39,47 +39,48 @@ async function expectNoDisplayNone(page) {
   expect(bad).toBe(0);
 }
 
-test('カード登録画面：2つのボタンで選択画面が開き、カメラ側には capture がある', async ({ page }) => {
+test('カード登録画面：ボタンは「撮って登録」の1つだけ。写真を入れると、読み取って確認画面へ進む', async ({ page }) => {
   const w = watch(page);
   await seed(page, 1);
   await page.click('#fab');
   await expectNoDisplayNone(page);
-  const cam = page.locator('#modal input[data-action=photo-camera]');
-  const pick = page.locator('#modal input[data-action=photo]');
-  await expect(cam).toHaveAttribute('capture', 'environment');
-  expect(await pick.getAttribute('capture')).toBeNull();
-
-  for (const [name, input] of [['カメラで撮る', cam], ['写真を選ぶ', pick]]) {
-    const [chooser] = await Promise.all([
-      page.waitForEvent('filechooser'),
-      page.locator('#modal label.filebtn', { hasText: name }).click(),
-    ]);
-    expect(chooser.isMultiple()).toBe(false);
-    await chooser.setFiles({ name: 'a.png', mimeType: 'image/png', buffer: await makeImg(page) });
-    await page.click('#fit-ok'); // 写真をととのえる確認画面（Issue #45）
-    await expect(page.locator('#preview')).toHaveCSS('background-image', /blob:/);
-    await page.click('[data-action=clear-photo]');
-    await expect(input).toHaveCount(1);
-  }
+  await page.evaluate(() => { window.__ocrFake = { no: '', text: '' }; }); // 文字が読めなかったとき
+  await expect(page.locator('#modal label.filebtn')).toHaveCount(1);
+  await expect(page.locator('#modal input[type=file]')).toHaveCount(1);
+  await expect(page.locator('#modal label.filebtn')).toContainText('撮って登録');
+  await expect(page.locator('#modal input[type=file]')).toHaveAttribute('capture', 'environment');
+  await expect(page.locator('#modal')).toContainText('撮影画面の「写真を選ぶ」から');
+  await page.fill('#modal input[name=no]', 'ZZ-09');
+  await page.fill('#modal input[name=memo], #modal textarea[name=memo]', '駅前で');
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#modal label.filebtn').click()]);
+  expect(chooser.isMultiple()).toBe(false);
+  await chooser.setFiles({ name: 'a.png', mimeType: 'image/png', buffer: await makeImg(page) });
+  await page.click('#fit-ok'); // 写真をととのえる確認画面（Issue #45）
+  await expect(page.locator('#modal h3')).toHaveText('この内容でいいですか？');
+  await expect(page.locator('#modal input[name=no]')).toHaveAttribute('placeholder', '空のままなら ZZ-09');
+  await page.getByRole('button', { name: 'この内容で登録' }).click();
+  await expect(page.locator('#modal')).toBeHidden();
+  const c = await page.evaluate(() => state.cards.find((x) => x.no === 'ZZ-09'));
+  expect(c).toMatchObject({ qty: 1, memo: '駅前で' });
+  expect(c.photo).toBeTruthy();
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });
 
 // 1枚以上のときは枚数が変わらない。0枚のときは写真を入れると1枚（持っているカード）になる（Issue #35）
 for (const qty of [1, 0]) {
-  test(`カード詳細（${qty}枚）：2つのボタンで選択画面が開き、選んだ写真が保存される。枚数は${qty ? '変わらない' : '1枚になる'}`, async ({ page }) => {
+  test(`カード詳細（${qty}枚）：写真のボタンは1つ。押すと選択画面が開き、選んだ写真が保存される。枚数は${qty ? '変わらない' : '1枚になる'}`, async ({ page }) => {
     const w = watch(page);
     await seed(page, qty);
     await page.click('[data-tab=cards]');
     await page.locator('[data-action=open-card]').first().click();
     await expectNoDisplayNone(page);
     await expect(page.locator('#modal input[data-action=detail-photo-camera]')).toHaveAttribute('capture', 'environment');
-    expect(await page.locator('#modal input[data-action=detail-photo]').getAttribute('capture')).toBeNull();
+    await expect(page.locator('#modal input[type=file]:not(#sample-input)')).toHaveCount(1);
 
-    if (!qty) await openCardMore(page); // 持っていて写真がないカードは、はじめから見えている
     const [chooser] = await Promise.all([
       page.waitForEvent('filechooser'),
-      page.locator('#modal label.filebtn', { hasText: '写真を選ぶ' }).click(),
+      page.locator('#modal label.filebtn', { hasText: qty ? '写真を撮る' : '撮って登録' }).click(),
     ]);
     await chooser.setFiles({ name: 'a.png', mimeType: 'image/png', buffer: await makeImg(page) });
     await page.click('#fit-ok');
@@ -89,7 +90,7 @@ for (const qty of [1, 0]) {
     await openCardMore(page);
     const [chooser2] = await Promise.all([
       page.waitForEvent('filechooser'),
-      page.locator('#modal label.filebtn', { hasText: 'カメラで撮る' }).click(), // 0枚だったカードも、写真を入れたあとは持っているカードの画面
+      page.locator('#modal label.filebtn', { hasText: '写真を変える' }).click(), // 0枚だったカードも、写真を入れたあとは持っているカードの画面
     ]);
     await chooser2.setFiles({ name: 'b.png', mimeType: 'image/png', buffer: await makeImg(page) });
     await page.click('#fit-ok');
@@ -147,18 +148,16 @@ test('設定・バインダー・CSV の読み込みボタンも、押せる形�
   expect(w.external).toEqual([]);
 });
 
-test('360px 幅・ダークモードで、2つのボタンが折り返さず、横スクロールも出ない', async ({ page }) => {
+test('360px 幅・ダークモードで、写真のボタンが折り返さず、横スクロールも出ない', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.emulateMedia({ colorScheme: 'dark' });
   await seed(page, 0);
   await page.click('[data-tab=cards]');
   await page.locator('[data-action=open-card]').first().click();
-  await openCardMore(page); // 「写真を選ぶ」は「編集・詳しい情報」の中
-  // 0枚のカードは、大きな「撮って登録」と「写真を選ぶ」の2つ（大きいほうは文字が大きい分、高さに余裕を見る）
-  for (const name of ['撮って登録', '写真を選ぶ']) {
+  for (const name of ['撮って登録']) {
     const b = page.locator('#modal label.filebtn', { hasText: name });
     const box = await b.boundingBox();
-    expect(box.height).toBeLessThan(name === '撮って登録' ? 72 : 44); // 1行
+    expect(box.height).toBeLessThan(72); // 1行
     const fits = await b.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
     expect(fits).toBe(true);
     await expect(b).toBeVisible();
